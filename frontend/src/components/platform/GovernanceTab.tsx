@@ -7,6 +7,11 @@ import apiClient from '@/api/client';
 import { useToast } from '../ui/Toast';
 import { Shield, UserPlus, Crown, LogOut } from 'lucide-react';
 import type { PlatformUserItem, PlatformAcademyItem } from '@academy/shared';
+import { InitialPasswordField, isInitialPasswordValid } from '../ui/InitialPasswordField';
+import {
+  accountCreatedMessage,
+  accountCreationErrorMessage,
+} from '@/features/auth/account-creation';
 
 interface GovernanceTabProps {
   users: PlatformUserItem[];
@@ -31,44 +36,57 @@ export function GovernanceTab({
   const [isSuperAdminModalOpen, setIsSuperAdminModalOpen] = useState(false);
   const [saName, setSaName] = useState('');
   const [saEmail, setSaEmail] = useState('');
+  const [saPassword, setSaPassword] = useState('');
   const [isSubmittingSa, setIsSubmittingSa] = useState(false);
 
   // Invite User Modal
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
+  const [userPassword, setUserPassword] = useState('');
   const [userRole, setUserRole] = useState<'OWNER' | 'MANAGER' | 'COACH'>('MANAGER');
   const [userTenantId, setUserTenantId] = useState<string>(academies[0]?.id || '');
   const [isSubmittingUser, setIsSubmittingUser] = useState(false);
 
   const superAdmins = users.filter((u) => u.isPlatformSuperAdmin || u.isPlatformOwner);
+  const weakPasswordMessage =
+    locale === 'ar'
+      ? 'كلمة المرور لازم تكون 8 حروف على الأقل وفيها حرف كبير وصغير ورقم ورمز.'
+      : 'The password needs 8+ characters with upper and lower case, a number and a symbol.';
 
   const handleInviteSuperAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!saName.trim() || !saEmail.trim()) return;
+    if (!isInitialPasswordValid(saPassword)) {
+      toast.error(weakPasswordMessage);
+      return;
+    }
 
     setIsSubmittingSa(true);
     try {
-      await apiClient.platform.inviteSuperAdmin({
+      const res = await apiClient.platform.inviteSuperAdmin({
         name: saName.trim(),
         email: saEmail.trim(),
         role: 'SUPER_ADMIN',
+        password: saPassword,
       });
 
-      toast.success(
-        locale === 'ar'
-          ? 'تم إرسال دعوة مسؤول المنصة بنجاح.'
-          : 'Super Admin invitation created successfully.',
-      );
+      const done = accountCreatedMessage(res, locale);
+      if (done.tone === 'success') toast.success(done.text);
+      else toast.warning(done.text);
 
       setIsSuperAdminModalOpen(false);
       setSaName('');
       setSaEmail('');
+      setSaPassword('');
       await onRefresh();
     } catch (err: unknown) {
       toast.error(
-        (err as Error)?.message ||
-          (locale === 'ar' ? 'فشل إرسال الدعوة' : 'Failed to invite super admin'),
+        accountCreationErrorMessage(
+          err,
+          locale,
+          locale === 'ar' ? 'فشل إنشاء الحساب' : 'Failed to create account',
+        ),
       );
     } finally {
       setIsSubmittingSa(false);
@@ -78,27 +96,37 @@ export function GovernanceTab({
   const handleInviteUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName.trim() || !userEmail.trim()) return;
+    if (!isInitialPasswordValid(userPassword)) {
+      toast.error(weakPasswordMessage);
+      return;
+    }
 
     setIsSubmittingUser(true);
     try {
-      await apiClient.platform.inviteUser({
+      const res = await apiClient.platform.inviteUser({
         name: userName.trim(),
         email: userEmail.trim(),
         role: userRole,
         tenantId: userTenantId,
+        password: userPassword,
       });
 
-      toast.success(
-        locale === 'ar' ? 'تم إرسال دعوة المستخدم بنجاح.' : 'User invited to academy successfully.',
-      );
+      const done = accountCreatedMessage(res, locale);
+      if (done.tone === 'success') toast.success(done.text);
+      else toast.warning(done.text);
 
       setIsUserModalOpen(false);
       setUserName('');
       setUserEmail('');
+      setUserPassword('');
       await onRefresh();
     } catch (err: unknown) {
       toast.error(
-        (err as Error)?.message || (locale === 'ar' ? 'فشل إرسال الدعوة' : 'Failed to invite user'),
+        accountCreationErrorMessage(
+          err,
+          locale,
+          locale === 'ar' ? 'فشل إنشاء الحساب' : 'Failed to create account',
+        ),
       );
     } finally {
       setIsSubmittingUser(false);
@@ -350,6 +378,12 @@ export function GovernanceTab({
                 />
               </div>
 
+              <InitialPasswordField
+                value={saPassword}
+                onChange={setSaPassword}
+                inputClassName="w-full px-3 py-2 rounded-xl bg-(--bg-surface-subtle) border border-(--border-subtle) text-xs text-(--text-main) focus:outline-none focus:border-amber-500"
+              />
+
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-400">
                 {locale === 'ar'
                   ? 'بموجب السياسة الصارمة، لا يستطيع المسؤول المفوض إزالة مالك المنصة الأصلي أو ترقية نفسه لمالك.'
@@ -375,8 +409,8 @@ export function GovernanceTab({
                       ? 'جاري الإصدار...'
                       : 'Issuing...'
                     : locale === 'ar'
-                      ? 'إرسال الدعوة'
-                      : 'Send Invitation'}
+                      ? 'إنشاء الحساب وإرسال البيانات'
+                      : 'Create account & e-mail it'}
                 </button>
               </div>
             </form>
@@ -403,8 +437,8 @@ export function GovernanceTab({
               </h3>
               <p className="text-xs text-(--text-muted) mt-0.5">
                 {locale === 'ar'
-                  ? 'تعيين مستخدم جديد أو قائم بدور محدد داخل الأكاديمية المستهدفة.'
-                  : 'Assign new or existing user to a role in the target academy.'}
+                  ? 'إنشاء حساب جديد بدور محدد داخل الأكاديمية، وإرسال بيانات الدخول على إيميله.'
+                  : 'Create a new account with a role in the academy and e-mail its sign-in details.'}
               </p>
             </div>
 
@@ -454,6 +488,12 @@ export function GovernanceTab({
                 />
               </div>
 
+              <InitialPasswordField
+                value={userPassword}
+                onChange={setUserPassword}
+                inputClassName="w-full px-3 py-2 rounded-xl bg-(--bg-surface-subtle) border border-(--border-subtle) text-xs text-(--text-main) focus:outline-none focus:border-emerald-500"
+              />
+
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-(--text-main)">
                   {locale === 'ar' ? 'الدور الوظيفي' : 'Role'}
@@ -488,8 +528,8 @@ export function GovernanceTab({
                       ? 'جاري الإرسال...'
                       : 'Sending...'
                     : locale === 'ar'
-                      ? 'إرسال الدعوة'
-                      : 'Send Invitation'}
+                      ? 'إنشاء الحساب وإرسال البيانات'
+                      : 'Create account & e-mail it'}
                 </button>
               </div>
             </form>

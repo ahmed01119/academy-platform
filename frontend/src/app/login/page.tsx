@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
@@ -8,11 +8,16 @@ import { useLocale } from '@/contexts/locale-context';
 import { getRoleHomeRoute } from '@/utils/role-routing';
 import { readReturnPath, withReturnPath } from '@/lib/auth/safe-return-path';
 import { useSafeReturnPath } from '@/hooks/useSafeReturnPath';
+import { PASSWORD_CHANGE_ROUTE } from '@/hooks/useAccessGuard';
 import { Navbar } from '../../components/Navbar';
 import { SportexusLogo } from '../../components/brand/SportexusLogo';
 import { resolveLoginError, validateLoginForm, type LoginValues } from '@/features/auth/login-form';
 import { PasswordVisibilityToggle } from '@/features/auth/components/PasswordVisibilityToggle';
 import { PostLoginSkeleton } from '@/features/auth/components/PostLoginSkeleton';
+import {
+  rememberTemporaryPassword,
+  takeEmailedCredentialsFromLocation,
+} from '@/features/auth/emailed-credentials';
 import { Mail, Lock, AlertCircle, ArrowRight, ShieldCheck, Loader2, Sparkles } from 'lucide-react';
 
 export default function LoginPage() {
@@ -32,6 +37,16 @@ export default function LoginPage() {
   const [redirectingTo, setRedirectingTo] = useState<string | null>(null);
   // Validated `?redirect=` (e.g. back to an invitation); null when absent or unsafe.
   const returnPath = useSafeReturnPath();
+  // True when the form was filled from the sign-in link of an account-created e-mail.
+  const [filledFromEmail, setFilledFromEmail] = useState(false);
+
+  useEffect(() => {
+    const credentials = takeEmailedCredentialsFromLocation();
+    if (!credentials) return;
+    setEmail(credentials.email);
+    setPassword(credentials.password);
+    setFilledFromEmail(true);
+  }, []);
 
   const validate = useCallback(
     (values: LoginValues) => validateLoginForm(values, rememberMe, locale),
@@ -89,10 +104,14 @@ export default function LoginPage() {
         password,
         rememberMe,
       });
-      // Safe return path first (re-read at submit time); otherwise the role home, computed
+      // A forced password change comes first: straight to the account page (no other page loads, since the API
+      // refuses its requests until then), which offers this password as the current one.
+      if (freshUser.mustResetPassword) rememberTemporaryPassword(password);
+      // Then the safe return path (re-read at submit time); otherwise the role home, computed
       // from the fresh response rather than stale React state.
-      const destination =
-        readReturnPath(window.location.search) ?? getRoleHomeRoute(freshUser, freshTenant);
+      const destination = freshUser.mustResetPassword
+        ? PASSWORD_CHANGE_ROUTE
+        : (readReturnPath(window.location.search) ?? getRoleHomeRoute(freshUser, freshTenant));
       setRedirectingTo(destination);
       router.push(destination);
     } catch (err: unknown) {
@@ -130,6 +149,20 @@ export default function LoginPage() {
                 {locale === 'ar' ? 'منصة واحدة. لكل أكاديمية.' : 'One Platform. Every Academy.'}
               </p>
             </div>
+
+            {filledFromEmail && !error && (
+              <div
+                role="status"
+                className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-600 dark:text-emerald-400 relative z-10"
+              >
+                <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5" />
+                <span>
+                  {locale === 'ar'
+                    ? 'بيانات الدخول اتكتبت من الإيميل. اضغط تسجيل الدخول، وبعدها هتغيّر كلمة المرور.'
+                    : 'Your sign-in details were filled in from the e-mail. Sign in, then choose your own password.'}
+                </span>
+              </div>
+            )}
 
             {/* Error Message */}
             {error && (

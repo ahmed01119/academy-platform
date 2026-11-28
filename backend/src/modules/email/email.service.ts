@@ -53,6 +53,15 @@ export interface EmailSystemStatus {
 /**
  * Escapes unsafe characters for HTML email templates to prevent XSS.
  */
+/**
+ * The sign-in link of an account created with a first password: `/login#email=…&password=…`. The fragment never reaches
+ * a server (nor its logs); the sign-in page reads it, fills the form and removes it from the address bar.
+ */
+export function accountSignInUrl(appPublicUrl: string, email: string, password: string): string {
+  const fragment = new URLSearchParams({ email, password }).toString();
+  return `${appPublicUrl.replace(/\/+$/, '')}/login#${fragment}`;
+}
+
 export function escapeHtml(unsafe: unknown): string {
   if (unsafe === null || unsafe === undefined) return '';
   return String(unsafe)
@@ -154,6 +163,16 @@ export class EmailService {
       this.configService.get<string>('NEXT_PUBLIC_APP_URL') ||
       this.configService.get<string>('APP_PUBLIC_URL') ||
       'http://localhost:3000';
+    // Every e-mail button points here. Left unset in production, the buttons open localhost: they then work only on the
+    // computer that runs the web app and do nothing on a phone.
+    if (
+      this.configService.get<string>('NODE_ENV') === 'production' &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(this.appPublicUrl)
+    ) {
+      this.logger.error(
+        'APP_PUBLIC_URL (or NEXT_PUBLIC_APP_URL) is not set to the public web address: e-mail buttons open localhost.',
+      );
+    }
 
     this.emailLocale =
       this.configService.get<string>('MAIL_LOCALE')?.trim().toLowerCase() === 'ar' ? 'ar' : 'en';
@@ -294,6 +313,8 @@ export class EmailService {
     actionUrl?: string;
     idempotencyKey?: string;
     forceSend?: boolean;
+    /** The message carries a secret (a first password): its body and link are never kept in the sent-mail buffer. */
+    sensitive?: boolean;
   }): Promise<SendEmailResult> {
     const normalizedTo = options.to.trim().toLowerCase();
     const idemKey =
@@ -452,10 +473,10 @@ export class EmailService {
     const record: SentEmailRecord = {
       to: normalizedTo,
       subject: options.subject,
-      html: options.html,
-      text: options.text,
+      html: options.sensitive ? '[redacted]' : options.html,
+      text: options.sensitive ? '[redacted]' : options.text,
       sentAt: now,
-      actionUrl: options.actionUrl,
+      actionUrl: options.sensitive ? undefined : options.actionUrl,
       provider,
       status,
       messageId,
@@ -1189,6 +1210,114 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
       html,
       text,
       actionUrl: options.activationUrl,
+    });
+  }
+
+  /**
+   * 9b. An account created for the recipient by someone else, with the first password they chose (owner decision
+   * 2026-11-28). The e-mail shows the address and password; the button opens the sign-in page with both filled in
+   * (they travel in the URL fragment, which browsers never send to a server). The password must be changed at the first
+   * sign-in. The body is never kept in the sent-mail buffer, and the link is never logged.
+   */
+  async sendAccountCreated(options: {
+    to: string;
+    name: string;
+    password: string;
+    /** OWNER, MANAGER, COACH, PLAYER, GUARDIAN, SUPER_ADMIN or PLATFORM_CO_OWNER. */
+    role: string;
+    academyName?: string;
+    createdByName?: string;
+    locale?: 'ar' | 'en';
+  }): Promise<SendEmailResult> {
+    const locale = options.locale ?? this.emailLocale;
+    const isAr = locale === 'ar';
+    const email = options.to.trim().toLowerCase();
+    const signInUrl = accountSignInUrl(this.appPublicUrl, email, options.password);
+
+    const roleAr: Record<string, string> = {
+      OWNER: 'مالك الأكاديمية',
+      MANAGER: 'إداري الأكاديمية',
+      COACH: 'مدرب',
+      PLAYER: 'لاعب',
+      GUARDIAN: 'ولي أمر',
+      SUPER_ADMIN: 'مشرف عام للمنصة',
+      PLATFORM_CO_OWNER: 'مالك مشارك للمنصة',
+    };
+    const roleEn: Record<string, string> = {
+      OWNER: 'Academy Owner',
+      MANAGER: 'Academy Admin',
+      COACH: 'Coach',
+      PLAYER: 'Player',
+      GUARDIAN: 'Guardian',
+      SUPER_ADMIN: 'Platform Super Administrator',
+      PLATFORM_CO_OWNER: 'Platform Co-Owner',
+    };
+    const roleLabel = (isAr ? roleAr : roleEn)[options.role] ?? options.role;
+    const where = options.academyName
+      ? isAr
+        ? ` في أكاديمية <strong>"${escapeHtml(options.academyName)}"</strong>`
+        : ` at <strong>"${escapeHtml(options.academyName)}"</strong>`
+      : isAr
+        ? ' على منصة سبورتكسس'
+        : ' on Sportexus';
+    const by = options.createdByName
+      ? isAr
+        ? `<p>أنشأه لك: <strong>${escapeHtml(options.createdByName)}</strong>.</p>`
+        : `<p>Created for you by <strong>${escapeHtml(options.createdByName)}</strong>.</p>`
+      : '';
+    const credentialRow = (label: string, value: string) =>
+      `<tr><td style="padding:6px 0;color:#64748b;font-size:13px;white-space:nowrap;">${label}</td>
+           <td style="padding:6px 12px;font-size:15px;font-weight:700;direction:ltr;text-align:left;font-family:Consolas,'Courier New',monospace;word-break:break-all;">${escapeHtml(value)}</td></tr>`;
+    const credentials = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0;border:1px solid #cbd5e1;border-radius:12px;padding:8px 16px;">
+        ${credentialRow(isAr ? 'البريد الإلكتروني' : 'E-mail', email)}
+        ${credentialRow(isAr ? 'كلمة المرور المؤقتة' : 'Temporary password', options.password)}
+      </table>`;
+
+    const subject = isAr
+      ? `تم إنشاء حسابك على سبورتكسس — ${roleAr[options.role] ?? options.role}`
+      : `Your Sportexus account is ready — ${roleEn[options.role] ?? options.role}`;
+
+    const html = this.renderBaseTemplate({
+      locale,
+      preheader: isAr
+        ? 'بيانات الدخول إلى حسابك الجديد.'
+        : 'The sign-in details of your new account.',
+      title: isAr ? 'تم إنشاء حسابك' : 'Your account is ready',
+      greeting: isAr ? `مرحباً ${escapeHtml(options.name)}،` : `Hello ${escapeHtml(options.name)},`,
+      bodyHtml: isAr
+        ? `<p>تم إنشاء حساب لك بصفة <strong>${roleLabel}</strong>${where}.</p>
+           ${by}
+           <p>بيانات الدخول:</p>
+           ${credentials}
+           <p>اضغط الزر لفتح صفحة الدخول والبيانات مكتوبة. <strong>أول ما تدخل، لازم تغيّر كلمة المرور</strong> بكلمة مرور تختارها أنت.</p>`
+        : `<p>An account was created for you as <strong>${roleLabel}</strong>${where}.</p>
+           ${by}
+           <p>Your sign-in details:</p>
+           ${credentials}
+           <p>Press the button to open the sign-in page with these details filled in. <strong>You must change the password at your first sign-in.</strong></p>`,
+      actionButton: { label: isAr ? 'تسجيل الدخول' : 'Sign in', url: signInUrl },
+    });
+
+    const loginPage = `${this.appPublicUrl}/login`;
+    const text = isAr
+      ? `مرحباً ${options.name}، تم إنشاء حساب لك بصفة ${roleAr[options.role] ?? options.role}${options.academyName ? ` في أكاديمية ${options.academyName}` : ''}.
+البريد: ${email}
+كلمة المرور المؤقتة: ${options.password}
+صفحة الدخول: ${loginPage}
+لازم تغيّر كلمة المرور أول ما تدخل.`
+      : `Hello ${options.name}, an account was created for you as ${roleEn[options.role] ?? options.role}${options.academyName ? ` at ${options.academyName}` : ''}.
+E-mail: ${email}
+Temporary password: ${options.password}
+Sign in: ${loginPage}
+You must change the password at your first sign-in.`;
+
+    return this.sendEmailDetailed({
+      to: email,
+      subject,
+      html,
+      text,
+      sensitive: true,
+      forceSend: true,
     });
   }
 

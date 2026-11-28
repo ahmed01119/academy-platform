@@ -23,12 +23,14 @@ import { RequirePermissions } from '../auth/guards/require-permissions.decorator
 import { CurrentUser, CurrentTenantContext } from '../auth/decorators/auth-user.decorator';
 import {
   AcceptInviteRequestSchema,
+  CreateStaffAccountRequestSchema,
   InviteStaffRequestSchema,
   DelegateCoachReviewRequestSchema,
   Permission,
   SwitchTenantRequestSchema,
   UpdateAcademySettingsSchema,
   type AcceptInviteRequest,
+  type CreateStaffAccountRequest,
   type InviteStaffRequest,
   type DelegateCoachReviewRequest,
   type SwitchTenantRequest,
@@ -76,6 +78,19 @@ export class TenancyController {
   async inviteStaff(@CurrentTenantContext() tenantContext: TenantContext, @Body() body: unknown) {
     const dto: InviteStaffRequest = InviteStaffRequestSchema.parse(body);
     return this.tenancyService.inviteStaff(tenantContext, dto);
+  }
+
+  /** Creates a staff account with the first password the creator typed and e-mails its sign-in details. */
+  @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
+  @RequirePermissions(Permission.STAFF_MANAGE)
+  @Post('staff-accounts')
+  @HttpCode(HttpStatus.CREATED)
+  async createStaffAccount(
+    @CurrentTenantContext() tenantContext: TenantContext,
+    @Body() body: unknown,
+  ) {
+    const dto: CreateStaffAccountRequest = CreateStaffAccountRequestSchema.parse(body);
+    return this.tenancyService.createStaffAccount(tenantContext, dto);
   }
 
   @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)

@@ -193,6 +193,8 @@ export const platformApi = {
     success: boolean;
     message: string;
     userId: string;
+    emailDelivered: boolean;
+    deliveryStatus: 'SENT' | 'DEV_LOGGED' | 'FAILED';
   }> {
     return request('/platform/super-admin/invite', {
       method: 'POST',
@@ -204,6 +206,8 @@ export const platformApi = {
     success: boolean;
     message: string;
     userId: string;
+    emailDelivered: boolean;
+    deliveryStatus: 'SENT' | 'DEV_LOGGED' | 'FAILED';
   }> {
     return request('/platform/users/invite', {
       method: 'POST',

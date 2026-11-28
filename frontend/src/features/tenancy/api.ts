@@ -7,6 +7,8 @@ import type {
   UpdateAcademySettings,
   DelegateCoachReviewRequest,
   InviteStaffRequest,
+  CreateStaffAccountRequest,
+  CreatedAccountResult,
 } from '@academy/shared';
 import { request } from '@/lib/http/request';
 import { setActiveTenantIdHeader } from '@/lib/http/active-tenant';
@@ -75,6 +77,14 @@ export const tenancyApi = {
   async updateProfile(data: UpdateAcademySettings): Promise<AcademyProfile> {
     return request('/tenants/profile', {
       method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /** Creates a staff account with the first password typed by the creator; its sign-in details are e-mailed. */
+  async createStaffAccount(data: CreateStaffAccountRequest): Promise<CreatedAccountResult> {
+    return request('/tenants/staff-accounts', {
+      method: 'POST',
       body: JSON.stringify(data),
     });
   },

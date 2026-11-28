@@ -15,6 +15,11 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { api, apiClient } from '@/api/client';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import type { AcademyProfile, UpdateAcademySettings } from '@academy/shared';
+import { InitialPasswordField, isInitialPasswordValid } from '@/components/ui/InitialPasswordField';
+import {
+  accountCreatedMessage,
+  accountCreationErrorMessage,
+} from '@/features/auth/account-creation';
 import {
   Building2,
   Globe,
@@ -95,11 +100,14 @@ function SettingsContent() {
   // Invite Staff Modal State
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [invitePassword, setInvitePassword] = useState('');
   const [inviteRole, setInviteRole] = useState<'OWNER' | 'MANAGER' | 'COACH'>('COACH');
   const [isInviting, setIsInviting] = useState(false);
-  const [inviteMsg, setInviteMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  );
+  const [inviteMsg, setInviteMsg] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   // Form Fields for Profile
   const [name, setName] = useState('');
@@ -205,6 +213,19 @@ function SettingsContent() {
   const handleInviteStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setInviteMsg(null);
+    if (inviteName.trim().length < 2) {
+      setInviteMsg({ type: 'error', text: ar ? 'اسم الموظف مطلوب' : 'Name is required' });
+      return;
+    }
+    if (!isInitialPasswordValid(invitePassword)) {
+      setInviteMsg({
+        type: 'error',
+        text: ar
+          ? 'كلمة المرور لازم تكون 8 حروف على الأقل وفيها حرف كبير وصغير ورقم ورمز.'
+          : 'The password needs 8+ characters with upper and lower case, a number and a symbol.',
+      });
+      return;
+    }
     if (!inviteEmail.trim()) {
       setInviteMsg({
         type: 'error',
@@ -215,23 +236,28 @@ function SettingsContent() {
 
     setIsInviting(true);
     try {
-      const res = await api.tenancy.inviteStaff({
+      const res = await api.tenancy.createStaffAccount({
+        name: inviteName.trim(),
         email: inviteEmail.trim(),
         role: inviteRole,
+        password: invitePassword,
       });
 
-      setInviteMsg({
-        type: 'success',
-        text:
-          res.deliveryMessage ||
-          (ar ? 'تم إرسال رابط الدعوة بنجاح' : 'Staff invitation sent successfully'),
-      });
+      const done = accountCreatedMessage(res, locale);
+      setInviteMsg({ type: done.tone, text: done.text });
       setInviteEmail('');
+      setInviteName('');
+      setInvitePassword('');
       await loadData();
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : ar ? 'فشل إرسال الدعوة' : 'Failed to send invitation';
-      setInviteMsg({ type: 'error', text: msg });
+      setInviteMsg({
+        type: 'error',
+        text: accountCreationErrorMessage(
+          err,
+          locale,
+          ar ? 'فشل إنشاء الحساب' : 'Failed to create account',
+        ),
+      });
     } finally {
       setIsInviting(false);
     }
@@ -1094,10 +1120,12 @@ function SettingsContent() {
                 </div>
                 <div>
                   <div className="font-bold text-sm text-[var(--text-main)]">
-                    {ar ? 'دعوة موظف جديد' : 'Invite New Staff Member'}
+                    {ar ? 'إضافة موظف جديد' : 'Add New Staff Member'}
                   </div>
                   <div className="text-xs text-[var(--text-muted)]">
-                    {ar ? 'سيتلقى دعوة عبر البريد الإلكتروني' : 'Activation link will be emailed'}
+                    {ar
+                      ? 'هتوصله بيانات الدخول على الإيميل'
+                      : 'Their sign-in details will be e-mailed'}
                   </div>
                 </div>
               </div>
@@ -1120,7 +1148,9 @@ function SettingsContent() {
                   className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
                     inviteMsg.type === 'success'
                       ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                      : 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                      : inviteMsg.type === 'warning'
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
+                        : 'border-rose-500/30 bg-rose-500/10 text-rose-400'
                   }`}
                 >
                   {inviteMsg.type === 'success' ? (
@@ -1133,8 +1163,27 @@ function SettingsContent() {
               )}
 
               <div className="space-y-1.5">
+                <label
+                  htmlFor="staff-name"
+                  className="block text-xs font-semibold text-[var(--text-main)]"
+                >
+                  {ar ? 'اسم الموظف' : 'Full name'}
+                </label>
+                <input
+                  id="staff-name"
+                  type="text"
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  className="w-full rounded-xl border border-[var(--border-app)] bg-[var(--bg-base)] px-3 py-2.5 text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/20 transition-all"
+                />
+              </div>
+
+              <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[var(--text-main)]">
-                  {ar ? 'البريد الإلكتروني للمدعو' : 'Invitee Email Address'}
+                  {ar ? 'البريد الإلكتروني' : 'E-mail address'}
                 </label>
                 <div className="relative">
                   <Mail className="absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--text-muted)]" />
@@ -1148,6 +1197,13 @@ function SettingsContent() {
                   />
                 </div>
               </div>
+
+              <InitialPasswordField
+                value={invitePassword}
+                onChange={setInvitePassword}
+                labelClassName="block text-xs font-semibold text-[var(--text-main)]"
+                inputClassName="w-full rounded-xl border border-[var(--border-app)] bg-[var(--bg-base)] px-3 py-2.5 text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/20 transition-all"
+              />
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[var(--text-main)]">
@@ -1192,11 +1248,11 @@ function SettingsContent() {
                   <span>
                     {isInviting
                       ? ar
-                        ? 'جارٍ الإرسال...'
-                        : 'Sending...'
+                        ? 'جارٍ الإنشاء...'
+                        : 'Creating...'
                       : ar
-                        ? 'إرسال الدعوة'
-                        : 'Send Invitation'}
+                        ? 'إنشاء الحساب وإرسال البيانات'
+                        : 'Create account & e-mail it'}
                   </span>
                 </button>
               </div>
