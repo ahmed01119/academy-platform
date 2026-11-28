@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PlatformController } from './platform.controller';
+import type { PlatformDashboardService } from './platform-dashboard.service';
 import { type PlatformService } from './platform.service';
 
 describe('Platform Storage Routes & Contract Verification', () => {
@@ -32,7 +33,10 @@ describe('Platform Storage Routes & Contract Verification', () => {
       getStorageMetrics: vi.fn().mockResolvedValue(mockStorageMetrics),
     } as unknown as PlatformService;
 
-    const controller = new PlatformController(mockPlatformService);
+    const controller = new PlatformController(
+      mockPlatformService,
+      {} as unknown as PlatformDashboardService,
+    );
 
     // Call primary storage/metrics route handler
     const metricsResult = await controller.getStorageMetrics('actor-super-admin-id');

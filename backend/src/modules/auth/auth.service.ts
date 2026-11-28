@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { User } from '@academy/database';
 import { PrismaService } from '../database/prisma.service';
+import { platformViewMembership } from '../tenancy/platform-view';
 import { PasswordService } from './password.service';
 import { TokenService, type GeneratedTokens } from './token.service';
 import { rateLimitIpKey } from '../../common/client-ip';
@@ -467,9 +468,11 @@ export class AuthService {
       }));
 
     // Choose active tenant: prefer requested activeTenantId if valid, otherwise default to first active membership
-    const activeTenant = activeTenantId
-      ? (memberships.find((m) => m.tenantId === activeTenantId) ?? memberships[0] ?? null)
-      : (memberships[0] ?? null);
+    const activeTenant =
+      (await this.platformViewFor(user, memberships, activeTenantId)) ??
+      (activeTenantId
+        ? (memberships.find((m) => m.tenantId === activeTenantId) ?? memberships[0] ?? null)
+        : (memberships[0] ?? null));
 
     const tokens = await this.tokenService.generateTokens(
       user.id,
@@ -527,6 +530,19 @@ export class AuthService {
   }
 
   /**
+   * The academy a platform owner / admin opened from the platform when they are not its member (owner decision
+   * 2026-11-28), or null.
+   */
+  private async platformViewFor(
+    user: { id: string; isPlatformSuperAdmin?: boolean | null; isPlatformOwner?: boolean | null },
+    memberships: TenantMembershipSummary[],
+    activeTenantId: string | undefined,
+  ): Promise<TenantMembershipSummary | null> {
+    if (!activeTenantId || memberships.some((m) => m.tenantId === activeTenantId)) return null;
+    return platformViewMembership(this.prisma, user, activeTenantId);
+  }
+
+  /**
    * Refreshes access token with rotation and reuse detection.
    */
   async refresh(
@@ -574,9 +590,11 @@ export class AuthService {
       }));
 
     // Choose active tenant: prefer requested activeTenantId if valid, otherwise default to first active membership
-    const activeTenant = activeTenantId
-      ? (memberships.find((m) => m.tenantId === activeTenantId) ?? memberships[0] ?? null)
-      : (memberships[0] ?? null);
+    const activeTenant =
+      (await this.platformViewFor(user, memberships, activeTenantId)) ??
+      (activeTenantId
+        ? (memberships.find((m) => m.tenantId === activeTenantId) ?? memberships[0] ?? null)
+        : (memberships[0] ?? null));
 
     const userSummary: UserSummary = {
       id: user.id,
@@ -992,6 +1010,20 @@ export class AuthService {
    * Retrieves profile and memberships for current user under authenticated discovery path.
    */
   async getMe(
+    userId: string,
+    activeTenantId?: string,
+  ): Promise<{
+    user: UserSummary;
+    activeTenant: TenantMembershipSummary | null;
+    memberships: TenantMembershipSummary[];
+  }> {
+    const result = await this.loadMe(userId, activeTenantId);
+    // Platform staff keep the academy they opened from the platform (owner decision 2026-11-28).
+    const view = await this.platformViewFor(result.user, result.memberships, activeTenantId);
+    return view ? { ...result, activeTenant: view } : result;
+  }
+
+  private async loadMe(
     userId: string,
     activeTenantId?: string,
   ): Promise<{

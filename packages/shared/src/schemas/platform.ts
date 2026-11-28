@@ -529,3 +529,57 @@ export interface DeleteAcademyResponse {
   action: 'SUSPENDED_ARCHIVED' | 'PERMANENTLY_DELETED';
   academyId: string;
 }
+
+// ==========================================
+// Platform dashboard (owner decision 2026-11-28): every academy, every person and every request at a glance.
+// ==========================================
+
+export interface PlatformDashboardAcademy {
+  id: string;
+  name: string;
+  status: 'ACTIVE' | 'SUSPENDED' | 'PROVISIONING';
+  planCode: string | null;
+  branches: number;
+  groups: number;
+  owners: number;
+  managers: number;
+  coaches: number;
+  players: number;
+  guardians: number;
+  pendingJoinRequests: number;
+  /** Sessions held in the last 7 days and the share of marked players who attended (present or late), 0–100. */
+  sessionsLast7Days: number;
+  attendanceRateLast7Days: number | null;
+}
+
+export interface PlatformDashboard {
+  generatedAt: string;
+  totals: {
+    academies: number;
+    activeAcademies: number;
+    suspendedAcademies: number;
+    owners: number;
+    managers: number;
+    coaches: number;
+    players: number;
+    guardians: number;
+    pendingApplications: number;
+    pendingJoinRequests: number;
+  };
+  /** Attendance taken today across the platform (all academies). */
+  today: {
+    sessions: number;
+    present: number;
+    late: number;
+    absent: number;
+    excused: number;
+    unmarked: number;
+  };
+  academies: PlatformDashboardAcademy[];
+  latestApplications: Array<{
+    id: string;
+    academyName: string;
+    status: string;
+    createdAt: string;
+  }>;
+}

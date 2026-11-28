@@ -9,11 +9,13 @@ import {
 import {
   ErrorCode,
   isBranchScopedRole,
+  PLATFORM_STAFF_ACADEMY_PERMISSIONS,
   ROLE_PERMISSIONS,
   type TenantContext,
   type TenantRole,
 } from '@academy/shared';
 import { PrismaService } from '../../database/prisma.service';
+import { isPlatformStaff, platformViewMembership } from '../../tenancy/platform-view';
 
 const UUID_PATTERN = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
@@ -68,6 +70,36 @@ export class TenantGuard implements CanActivate {
         include: { tenant: { select: { status: true } } },
       }),
     );
+
+    // Platform owner / admins open any academy from the platform (owner decision 2026-11-28). A real membership in
+    // that academy keeps its own role; otherwise they act with the platform-staff permissions (never attendance).
+    if ((!membership || membership.status !== 'ACTIVE') && isPlatformStaff(user)) {
+      const view = await platformViewMembership(this.prisma, user, tenantId);
+      if (!view) {
+        throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message: 'Academy not found' });
+      }
+      const requestedBranch = (request.headers['x-branch-id'] as string) || undefined;
+      request.tenantContext = {
+        tenantId,
+        branchId:
+          requestedBranch && UUID_PATTERN.test(requestedBranch) ? requestedBranch : undefined,
+        actorUserId: user.id,
+        locale: request.headers['accept-language']?.startsWith('en') ? 'en' : 'ar',
+        role: view.role,
+        permissions: [...PLATFORM_STAFF_ACADEMY_PERMISSIONS],
+        platformView: true,
+      } satisfies TenantContext;
+      request.tenantMembership = {
+        tenantId,
+        userId: user.id,
+        role: view.role,
+        status: 'ACTIVE',
+        branchId: null,
+        canReviewApplications: false,
+        platformView: true,
+      };
+      return true;
+    }
 
     if (!membership) {
       throw new ForbiddenException({
