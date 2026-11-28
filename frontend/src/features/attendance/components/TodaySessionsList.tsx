@@ -129,7 +129,7 @@ export function TodaySessionsList({ items, locale, onChanged }: TodaySessionsLis
                 <span className="flex items-center gap-1">
                   <MapPin className="h-3.5 w-3.5" />
                   {item.branchName}
-                  {item.location ? ` · ${item.location}` : ''}
+                  {item.location ? `${isAr ? '، ' : ' · '}${item.location}` : ''}
                 </span>
                 {item.timetableStatus === 'EXTRA' && (
                   <span className="font-semibold">{isAr ? 'حصة إضافية' : 'Extra session'}</span>

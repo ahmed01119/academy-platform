@@ -1,15 +1,15 @@
 'use client';
 
-import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
+import { PlatformDashboardView } from '@/features/platform/components/PlatformDashboardView';
 import { AppShell } from '../../components/layout/AppShell';
 import { StatCard, StatusBadge } from '../../components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { api, apiClient } from '@/api/client';
+import { api } from '@/api/client';
 import { translateDataString } from '@/utils/data-translator';
 import { PlayerJoinRequestsTab } from '../../components/dashboard/PlayerJoinRequestsTab';
 import { Permission, type BranchSummary, type PlayerSummary } from '@academy/shared';
@@ -38,13 +38,6 @@ interface DashboardCacheData {
   staffCount: number;
   groupCount: number;
   sessionCount: number;
-  platformMetrics: {
-    totalAcademies: number;
-    totalUsers: number;
-    pendingApps: number;
-    activePlans: number;
-    mrr: number;
-  } | null;
 }
 
 function getStoredDashboardCache(cacheKey: string): DashboardCacheData | null {
@@ -60,7 +53,6 @@ function getStoredDashboardCache(cacheKey: string): DashboardCacheData | null {
 export default function DashboardPage() {
   const { user, activeTenant, memberships, isLoading, refreshUser, switchTenant } = useAuth();
   const { t, locale, isRtl } = useLocale();
-  const { label: currencyLabel } = useAcademyCurrency();
 
   const cacheKey = activeTenant
     ? `sportexus_dash_${activeTenant.tenantId}`
@@ -74,8 +66,6 @@ export default function DashboardPage() {
   const [staffCount, setStaffCount] = useState<number>(0);
   const [groupCount, setGroupCount] = useState<number>(0);
   const [sessionCount, setSessionCount] = useState<number>(0);
-  const [platformMetrics, setPlatformMetrics] =
-    useState<DashboardCacheData['platformMetrics']>(null);
   const [isFetchingData, setIsFetchingData] = useState(false);
   // Cards show their skeleton from the first frame until the first data arrives (no "0" that later jumps), but only
   // when there is something to load: an account without an academy gets its page at once.
@@ -98,7 +88,6 @@ export default function DashboardPage() {
   useEffect(() => {
     const cached = getStoredDashboardCache(cacheKey);
     if (cached) {
-      if (cached.platformMetrics) setPlatformMetrics(cached.platformMetrics);
       if (cached.players.length > 0) setPlayers(cached.players);
       if (cached.totalPlayers > 0) setTotalPlayers(cached.totalPlayers);
       if (cached.branches.length > 0) setBranches(cached.branches);
@@ -110,46 +99,11 @@ export default function DashboardPage() {
   }, [cacheKey]);
 
   useEffect(() => {
-    if (user && (activeTenant || user.isPlatformSuperAdmin)) {
+    if (user && activeTenant) {
       const loadDashboardData = async () => {
         setIsFetchingData(true);
         try {
-          if (user.isPlatformSuperAdmin && !activeTenant) {
-            const [metricsRes, academiesRes, appsRes] = await Promise.all([
-              apiClient.platform.getMetrics().catch(() => null),
-              apiClient.platform.listAcademies().catch(() => []),
-              apiClient.platform.listAcademyApplications().catch(() => []),
-            ]);
-            const nextMetrics = {
-              totalAcademies: metricsRes?.totalAcademies ?? academiesRes.length,
-              totalUsers: metricsRes?.totalUsers ?? 0,
-              pendingApps: appsRes.filter((a: { status: string }) => a.status === 'PENDING_REVIEW')
-                .length,
-              activePlans: metricsRes?.activeSubscriptions ?? 0,
-              mrr: metricsRes?.mrr ?? 0,
-            };
-            setPlatformMetrics(nextMetrics);
-            setHasLoadedOnce(true);
-
-            if (typeof window !== 'undefined') {
-              try {
-                localStorage.setItem(
-                  cacheKey,
-                  JSON.stringify({
-                    players: [],
-                    totalPlayers: 0,
-                    branches: [],
-                    staffCount: 0,
-                    groupCount: 0,
-                    sessionCount: 0,
-                    platformMetrics: nextMetrics,
-                  }),
-                );
-              } catch {
-                // Ignore storage error
-              }
-            }
-          } else {
+          {
             const [playersRes, branchList, staffList, groupsRes, sessionsRes] = await Promise.all([
               api.players.list({ limit: 5 }).catch(() => ({ items: [], total: 0 })),
               api.branches.list().catch(() => []),
@@ -182,7 +136,6 @@ export default function DashboardPage() {
                     staffCount: staffList.length,
                     groupCount: groupsRes.total,
                     sessionCount: sessionsRes.total,
-                    platformMetrics: null,
                   }),
                 );
               } catch {
@@ -208,6 +161,15 @@ export default function DashboardPage() {
 
   if (!user) {
     return null;
+  }
+
+  // Platform owner / admins with no academy open: the platform dashboard (owner decision 2026-11-28).
+  if ((user.isPlatformSuperAdmin || user.isPlatformOwner) && !activeTenant) {
+    return (
+      <AppShell>
+        <PlatformDashboardView locale={locale} />
+      </AppShell>
+    );
   }
 
   const DirectionIcon = isRtl ? ChevronLeft : ChevronRight;
@@ -349,99 +311,7 @@ export default function DashboardPage() {
         </div>
 
         {/* 6-Grid Operational KPI Cards */}
-        {user.isPlatformSuperAdmin && !activeTenant ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Link
-              href="/platform?tab=academies"
-              id="kpi-platform-academies"
-              className="block card-hover-interactive rounded-2xl"
-            >
-              <StatCard
-                title={locale === 'ar' ? 'إجمالي الأكاديميات' : 'Total Academies'}
-                value={platformMetrics?.totalAcademies ?? 0}
-                subtitle={
-                  locale === 'ar' ? 'سجل الأكاديميات والمنشآت' : 'Registered platform academies'
-                }
-                icon={Building2}
-                loading={showFirstLoadSkeleton}
-              />
-            </Link>
-
-            <Link
-              href="/platform?tab=applications"
-              id="kpi-platform-applications"
-              className="block card-hover-interactive rounded-2xl"
-            >
-              <StatCard
-                title={locale === 'ar' ? 'طلبات التأسيس' : 'Academy Applications'}
-                value={platformMetrics?.pendingApps ?? 0}
-                subtitle={
-                  locale === 'ar' ? 'طلبات بانتظار المراجعة' : 'Pending onboarding requests'
-                }
-                icon={Layers}
-                loading={showFirstLoadSkeleton}
-              />
-            </Link>
-
-            <Link
-              href="/platform?tab=users"
-              id="kpi-platform-users"
-              className="block card-hover-interactive rounded-2xl"
-            >
-              <StatCard
-                title={locale === 'ar' ? 'مستخدمي المنصة' : 'Platform Users'}
-                value={platformMetrics?.totalUsers ?? 0}
-                subtitle={locale === 'ar' ? 'إجمالي الحسابات المسجلة' : 'Active platform accounts'}
-                icon={Users}
-                loading={showFirstLoadSkeleton}
-              />
-            </Link>
-
-            <Link
-              href="/platform?tab=plans"
-              id="kpi-platform-plans"
-              className="block card-hover-interactive rounded-2xl"
-            >
-              <StatCard
-                title={locale === 'ar' ? 'باقات الاشتراك (SaaS)' : 'SaaS Plans'}
-                value={3}
-                subtitle={locale === 'ar' ? 'باقات التشغيل والفوترة' : 'Commercial platform tiers'}
-                icon={Trophy}
-                loading={showFirstLoadSkeleton}
-              />
-            </Link>
-
-            <Link
-              href="/platform"
-              id="kpi-platform-mrr"
-              className="block card-hover-interactive rounded-2xl"
-            >
-              <StatCard
-                title={locale === 'ar' ? 'الإيراد الشهري (MRR)' : 'Monthly Recurring (MRR)'}
-                value={`${platformMetrics?.mrr ?? 799} ${currencyLabel}`}
-                subtitle={
-                  locale === 'ar' ? 'مؤشرات الاشتراكات النشطة' : 'Active subscription revenue'
-                }
-                icon={BarChart3}
-                loading={showFirstLoadSkeleton}
-              />
-            </Link>
-
-            <Link
-              href="/platform?tab=security"
-              id="kpi-platform-security"
-              className="block card-hover-interactive rounded-2xl"
-            >
-              <StatCard
-                title={locale === 'ar' ? 'الأمان والرقابة' : 'Security & Governance'}
-                value={locale === 'ar' ? 'نشط ومحمي' : 'Active & Guarded'}
-                subtitle={locale === 'ar' ? 'سجلات الرقابة والحماية' : 'Platform audit and logs'}
-                icon={ShieldCheck}
-                loading={showFirstLoadSkeleton}
-              />
-            </Link>
-          </div>
-        ) : (
+        {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Link
               href="/players"
@@ -535,7 +405,7 @@ export default function DashboardPage() {
               />
             </Link>
           </div>
-        )}
+        }
 
         {/* Main Content Grid: Recent Players & Operational Branches */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { Permission } from '@academy/shared';
+import { can } from '@/lib/auth/permissions';
 import type { AccessRule } from '@/lib/auth/access-rules';
 import { useLocale } from '@/contexts/locale-context';
 import { AppShell } from '../../components/layout/AppShell';
@@ -60,6 +61,9 @@ function SessionsContent() {
   const shouldAutoCreate = searchParams.get('create') === 'true';
 
   const { user, activeTenant, isLoading } = useAuth();
+  // Taking attendance and creating / closing sheets (platform staff never take attendance, owner decision 2026-11-28).
+  const canMark = can(user, activeTenant, Permission.ATTENDANCE_MARK);
+  const canCloseSheet = can(user, activeTenant, Permission.ATTENDANCE_CLOSE);
   const { t, locale, isRtl } = useLocale();
   const { mainSport } = useAcademySports();
   const { toast } = useToast();
@@ -257,25 +261,27 @@ function SessionsContent() {
               : `Training session management, live attendance tracking, and QR check-ins (${total} sessions)`
           }
           actions={
-            <div className="flex items-center gap-2.5">
-              <Link
-                href="/attendance/scanner"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-(--border-app) bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)] transition-all shadow-sm"
-              >
-                <QrCode className="h-4 w-4" />
-                <span>{locale === 'ar' ? 'ماسح QR' : 'QR Scanner'}</span>
-              </Link>
+            canMark ? (
+              <div className="flex items-center gap-2.5">
+                <Link
+                  href="/attendance/scanner"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-(--border-app) bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)] transition-all shadow-sm"
+                >
+                  <QrCode className="h-4 w-4" />
+                  <span>{locale === 'ar' ? 'ماسح QR' : 'QR Scanner'}</span>
+                </Link>
 
-              <button
-                type="button"
-                id="btn-create-session"
-                onClick={() => setIsCreateModalOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent-primary)] to-emerald-500 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-500/20 hover:brightness-110 transition-all cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{locale === 'ar' ? 'إنشاء حصة تدريبية' : 'New Session'}</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  id="btn-create-session"
+                  onClick={() => setIsCreateModalOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent-primary)] to-emerald-500 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-500/20 hover:brightness-110 transition-all cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{locale === 'ar' ? 'إنشاء حصة تدريبية' : 'New Session'}</span>
+                </button>
+              </div>
+            ) : undefined
           }
         />
 
@@ -531,11 +537,19 @@ function SessionsContent() {
                       id={`btn-mark-session-${session.id}`}
                       className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-(--accent-primary) px-3.5 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all"
                     >
-                      <span>{locale === 'ar' ? 'شاشة التحضير' : 'Take Attendance'}</span>
+                      <span>
+                        {canMark
+                          ? locale === 'ar'
+                            ? 'شاشة التحضير'
+                            : 'Take Attendance'
+                          : locale === 'ar'
+                            ? 'عرض الكشف'
+                            : 'View sheet'}
+                      </span>
                       <DirectionIcon className="h-3.5 w-3.5" />
                     </Link>
 
-                    {session.status !== 'CLOSED' && (
+                    {session.status !== 'CLOSED' && canCloseSheet && (
                       <button
                         type="button"
                         id={`btn-close-session-${session.id}`}

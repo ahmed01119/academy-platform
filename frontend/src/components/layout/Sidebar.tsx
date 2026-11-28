@@ -8,6 +8,7 @@ import { useLocale } from '@/contexts/locale-context';
 import { Permission } from '@academy/shared';
 import { canAll, canAny } from '@/lib/auth/permissions';
 import { SportexusLogo } from '../brand/SportexusLogo';
+import { AcademySwitcher } from './AcademySwitcher';
 import {
   LayoutDashboard,
   Users,
@@ -24,7 +25,6 @@ import {
   HeartHandshake,
   LogOut,
   Building2,
-  ChevronDown,
   X,
   Wallet,
   Inbox,
@@ -63,11 +63,10 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') || 'academies';
-  const { user, activeTenant, memberships, switchTenant, logout } = useAuth();
+  const { user, activeTenant, logout } = useAuth();
   const { t, locale, isRtl } = useLocale();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   useEffect(() => {
@@ -95,7 +94,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
     }
   };
 
-  const isSuperAdmin = Boolean(user?.isPlatformSuperAdmin);
+  const isSuperAdmin = Boolean(user?.isPlatformSuperAdmin || user?.isPlatformOwner);
   const isCoach = activeTenant?.role === 'COACH';
   // Academy members of any role (incl. VIEWER) get the academy menu; what each item shows follows the permission
   // matrix, so nobody sees a page their role cannot use. The API enforces the same permissions.
@@ -348,60 +347,9 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
           )}
         </div>
 
-        {/* Active Academy Switcher in Sidebar (When logged in with multiple memberships) */}
-        {activeTenant && !isCollapsed && (
-          <div className="px-3 py-3 border-b border-(--border-subtle) relative">
-            <button
-              type="button"
-              onClick={() => setIsTenantMenuOpen(!isTenantMenuOpen)}
-              className="w-full flex items-center justify-between rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) p-2.5 text-xs text-(--text-main) hover:border-emerald-500/50 transition-all text-start"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-(--badge-bg) text-(--accent-primary) font-bold">
-                  <Building2 className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-bold truncate text-[11px] text-(--text-main)">
-                    {activeTenant.tenantName}
-                  </div>
-                  <div className="text-[10px] text-(--text-muted) truncate">
-                    {activeTenant.role ? roleLabels[activeTenant.role] || activeTenant.role : ''}
-                  </div>
-                </div>
-              </div>
-              <ChevronDown className="h-3.5 w-3.5 text-(--text-muted) shrink-0" />
-            </button>
-
-            {isTenantMenuOpen && memberships.length > 0 && (
-              <div className="absolute inset-s-3 inset-e-3 top-full mt-1 rounded-xl border border-(--border-app) bg-(--bg-surface) p-1.5 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[10px] font-semibold text-(--text-muted) border-b border-(--border-subtle)">
-                  {locale === 'ar' ? 'الأكاديميات المتاحة' : 'Available Academies'}
-                </div>
-                <div className="mt-1 space-y-0.5 max-h-48 overflow-y-auto">
-                  {memberships.map((m) => (
-                    <button
-                      key={m.tenantId}
-                      type="button"
-                      onClick={async () => {
-                        setIsTenantMenuOpen(false);
-                        await switchTenant(m.tenantId);
-                      }}
-                      className={`w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-xs text-start transition-colors ${
-                        m.tenantId === activeTenant.tenantId
-                          ? 'bg-emerald-500/15 text-(--accent-primary) font-bold'
-                          : 'text-(--text-main) hover:bg-(--bg-surface-subtle)'
-                      }`}
-                    >
-                      <span className="truncate text-[11px]">{m.tenantName}</span>
-                      <span className="text-[9px] text-(--text-muted)">
-                        {roleLabels[m.role] || m.role}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+        {/* The academy the app works in; platform staff can open any academy (owner decision 2026-11-28). */}
+        {!isCollapsed && (activeTenant || isSuperAdmin) && (
+          <AcademySwitcher locale={locale} roleLabels={roleLabels} />
         )}
 
         {/* Navigation Groups */}

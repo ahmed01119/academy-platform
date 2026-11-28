@@ -22,6 +22,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { api } from '@/api/client';
 import { QrCheckInSimulator } from '@/features/attendance/components/QrCheckInSimulator';
 import { useAttendanceWindow, windowNotice } from '@/features/attendance/attendance-window';
+import { AttendanceCorrectionDialog } from '@/features/attendance/components/AttendanceCorrectionDialog';
 import type {
   AttendanceEventSummary,
   AttendanceRosterItem,
@@ -65,6 +66,14 @@ export default function SessionAttendancePage() {
   // Cashier actions follow the permission matrix (the API checks the same permissions).
   const canCloseCashier = can(user, activeTenant, Permission.SESSION_CASHIER_CLOSE);
   const canClaimExpense = can(user, activeTenant, Permission.SESSION_EXPENSES_CREATE);
+  // Who does what on the sheet (owner decision 2026-11-28): coaches/admins/owner take attendance in its window; after
+  // it, admins, the owner and platform staff correct with a reason; platform staff never take attendance; only the
+  // owner collects money.
+  const canMark = can(user, activeTenant, Permission.ATTENDANCE_MARK);
+  const canCorrect = can(user, activeTenant, Permission.ATTENDANCE_CORRECT);
+  const canCloseSheet = can(user, activeTenant, Permission.ATTENDANCE_CLOSE);
+  const canCollect = can(user, activeTenant, Permission.PAYMENTS_CREATE);
+  const [correcting, setCorrecting] = useState<AttendanceRosterItem | null>(null);
   const { locale, t } = useLocale();
   const { label: currencyLabel } = useAcademyCurrency();
   const { toast } = useToast();
@@ -126,7 +135,7 @@ export default function SessionAttendancePage() {
 
   const userRole = activeTenant?.role;
   // Money is the owner's (owner decision 2026-11-24); the API enforces the same rule.
-  const canApproveExpenses = Boolean(user?.isPlatformSuperAdmin) || userRole === 'OWNER';
+  const canApproveExpenses = can(user, activeTenant, Permission.SESSION_EXPENSES_APPROVE);
 
   // Close Cashier Modal
   const [isCloseCashierModalOpen, setIsCloseCashierModalOpen] = useState(false);
@@ -135,7 +144,7 @@ export default function SessionAttendancePage() {
 
   // Attendance is taken only inside the session's window (owner decision 2026-11-28).
   const windowState = useAttendanceWindow(session);
-  const isMarkLocked = windowState !== 'OPEN';
+  const isMarkLocked = windowState !== 'OPEN' || !canMark;
 
   useAccessGuard('authenticated');
 
@@ -672,7 +681,7 @@ export default function SessionAttendancePage() {
                 <span>{locale === 'en' ? 'Audit Log' : 'سجل العمليات (Audit)'}</span>
               </button>
 
-              {!isClosed && (
+              {!isClosed && canCloseSheet && (
                 <button
                   type="button"
                   id="btn-close-session"
@@ -1216,7 +1225,7 @@ export default function SessionAttendancePage() {
           </div>
         )}
 
-        {!isClosed && isMarkLocked && (
+        {!isClosed && isMarkLocked && canMark && (
           <div
             role="status"
             className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center gap-3 text-xs text-amber-700 dark:text-amber-300"
@@ -1382,23 +1391,37 @@ export default function SessionAttendancePage() {
                           </span>
                         )}
 
-                        <button
-                          type="button"
-                          id={`btn-collect-payment-${item.playerId}`}
-                          onClick={() => handleOpenPaymentModal(item)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-(--bg-surface-subtle) hover:bg-(--brand-surface) px-2 py-0.5 text-[10px] font-semibold text-(--accent-primary) border border-(--border-subtle) hover:border-(--accent-primary)/40 transition-colors cursor-pointer"
-                          title={
-                            locale === 'en'
-                              ? 'Record cash or electronic payment for player'
-                              : 'تسجيل دفعة نقدية أو إلكترونية للاعب'
-                          }
-                        >
-                          <CreditCard className="h-3 w-3" />
-                          <span>{locale === 'en' ? 'Collect Fee' : 'تحصيل دفعة'}</span>
-                        </button>
+                        {canCollect && (
+                          <button
+                            type="button"
+                            id={`btn-collect-payment-${item.playerId}`}
+                            onClick={() => handleOpenPaymentModal(item)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-(--bg-surface-subtle) hover:bg-(--brand-surface) px-2 py-0.5 text-[10px] font-semibold text-(--accent-primary) border border-(--border-subtle) hover:border-(--accent-primary)/40 transition-colors cursor-pointer"
+                            title={
+                              locale === 'en'
+                                ? 'Record cash or electronic payment for player'
+                                : 'تسجيل دفعة نقدية أو إلكترونية للاعب'
+                            }
+                          >
+                            <CreditCard className="h-3 w-3" />
+                            <span>{locale === 'en' ? 'Collect Fee' : 'تحصيل دفعة'}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
+
+                  {/* After the window (or for platform staff): correct with a reason */}
+                  {isMarkLocked && canCorrect && (
+                    <button
+                      type="button"
+                      id={`btn-correct-${item.playerId}`}
+                      onClick={() => setCorrecting(item)}
+                      className="self-end sm:self-center rounded-xl border border-(--border-subtle) px-3.5 py-2 text-xs font-bold text-(--accent-primary) hover:border-(--accent-primary) transition-all cursor-pointer"
+                    >
+                      {locale === 'en' ? 'Correct' : 'تصحيح'}
+                    </button>
+                  )}
 
                   {/* ONE-TAP ACTION BUTTONS */}
                   <div className="flex items-center gap-1.5 sm:gap-2 self-end sm:self-center">
@@ -2089,6 +2112,12 @@ export default function SessionAttendancePage() {
           </div>
         </div>
       )}
+      <AttendanceCorrectionDialog
+        item={correcting}
+        locale={locale}
+        onClose={() => setCorrecting(null)}
+        onCorrected={() => void loadSessionDetails()}
+      />
     </AppShell>
   );
 }
