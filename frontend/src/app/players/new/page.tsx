@@ -22,11 +22,50 @@ import type { BranchSummary } from '@academy/shared';
 import { UserPlus, AlertCircle, Save, GitBranch } from 'lucide-react';
 import { PlayerProfileFields } from '@/features/players/components/PlayerProfileFields';
 import {
+  EMPTY_LOGIN_ACCOUNT,
+  PlayerLoginAccounts,
+  type LoginAccountDraft,
+} from '@/features/players/components/PlayerLoginAccounts';
+import { isInitialPasswordValid } from '@/components/ui/InitialPasswordField';
+import { accountCreationErrorMessage } from '@/features/auth/account-creation';
+import {
   EMPTY_PLAYER_PROFILE,
   type PlayerProfileFieldValues,
 } from '@/features/players/player-profile-fields';
 
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.PLAYERS_CREATE] };
+
+/** Client checks of the optional sign-in accounts (the API re-validates them). */
+function validateLoginAccounts(
+  player: LoginAccountDraft,
+  guardian: LoginAccountDraft,
+  lang: 'ar' | 'en',
+): string | null {
+  const ar = lang === 'ar';
+  for (const draft of [player, guardian]) {
+    if (!draft.enabled) continue;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(draft.email.trim())) {
+      return ar
+        ? 'اكتب بريد إلكتروني صحيح لحساب الدخول.'
+        : 'Enter a valid e-mail for the sign-in account.';
+    }
+    if (!isInitialPasswordValid(draft.password)) {
+      return ar
+        ? 'كلمة المرور لازم تكون 8 حروف على الأقل وفيها حرف كبير وصغير ورقم ورمز.'
+        : 'The password needs 8+ characters with upper and lower case, a number and a symbol.';
+    }
+  }
+  if (
+    player.enabled &&
+    guardian.enabled &&
+    player.email.trim().toLowerCase() === guardian.email.trim().toLowerCase()
+  ) {
+    return ar
+      ? 'اللاعب وولي الأمر محتاجين إيميلين مختلفين.'
+      : 'The player and the guardian need different e-mail addresses.';
+  }
+  return null;
+}
 
 export default function NewPlayerPage() {
   const router = useRouter();
@@ -44,6 +83,10 @@ export default function NewPlayerPage() {
   // Branch
   const [branchId, setBranchId] = useState('');
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+
+  // Optional sign-in accounts (owner decision 2026-11-28).
+  const [playerLogin, setPlayerLogin] = useState<LoginAccountDraft>(EMPTY_LOGIN_ACCOUNT);
+  const [guardianLogin, setGuardianLogin] = useState<LoginAccountDraft>(EMPTY_LOGIN_ACCOUNT);
 
   useAccessGuard(PAGE_ACCESS);
 
@@ -76,16 +119,33 @@ export default function NewPlayerPage() {
       setErrorMessage(validationError);
       return;
     }
+    const loginError = validateLoginAccounts(playerLogin, guardianLogin, lang);
+    if (loginError) {
+      setErrorMessage(loginError);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       const payload = buildCreatePlayerPayload(values, lang, mainSport);
-      const created = await api.players.create(payload);
+      const account = (draft: LoginAccountDraft) =>
+        draft.enabled ? { email: draft.email.trim(), password: draft.password } : undefined;
+      const created = await api.players.create({
+        ...payload,
+        primaryGuardian: {
+          ...payload.primaryGuardian,
+          email: guardianLogin.enabled ? guardianLogin.email.trim() : payload.primaryGuardian.email,
+        },
+        playerAccount: account(playerLogin),
+        guardianAccount: account(guardianLogin),
+      });
       router.push(`/players/${created.id}`);
     } catch (err: unknown) {
-      setErrorMessage(
-        getErrorMessage(err, locale === 'ar' ? 'فشل في تسجيل اللاعب' : 'Failed to enroll player'),
+      const fallback = getErrorMessage(
+        err,
+        locale === 'ar' ? 'فشل في تسجيل اللاعب' : 'Failed to enroll player',
       );
+      setErrorMessage(accountCreationErrorMessage(err, locale, fallback));
     } finally {
       setIsSubmitting(false);
     }
@@ -182,6 +242,15 @@ export default function NewPlayerPage() {
               </div>
             </div>
           </div>
+
+          <PlayerLoginAccounts
+            player={playerLogin}
+            guardian={guardianLogin}
+            onPlayerChange={setPlayerLogin}
+            onGuardianChange={setGuardianLogin}
+            locale={locale === 'ar' ? 'ar' : 'en'}
+            disabled={isSubmitting}
+          />
 
           {/* Actions Bar */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-(--border-subtle)">

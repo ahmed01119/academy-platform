@@ -21,6 +21,11 @@ import {
   KeyRound,
 } from 'lucide-react';
 import type { PlatformUserItem } from '@academy/shared';
+import { InitialPasswordField, isInitialPasswordValid } from '../ui/InitialPasswordField';
+import {
+  accountCreatedMessage,
+  accountCreationErrorMessage,
+} from '@/features/auth/account-creation';
 
 export function CoOwnerTab() {
   const { locale } = useLocale();
@@ -34,6 +39,7 @@ export function CoOwnerTab() {
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
+  const [invitePassword, setInvitePassword] = useState('');
   const [inviteRole, setInviteRole] = useState<'PLATFORM_CO_OWNER' | 'SUPER_ADMIN'>(
     'PLATFORM_CO_OWNER',
   );
@@ -64,24 +70,38 @@ export function CoOwnerTab() {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteEmail.trim() || !inviteName.trim()) return;
+    if (!isInitialPasswordValid(invitePassword)) {
+      toast.error(
+        ar
+          ? 'كلمة المرور لازم تكون 8 حروف على الأقل وفيها حرف كبير وصغير ورقم ورمز.'
+          : 'The password needs 8+ characters with upper and lower case, a number and a symbol.',
+      );
+      return;
+    }
     setIsInviting(true);
     try {
-      await apiClient.platform.inviteSuperAdmin({
+      const res = await apiClient.platform.inviteSuperAdmin({
         email: inviteEmail.trim().toLowerCase(),
         name: inviteName.trim(),
         role: inviteRole,
+        password: invitePassword,
       });
-      toast.success(
-        ar
-          ? `تمت دعوة ${inviteName} بنجاح كـ ${inviteRole === 'PLATFORM_CO_OWNER' ? 'مالك مشارك للمنصة' : 'مدير منصة'}`
-          : `${inviteName} has been invited as ${inviteRole === 'PLATFORM_CO_OWNER' ? 'Platform Co-Owner' : 'Platform Super Admin'}`,
-      );
+      const done = accountCreatedMessage(res, locale);
+      if (done.tone === 'success') toast.success(done.text);
+      else toast.warning(done.text);
       setInviteEmail('');
       setInviteName('');
+      setInvitePassword('');
       setShowInviteForm(false);
       await load();
     } catch (err: unknown) {
-      toast.error((err as Error)?.message || (ar ? 'فشل إرسال الدعوة' : 'Failed to send invite'));
+      toast.error(
+        accountCreationErrorMessage(
+          err,
+          locale,
+          ar ? 'فشل إنشاء الحساب' : 'Failed to create account',
+        ),
+      );
     } finally {
       setIsInviting(false);
     }
@@ -227,6 +247,13 @@ export function CoOwnerTab() {
                 />
               </div>
 
+              <InitialPasswordField
+                value={invitePassword}
+                onChange={setInvitePassword}
+                labelClassName="block text-xs font-semibold text-(--text-muted)"
+                inputClassName="w-full rounded-xl border border-(--border-app) bg-(--bg-base) px-3 py-2.5 text-sm text-(--text-main) placeholder:text-(--text-muted) focus:outline-none focus:border-amber-500/60"
+              />
+
               <div>
                 <label className="block text-xs font-semibold text-(--text-muted) mb-1.5">
                   {ar ? 'مستوى الصلاحية والملكية' : 'Role & Privileges'}
@@ -285,11 +312,11 @@ export function CoOwnerTab() {
                 >
                   {isInviting
                     ? ar
-                      ? 'جارٍ الإرسال...'
-                      : 'Sending...'
+                      ? 'جارٍ الإنشاء...'
+                      : 'Creating...'
                     : ar
-                      ? 'إرسال الدعوة'
-                      : 'Send Invite'}
+                      ? 'إنشاء الحساب وإرسال البيانات'
+                      : 'Create account & e-mail it'}
                 </button>
               </div>
             </form>

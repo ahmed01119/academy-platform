@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/api/client';
 import { PasswordVisibilityToggle } from '@/features/auth/components/PasswordVisibilityToggle';
+import { takeTemporaryPassword } from '@/features/auth/emailed-credentials';
 import {
   User,
   Mail,
@@ -47,6 +48,12 @@ export default function AccountPage() {
   } | null>(null);
 
   useAccessGuard('authenticated');
+
+  // Just signed in with a temporary password (account created by someone else): it is the current one.
+  useEffect(() => {
+    const temporary = takeTemporaryPassword();
+    if (temporary) setCurrentPassword(temporary);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -168,8 +175,8 @@ export default function AccountPage() {
           className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm font-semibold text-amber-700 dark:text-amber-300"
         >
           {locale === 'ar'
-            ? 'طلبت إدارة المنصة تغيير كلمة المرور. غيّرها من النموذج أدناه لمتابعة استخدام النظام.'
-            : 'The platform team requires you to change your password. Change it below to continue.'}
+            ? 'لازم تغيّر كلمة المرور قبل ما تكمل. اختار كلمة مرور جديدة من النموذج أدناه.'
+            : 'You must change your password before you continue. Choose a new one below.'}
         </div>
       )}
 
