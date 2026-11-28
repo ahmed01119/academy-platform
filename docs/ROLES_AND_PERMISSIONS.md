@@ -113,6 +113,8 @@ Invited by the owner or an admin, attached to one branch. **Works only with the 
 - **Cannot**: create or change groups, timetables, players or branches; correct or close attendance; see national ID or
   medical notes; anything with money (coaches no longer claim session expenses).
 - **Pages**: coach workspace, players (own), groups (own), evaluations, sessions (own), QR scanner.
+- **Workspace (2026-11-28)**: today's sessions with the quick-attendance button while a session is on, every academy
+  and branch they coach in (switch between them), and their week's timetable.
 - **Notified when**: a session of their group is cancelled, moved or added, or the weekly time changes.
 
 ---

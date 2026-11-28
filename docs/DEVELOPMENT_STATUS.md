@@ -1127,6 +1127,25 @@ Rules: BUSINESS_LOGIC §1.1.
   attendance redirects; no page errors.
 - **Suspended academies**: platform staff can still open them (to fix them); their members stay locked out (K3).
 
+## 9v. What each role sees (owner decision 2026-11-28, batch stage 3 of 5)
+
+The owner asked that a coach sees their academies, exact branch, groups and session times; a player sees their
+academy, group, branch, sessions and evaluations; a guardian sees their children and can ask to add one.
+
+- **Database** (migration `20261129110000_portal_enrollment_branch`, additive): a player / guardian reads the child's
+  enrollments and the branch of an active enrollment (the branch used to come only through a training group). New suite
+  `packages/database/tests/portal-enrollment-boundaries.sql` (4 checks, in CI).
+- **API**: portal profile and guardian children add `groups` (every active group with its branch and head coach);
+  `branchName` falls back to the active enrollment's branch.
+- **Web**: player page shows academy / branch / group (+ coach) tiles; the player and guardian pages no longer invent
+  "الفرع الرئيسي" / "فريق البراعم" when data is missing (they say "not set yet" / "not in a group yet"); guardian's
+  button reads "إضافة طفل جديد"; coach workspace adds "my academies and branches" (switch between academies) and "my
+  week" (the groups' timetable for 7 days with cancelled / moved / extra marked), shows "join requests" only when
+  delegated, and drops the header "sessions schedule" button that duplicated the section link.
+- **Verified**: unit tests (API 512, web 433); CI database sequence on a fresh PostgreSQL 16 (197 checks); end-to-end
+  at phone width on an isolated stack as a coach of two academies, a player and a guardian (16 checks, no sideways
+  scroll, no page errors).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
