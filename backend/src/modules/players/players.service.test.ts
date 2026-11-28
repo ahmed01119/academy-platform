@@ -187,6 +187,144 @@ describe('PlayersService', () => {
       );
     });
 
+    it('creates sign-in accounts for the player and guardian, then e-mails them after commit (2026-11-28)', async () => {
+      mockPrisma.branch.findUnique.mockResolvedValue({
+        id: 'branch-1',
+        name: 'Main',
+        code: 'MAIN',
+        status: 'ACTIVE',
+        capacity: null,
+      });
+      mockPrisma.player.findFirst.mockResolvedValue(null);
+      mockPrisma.player.create.mockResolvedValue({
+        id: 'player-1',
+        tenantId: mockTenantContext.tenantId,
+        firstName: 'Pa',
+        lastName: 'Player',
+        gender: 'MALE',
+        dateOfBirth: new Date('2012-01-01T00:00:00Z'),
+        nationalId: null,
+        photoUrl: null,
+        emergencyContactName: 'Pa Guardian',
+        emergencyContactPhone: '01000000001',
+        medicalNotes: null,
+        status: 'ACTIVE',
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        updatedAt: new Date('2026-01-01T00:00:00Z'),
+      });
+      mockPrisma.guardian.create.mockImplementation(
+        async ({ data }: { data: Record<string, unknown> }) => ({
+          id: 'guardian-1',
+          ...data,
+        }),
+      );
+      mockPrisma.playerEnrollment.create.mockResolvedValue({
+        id: 'enrollment-1',
+        branchId: 'branch-1',
+        sport: 'FOOTBALL',
+        status: 'ACTIVE',
+        startDate: new Date('2026-01-01T00:00:00Z'),
+        notes: null,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+        branch: { id: 'branch-1', name: 'Main', code: 'MAIN' },
+      });
+      const queryRaw = vi.fn().mockResolvedValue([{ id: 'new-user' }]);
+      const tenantFind = vi.fn().mockResolvedValue({ name: 'Stars' });
+      Object.assign(mockPrisma, { $queryRaw: queryRaw, tenant: { findUnique: tenantFind } });
+      const email = {
+        sendAccountCreated: vi.fn().mockResolvedValue({ delivered: true, status: 'SENT' }),
+        sendPlayerEnrollmentWelcome: vi.fn().mockResolvedValue({ delivered: true }),
+      };
+      const hash = vi.fn(async (p: string) => `$argon2id$hash-of-${p.length}`);
+      const withAccounts = new PlayersService(
+        mockPrisma as unknown as PrismaService,
+        mockAudit as unknown as AuditService,
+        { createNotification: vi.fn() } as unknown as NotificationsService,
+        email as never,
+        { hash } as never,
+      );
+
+      await withAccounts.createPlayer(mockTenantContext, {
+        firstName: 'Pa',
+        lastName: 'Player',
+        gender: 'MALE',
+        dateOfBirth: '2012-01-01',
+        emergencyContactName: 'Pa Guardian',
+        emergencyContactPhone: '01000000001',
+        primaryGuardian: {
+          firstName: 'Pa',
+          lastName: 'Guardian',
+          relationship: 'FATHER',
+          phone: '01000000001',
+          isPrimary: true,
+        },
+        initialBranchId: 'branch-1',
+        sport: 'FOOTBALL',
+        playerAccount: { email: 'Kid@Example.com', password: 'Player#Pass123' },
+        guardianAccount: { email: 'dad@example.com', password: 'Guard#Pass1234' },
+      });
+
+      // Hashes, never passwords, go to tenant_provision_account; the player link first, then the guardian link.
+      expect(queryRaw).toHaveBeenCalledTimes(2);
+      const [playerCall, guardianCall] = queryRaw.mock.calls as unknown[][];
+      expect(playerCall?.slice(1)).toEqual([
+        'kid@example.com',
+        'Pa Player',
+        null,
+        '$argon2id$hash-of-14',
+        'player-1',
+        null,
+      ]);
+      expect(guardianCall?.slice(1)).toEqual([
+        'dad@example.com',
+        'Pa Guardian',
+        '01000000001',
+        '$argon2id$hash-of-14',
+        null,
+        'guardian-1',
+      ]);
+      expect(JSON.stringify(queryRaw.mock.calls)).not.toContain('Player#Pass123');
+      // The guardian record keeps the account address as its contact e-mail.
+      expect(mockPrisma.guardian.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ email: 'dad@example.com' }) }),
+      );
+      expect(email.sendAccountCreated).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'Kid@Example.com',
+          role: 'PLAYER',
+          password: 'Player#Pass123',
+          academyName: 'Stars',
+        }),
+      );
+      expect(email.sendAccountCreated).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'dad@example.com', role: 'GUARDIAN', name: 'Pa Guardian' }),
+      );
+    });
+
+    it('refuses the same e-mail for the player and the guardian before writing anything', async () => {
+      await expect(
+        service.createPlayer(mockTenantContext, {
+          firstName: 'Pa',
+          lastName: 'Player',
+          gender: 'MALE',
+          emergencyContactName: 'Pa Guardian',
+          emergencyContactPhone: '01000000001',
+          primaryGuardian: {
+            firstName: 'Pa',
+            lastName: 'Guardian',
+            relationship: 'FATHER',
+            phone: '01000000001',
+            isPrimary: true,
+          },
+          initialBranchId: 'branch-1',
+          sport: 'FOOTBALL',
+          playerAccount: { email: 'same@example.com', password: 'Player#Pass123' },
+          guardianAccount: { email: 'SAME@example.com', password: 'Guard#Pass1234' },
+        }),
+      ).rejects.toThrow('different e-mail addresses');
+      expect(mockPrisma.withTenantTransaction).not.toHaveBeenCalled();
+    });
+
     it('rejects player creation if branch is at capacity', async () => {
       mockPrisma.branch.findUnique.mockResolvedValue({
         id: 'branch-1',

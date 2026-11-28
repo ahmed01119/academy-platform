@@ -8,9 +8,10 @@ import { HealthModule } from '../health/health.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ApplicationReplyController } from './application-reply.controller';
 import { ApplicationReplyService } from './application-reply.service';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
-  imports: [DatabaseModule, AuditModule, HealthModule, NotificationsModule],
+  imports: [DatabaseModule, AuditModule, HealthModule, NotificationsModule, AuthModule],
   controllers: [PlatformController, ApplicationReplyController],
   providers: [PlatformService, PlatformMetricsService, ApplicationReplyService],
   exports: [PlatformService, PlatformMetricsService],

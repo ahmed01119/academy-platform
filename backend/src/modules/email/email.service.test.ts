@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { type ConfigService } from '@nestjs/config';
-import { EmailService, escapeHtml } from './email.service';
+import { EmailService, accountSignInUrl, escapeHtml } from './email.service';
 
 const mockSendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-msg-777' });
 
@@ -776,6 +776,47 @@ describe('EmailService', () => {
       } as unknown as ConfigService);
       await arabic.sendAcademyRejected('owner@example.com', 'Owner', 'Academy A');
       expect(arabic.getSentEmails()[0]?.subject).toContain('تحديث بخصوص طلب تسجيل أكاديمية');
+    });
+  });
+  describe('Account created with a first password (owner decision 2026-11-28)', () => {
+    it('builds the sign-in link with the address and password in the URL fragment', () => {
+      const url = accountSignInUrl('https://app.example.com/', 'a+b@example.com', 'P@ss&#=1');
+      expect(url.startsWith('https://app.example.com/login#')).toBe(true);
+      const params = new URLSearchParams(url.split('#')[1]);
+      expect(params.get('email')).toBe('a+b@example.com');
+      expect(params.get('password')).toBe('P@ss&#=1');
+    });
+
+    it('shows the details, links the button to the sign-in page, and never keeps the body', async () => {
+      emailService = new EmailService(configService);
+      const dispatch = vi.spyOn(emailService, 'sendEmailDetailed');
+
+      const result = await emailService.sendAccountCreated({
+        to: 'Coach@Example.com',
+        name: 'Coach <b>One</b>',
+        password: 'Temp#Pass123',
+        role: 'COACH',
+        academyName: 'Stars',
+        locale: 'ar',
+      });
+
+      expect(result.delivered).toBe(true);
+      const sent = dispatch.mock.calls[0]![0];
+      expect(sent.to).toBe('coach@example.com');
+      expect(sent.sensitive).toBe(true);
+      expect(sent.html).toContain('Temp#Pass123');
+      expect(sent.html).toContain('coach@example.com');
+      expect(sent.html).toContain(
+        'href="https://sportexus.com/login#email=coach%40example.com&amp;password=Temp%23Pass123"',
+      );
+      expect(sent.html).toContain('Coach &lt;b&gt;One&lt;/b&gt;');
+      expect(sent.text).toContain('https://sportexus.com/login');
+      expect(sent.text).not.toContain('#email=');
+
+      const kept = emailService.getSentEmails()[0]!;
+      expect(kept.html).toBe('[redacted]');
+      expect(kept.text).toBe('[redacted]');
+      expect(kept.actionUrl).toBeUndefined();
     });
   });
 });

@@ -10,9 +10,10 @@ import {
   ServiceUnavailableException,
   Optional,
 } from '@nestjs/common';
-import * as crypto from 'crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { PasswordService } from '../auth/password.service';
+import { withProvisionErrors } from '../auth/provisioned-account';
 import {
   ErrorCode,
   type PlatformAcademyItem,
@@ -71,6 +72,15 @@ const PLATFORM_FUNCTION_MESSAGES = {
 type PlatformFunctionError = keyof typeof PLATFORM_FUNCTION_MESSAGES;
 const PLATFORM_FUNCTION_ERRORS = Object.keys(PLATFORM_FUNCTION_MESSAGES) as PlatformFunctionError[];
 
+/** A created account and whether its sign-in details reached the person's inbox. */
+export interface ProvisionedAccountResponse {
+  success: boolean;
+  message: string;
+  userId: string;
+  emailDelivered: boolean;
+  deliveryStatus: 'SENT' | 'DEV_LOGGED' | 'FAILED';
+}
+
 @Injectable()
 export class PlatformService {
   private readonly logger = new Logger(PlatformService.name);
@@ -86,6 +96,9 @@ export class PlatformService {
     @Optional()
     @Inject(ApplicationReplyService)
     private readonly applicationReplies?: ApplicationReplyService,
+    @Optional()
+    @Inject(PasswordService)
+    private readonly passwordService: PasswordService = new PasswordService(),
   ) {}
 
   /**
@@ -1129,18 +1142,21 @@ export class PlatformService {
   }
 
   /**
-   * Invites a new Platform Super Administrator. Only Platform Owners can perform this action.
+   * Creates a Platform Super Administrator or Co-Owner account with the first password the platform owner typed (owner
+   * decision 2026-11-28). It is e-mailed to the person, whose e-mail button opens the sign-in page with the details
+   * filled in; the password must be changed at the first sign-in. An address that already has an account is refused
+   * (409): existing users are promoted from the platform users list instead.
    */
   async invitePlatformSuperAdmin(
     actorUserId: string,
     dto: InvitePlatformSuperAdminRequest,
-  ): Promise<{ success: boolean; message: string; userId: string }> {
+  ): Promise<ProvisionedAccountResponse> {
     const email = dto.email.trim().toLowerCase();
+    const name = dto.name.trim();
     const isCoOwner = dto.role === 'PLATFORM_CO_OWNER';
-    let isNewUser = false;
-    let rawToken: string | null = null;
+    const passwordHash = await this.passwordService.hash(dto.password);
 
-    const result = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+    const userId = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
       const actor = await tx.user.findUnique({
         where: { id: actorUserId },
         select: { isPlatformOwner: true },
@@ -1151,73 +1167,26 @@ export class PlatformService {
           message: 'Only the Platform Owner can invite or promote Platform Super Administrators',
         });
       }
-
-      // Privileged flags are written only by the definer functions (S6); both require a platform owner.
-      const existing = await tx.user.findUnique({
-        where: { email },
-        select: { id: true, isPlatformOwner: true },
+      // platform_provision_account writes the platform flags and must_reset_password (definer function, S6).
+      return withProvisionErrors(async () => {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT public.platform_provision_account(
+            ${email}, ${name}, NULL, ${passwordHash}, ${isCoOwner ? 'PLATFORM_OWNER' : 'SUPER_ADMIN'}
+          )::text AS id`;
+        return singleRow(rows).id;
       });
-      let userId: string;
-      if (existing) {
-        const role = isCoOwner || existing.isPlatformOwner ? 'PLATFORM_OWNER' : 'SUPER_ADMIN';
-        await this.callPlatformFunction(
-          () =>
-            tx.$queryRaw`SELECT * FROM public.platform_set_user_platform_role(${existing.id}::uuid, ${role})`,
-        );
-        userId = existing.id;
-      } else {
-        isNewUser = true;
-        userId = await this.callPlatformFunction(async () => {
-          const rows = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT public.platform_create_user(${email}, ${dto.name.trim()}, NULL, true, ${isCoOwner})::text AS id`;
-          return singleRow(rows).id;
-        });
-      }
-      const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-
-      return {
-        userId: user.id,
-        userEmail: user.email,
-        userName: user.name,
-      };
     });
-
-    if (isNewUser) {
-      rawToken = crypto.randomBytes(32).toString('hex');
-      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-      const expiresAt = new Date(Date.now() + 48 * 3600 * 1000); // 48-hour activation window
-
-      try {
-        await this.prisma.$executeRaw`
-          SELECT public.request_password_reset(
-            ${result.userEmail},
-            ${tokenHash},
-            ${expiresAt}
-          )
-        `;
-      } catch (e) {
-        this.logger.warn(`Failed to seed activation token in DB: ${(e as Error)?.message}`);
-      }
-    }
-
-    const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL || process.env.APP_PUBLIC_URL || 'http://localhost:3000';
-    // New accounts get an activation link: the page sets the first password and signs the device in (owner request
-    // 2026-11-27). The token travels in the URL fragment, which browsers never send to servers (K1).
-    const actionUrl = isNewUser
-      ? `${appUrl}/reset-password#token=${rawToken}&activate=1&email=${encodeURIComponent(email)}`
-      : `${appUrl}/platform`;
 
     await this.auditService.logEvent({
       actorUserId,
       action: isCoOwner ? 'PLATFORM_CO_OWNER_INVITE' : 'PLATFORM_SUPER_ADMIN_INVITE',
       resourceType: 'User',
-      resourceId: result.userId,
+      resourceId: userId,
       metadata: { email, role: dto.role ?? 'SUPER_ADMIN', permissions: dto.permissions },
     });
 
     await this.notificationsService.createNotification({
-      userId: result.userId,
+      userId,
       senderUserId: actorUserId,
       type: 'SECURITY',
       title: isCoOwner ? 'Platform Co-Owner Access Granted' : 'Platform Super Admin Access Granted',
@@ -1227,27 +1196,44 @@ export class PlatformService {
       href: '/platform',
     });
 
-    try {
-      await this.emailService.sendPlatformAdminInvite(
-        result.userEmail,
-        result.userName,
-        dto.role ?? 'SUPER_ADMIN',
-        actionUrl,
-        isNewUser,
-      );
-    } catch (e) {
-      this.logger.warn(
-        `Failed to dispatch platform admin invitation email: ${(e as Error)?.message}`,
-      );
-    }
+    const delivery = await this.sendAccountCreatedEmail(actorUserId, {
+      to: email,
+      name,
+      password: dto.password,
+      role: dto.role ?? 'SUPER_ADMIN',
+    });
 
     return {
       success: true,
       message: isCoOwner
-        ? 'Platform Co-Owner invited successfully'
-        : 'Platform Super Administrator invited successfully',
-      userId: result.userId,
+        ? 'Platform Co-Owner account created successfully'
+        : 'Platform Super Administrator account created successfully',
+      userId,
+      ...delivery,
     };
+  }
+
+  /** E-mails the sign-in details of a new account; a delivery failure never undoes the account. */
+  private async sendAccountCreatedEmail(
+    actorUserId: string,
+    options: { to: string; name: string; password: string; role: string; academyName?: string },
+  ): Promise<Pick<ProvisionedAccountResponse, 'emailDelivered' | 'deliveryStatus'>> {
+    try {
+      const actor = await this.prisma.user.findUnique({
+        where: { id: actorUserId },
+        select: { name: true },
+      });
+      const result = await this.emailService.sendAccountCreated({
+        ...options,
+        createdByName: actor?.name,
+      });
+      return { emailDelivered: result.delivered, deliveryStatus: result.status };
+    } catch (e) {
+      this.logger.warn(
+        `Failed to e-mail the new account's sign-in details: ${(e as Error)?.message}`,
+      );
+      return { emailDelivered: false, deliveryStatus: 'FAILED' };
+    }
   }
 
   /**
@@ -1325,17 +1311,19 @@ export class PlatformService {
   }
 
   /**
-   * Invites a user with any platform or academy role.
+   * Creates an account with a platform or academy role and the first password the administrator typed (owner decision
+   * 2026-11-28), and e-mails its sign-in details. An address that already has an account is refused (409).
    */
   async inviteUser(
     actorUserId: string,
     dto: PlatformInviteUserRequest,
-  ): Promise<{ success: boolean; message: string; userId: string }> {
+  ): Promise<ProvisionedAccountResponse> {
     if (dto.role === 'SUPER_ADMIN') {
       return this.invitePlatformSuperAdmin(actorUserId, {
         email: dto.email,
         name: dto.name,
         role: 'SUPER_ADMIN',
+        password: dto.password,
       });
     }
 
@@ -1347,6 +1335,10 @@ export class PlatformService {
     }
 
     const tenantId = dto.tenantId;
+    const role = dto.role;
+    const email = dto.email.trim().toLowerCase();
+    const name = dto.name.trim();
+    const passwordHash = await this.passwordService.hash(dto.password);
 
     const invited = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
       const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
@@ -1357,57 +1349,33 @@ export class PlatformService {
         });
       }
 
-      const email = dto.email.trim().toLowerCase();
-      let user = await tx.user.findUnique({ where: { email } });
-
-      if (!user) {
-        const newUserId = await this.callPlatformFunction(async () => {
-          const rows = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT public.platform_create_user(${email}, ${dto.name.trim()}, ${dto.phone ?? null}, false, false)::text AS id`;
-          return singleRow(rows).id;
-        });
-        user = await tx.user.findUniqueOrThrow({ where: { id: newUserId } });
-      }
-
-      // Memberships are tenant rows: RLS accepts their insert/update only under that tenant's context.
-      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-
-      const existingMembership = await tx.tenantMembership.findFirst({
-        where: { tenantId, userId: user.id },
+      const userId = await withProvisionErrors(async () => {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT public.platform_provision_account(
+            ${email}, ${name}, ${dto.phone?.trim() || null}, ${passwordHash}, 'NONE'
+          )::text AS id`;
+        return singleRow(rows).id;
       });
 
-      if (existingMembership) {
-        if (existingMembership.status !== 'ACTIVE') {
-          await tx.tenantMembership.update({
-            where: { id: existingMembership.id },
-            data: { status: 'ACTIVE', role: dto.role as any, branchId: dto.branchId ?? null },
-          });
-        }
-      } else {
-        await tx.tenantMembership.create({
-          data: {
-            tenantId,
-            userId: user.id,
-            role: dto.role as any,
-            status: 'ACTIVE',
-            branchId: dto.branchId ?? null,
-          },
-        });
-      }
+      // Memberships are tenant rows: RLS accepts their insert only under that tenant's context.
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+      await tx.tenantMembership.create({
+        data: { tenantId, userId, role, status: 'ACTIVE', branchId: dto.branchId ?? null },
+      });
 
       await this.auditService.logEvent({
         actorUserId,
         action: 'PLATFORM_USER_INVITE',
         resourceType: 'User',
-        resourceId: user.id,
-        metadata: { email, role: dto.role, tenantId },
+        resourceId: userId,
+        metadata: { email, role, tenantId },
       });
 
-      return { tenantName: tenant.name, userId: user.id };
+      return { tenantName: tenant.name, userId };
     });
 
     // After commit: the notification function verifies that the recipient is a member of the academy, which only
-    // the committed membership proves. A notification failure never undoes the invitation.
+    // the committed membership proves. A notification failure never undoes the account.
     try {
       await this.notificationsService.createNotification({
         userId: invited.userId,
@@ -1415,17 +1383,26 @@ export class PlatformService {
         tenantId,
         type: 'SYSTEM',
         title: `Invited to ${invited.tenantName}`,
-        body: `You have been added to ${invited.tenantName} with the role of ${dto.role}.`,
+        body: `You have been added to ${invited.tenantName} with the role of ${role}.`,
         href: '/dashboard',
       });
     } catch (e) {
       this.logger.warn(`Failed to notify the invited user: ${(e as Error)?.message}`);
     }
 
+    const delivery = await this.sendAccountCreatedEmail(actorUserId, {
+      to: email,
+      name,
+      password: dto.password,
+      role,
+      academyName: invited.tenantName,
+    });
+
     return {
       success: true,
-      message: `User invited to ${invited.tenantName} successfully`,
+      message: `Account created in ${invited.tenantName} successfully`,
       userId: invited.userId,
+      ...delivery,
     };
   }
 

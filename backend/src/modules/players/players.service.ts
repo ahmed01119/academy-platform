@@ -16,6 +16,8 @@ import { assertCoachCanSee, coachPlayerWhere, isCoachContext } from '../../commo
 import type { Prisma } from '@prisma/client';
 import type { TenantTransactionClient } from '@academy/database';
 import { AuditService } from '../audit/audit.service';
+import { PasswordService } from '../auth/password.service';
+import { withProvisionErrors } from '../auth/provisioned-account';
 import {
   assertMaySetSensitiveFieldsOnUpdate,
   buildPlayerSearchConditions,
@@ -62,6 +64,9 @@ export class PlayersService {
     @Inject(AuditService) private readonly auditService: AuditService,
     @Inject(NotificationsService) private readonly notificationsService: NotificationsService,
     @Optional() @Inject(EmailService) private readonly emailService?: EmailService,
+    @Optional()
+    @Inject(PasswordService)
+    private readonly passwordService: PasswordService = new PasswordService(),
   ) {}
 
   /**
@@ -343,7 +348,27 @@ export class PlayersService {
       });
     }
 
-    return this.prisma.withTenantTransaction(
+    // Optional sign-in accounts (owner decision 2026-11-28), hashed before the transaction (argon2 is slow).
+    if (
+      dto.playerAccount &&
+      dto.guardianAccount &&
+      dto.playerAccount.email.trim().toLowerCase() ===
+        dto.guardianAccount.email.trim().toLowerCase()
+    ) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: 'The player and the guardian need different e-mail addresses',
+      });
+    }
+    const playerAccountHash = dto.playerAccount
+      ? await this.passwordService.hash(dto.playerAccount.password)
+      : null;
+    const guardianAccountHash = dto.guardianAccount
+      ? await this.passwordService.hash(dto.guardianAccount.password)
+      : null;
+
+    let academyName: string | undefined;
+    const details = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
         // Validate branch exists and is active
@@ -449,10 +474,50 @@ export class PlayersService {
             lastName: dto.primaryGuardian.lastName.trim(),
             relationship: dto.primaryGuardian.relationship,
             phone: dto.primaryGuardian.phone.trim(),
-            email: dto.primaryGuardian.email?.trim() || null,
+            // A guardian given a sign-in account keeps that address as their contact e-mail too.
+            email:
+              dto.primaryGuardian.email?.trim() ||
+              dto.guardianAccount?.email.trim().toLowerCase() ||
+              null,
             isPrimary: true,
           },
         });
+
+        // 2b. Sign-in accounts linked to the player and guardian records. tenant_provision_account re-checks the creator
+        // (an active OWNER or MANAGER) and refuses an address that already has an account, which undoes the whole
+        // registration (409).
+        const provisionLinkedAccount = async (
+          account: { email: string },
+          name: string,
+          phone: string | null,
+          passwordHash: string,
+          link: { playerId: string | null; guardianId: string | null },
+        ) =>
+          withProvisionErrors(async () => {
+            await tx.$queryRaw`
+              SELECT public.tenant_provision_account(
+                ${account.email.trim().toLowerCase()}, ${name}, ${phone}, ${passwordHash}, NULL,
+                NULL::uuid, ${link.playerId}::uuid, ${link.guardianId}::uuid
+              )::text AS id`;
+          });
+        if (dto.playerAccount && playerAccountHash) {
+          await provisionLinkedAccount(
+            dto.playerAccount,
+            `${player.firstName} ${player.lastName}`.trim(),
+            null,
+            playerAccountHash,
+            { playerId: player.id, guardianId: null },
+          );
+        }
+        if (dto.guardianAccount && guardianAccountHash) {
+          await provisionLinkedAccount(
+            dto.guardianAccount,
+            `${guardian.firstName} ${guardian.lastName}`.trim(),
+            guardian.phone,
+            guardianAccountHash,
+            { playerId: null, guardianId: guardian.id },
+          );
+        }
 
         // 3. Create initial enrollment
         const enrollment = await tx.playerEnrollment.create({
@@ -495,14 +560,21 @@ export class PlayersService {
           tx,
         );
 
+        // The academy name is needed only by the e-mails below.
+        const needsAcademyName =
+          this.emailService &&
+          (dto.primaryGuardian?.email || dto.playerAccount || dto.guardianAccount);
+        const tenant = needsAcademyName
+          ? await tx.tenant.findUnique({
+              where: { id: tenantContext.tenantId },
+              select: { name: true },
+            })
+          : null;
+        academyName = tenant?.name;
+
         // Dispatch welcome & enrollment confirmation email to primary guardian if provided
         if (this.emailService && dto.primaryGuardian?.email) {
           try {
-            const tenant = await tx.tenant.findUnique({
-              where: { id: tenantContext.tenantId },
-              select: { name: true },
-            });
-
             await this.emailService.sendPlayerEnrollmentWelcome({
               to: dto.primaryGuardian.email.trim(),
               guardianName: `${guardian.firstName} ${guardian.lastName}`.trim(),
@@ -579,6 +651,41 @@ export class PlayersService {
         };
       },
     );
+
+    // After commit: the sign-in details of the new accounts. A delivery failure never undoes the registration.
+    const sendCredentials = (
+      account: { email: string; password: string },
+      name: string,
+      role: string,
+    ) =>
+      this.emailService
+        ?.sendAccountCreated({
+          to: account.email,
+          name,
+          password: account.password,
+          role,
+          academyName,
+        })
+        .catch((err: unknown) =>
+          this.logger.warn(
+            `Failed to e-mail the new account's sign-in details: ${(err as Error)?.message}`,
+          ),
+        );
+    if (dto.playerAccount) {
+      await sendCredentials(
+        dto.playerAccount,
+        `${details.firstName} ${details.lastName}`.trim(),
+        'PLAYER',
+      );
+    }
+    if (dto.guardianAccount && details.primaryGuardian) {
+      await sendCredentials(
+        dto.guardianAccount,
+        `${details.primaryGuardian.firstName} ${details.primaryGuardian.lastName}`.trim(),
+        'GUARDIAN',
+      );
+    }
+    return details;
   }
 
   /**

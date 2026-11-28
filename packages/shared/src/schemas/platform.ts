@@ -466,6 +466,8 @@ export const InvitePlatformSuperAdminRequestSchema = z.object({
   name: z.string().min(2).max(100),
   role: z.enum(['SUPER_ADMIN', 'PLATFORM_CO_OWNER']).default('SUPER_ADMIN'),
   permissions: z.array(z.string()).optional(),
+  /** First password, chosen by the inviter; e-mailed to the person, who must change it at first sign-in. */
+  password: PasswordSchema,
 });
 
 export type InvitePlatformSuperAdminRequest = z.infer<typeof InvitePlatformSuperAdminRequestSchema>;
@@ -486,9 +488,12 @@ export const PlatformInviteUserRequestSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(100),
   phone: z.string().max(30).optional(),
-  role: z.enum(['SUPER_ADMIN', 'OWNER', 'MANAGER', 'COACH', 'PLAYER', 'GUARDIAN']),
+  /** PLAYER and GUARDIAN are not membership roles; players and guardians get accounts from the player form. */
+  role: z.enum(['SUPER_ADMIN', 'OWNER', 'MANAGER', 'COACH']),
   tenantId: z.string().uuid().optional(),
   branchId: z.string().uuid().optional(),
+  /** First password, chosen by the inviter; e-mailed to the person, who must change it at first sign-in. */
+  password: PasswordSchema,
 });
 
 export type PlatformInviteUserRequest = z.infer<typeof PlatformInviteUserRequestSchema>;

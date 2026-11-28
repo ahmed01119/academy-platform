@@ -151,6 +151,37 @@ export const InviteStaffRequestSchema = z.object({
 
 export type InviteStaffRequest = z.infer<typeof InviteStaffRequestSchema>;
 
+/** The sign-in of an account created by someone else, with the first password they chose (owner decision 2026-11-28). */
+export const AccountCredentialsSchema = z.object({
+  email: EmailSchema,
+  password: PasswordSchema,
+});
+
+export type AccountCredentials = z.infer<typeof AccountCredentialsSchema>;
+
+/**
+ * A staff account created directly by the academy (owner decision 2026-11-28): the creator types the first password,
+ * it is e-mailed to the person, and they must change it at their first sign-in. An address that already has an
+ * account is refused.
+ */
+export const CreateStaffAccountRequestSchema = AccountCredentialsSchema.extend({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  phone: z.string().trim().min(8).max(20).optional(),
+  /** OWNER, MANAGER or COACH; only an owner may create an owner. */
+  role: ActiveTenantRoleSchema,
+  branchId: z.string().uuid().optional(),
+});
+
+export type CreateStaffAccountRequest = z.infer<typeof CreateStaffAccountRequestSchema>;
+
+/** What the API returns when it created an account and e-mailed its sign-in details. */
+export interface CreatedAccountResult {
+  userId: string;
+  email: string;
+  emailDelivered: boolean;
+  deliveryStatus: 'SENT' | 'DEV_LOGGED' | 'FAILED';
+}
+
 export const AcceptInviteRequestSchema = z.object({
   token: z.string().min(10, 'Invitation token is required'),
   name: z.string().trim().min(2).max(100).optional(),

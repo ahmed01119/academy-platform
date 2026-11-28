@@ -13,10 +13,14 @@ import { TokenService } from '../auth/token.service';
 import { PasswordService } from '../auth/password.service';
 import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
+import { withProvisionErrors } from '../auth/provisioned-account';
+import { singleRow } from '../../common/db-function-error';
 import {
   ErrorCode,
   TenantRole,
   type AcceptInviteRequest,
+  type CreatedAccountResult,
+  type CreateStaffAccountRequest,
   type InviteStaffRequest,
   type DelegateCoachReviewRequest,
   type TenantContext,
@@ -133,6 +137,76 @@ export class TenancyService {
       branchId: membership.branchId,
       branchName: membership.branch?.name,
       canReviewApplications: Boolean((membership as any).canReviewApplications),
+    };
+  }
+
+  /**
+   * Creates a staff account with the first password the creator typed (owner decision 2026-11-28) and e-mails its
+   * sign-in details; the password must be changed at the first sign-in. tenant_provision_account re-checks in the
+   * database that the creator is an active OWNER or MANAGER (only an owner may create an owner) and refuses an address
+   * that already has an account (409).
+   */
+  async createStaffAccount(
+    tenantContext: TenantContext,
+    dto: CreateStaffAccountRequest,
+  ): Promise<CreatedAccountResult> {
+    const email = dto.email.trim().toLowerCase();
+    const name = dto.name.trim();
+    const passwordHash = await this.passwordService.hash(dto.password);
+
+    const created = await this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const userId = await withProvisionErrors(async () => {
+          const rows = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT public.tenant_provision_account(
+              ${email}, ${name}, ${dto.phone ?? null}, ${passwordHash}, ${dto.role},
+              ${dto.branchId ?? null}::uuid, NULL::uuid, NULL::uuid
+            )::text AS id`;
+          return singleRow(rows).id;
+        });
+
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'STAFF_ACCOUNT_CREATED',
+            resourceType: 'User',
+            resourceId: userId,
+            metadata: { email, role: dto.role, branchId: dto.branchId },
+          },
+          tx,
+        );
+
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantContext.tenantId },
+          select: { name: true },
+        });
+        const creator = await tx.user.findUnique({
+          where: { id: tenantContext.actorUserId },
+          select: { name: true },
+        });
+        return { userId, academyName: tenant?.name, creatorName: creator?.name };
+      },
+    );
+
+    // After commit, so a delivery problem never undoes the account.
+    const delivery = await this.emailService
+      .sendAccountCreated({
+        to: email,
+        name,
+        password: dto.password,
+        role: dto.role,
+        academyName: created.academyName,
+        createdByName: created.creatorName,
+      })
+      .catch(() => ({ delivered: false, status: 'FAILED' as const }));
+
+    return {
+      userId: created.userId,
+      email,
+      emailDelivered: delivery.delivered,
+      deliveryStatus: delivery.status,
     };
   }
 

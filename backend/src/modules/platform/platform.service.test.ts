@@ -61,6 +61,7 @@ describe('PlatformService', () => {
     sendPlatformAdminInvite: MockFn;
     sendAcademyApproved: MockFn;
     sendAcademyRejected: MockFn;
+    sendAccountCreated?: MockFn;
   };
 
   const actorUserId = '00000000-0000-4000-8000-000000000001';
@@ -303,59 +304,115 @@ describe('PlatformService', () => {
     });
   });
 
-  describe('invitePlatformSuperAdmin', () => {
-    it('creates a new platform co-owner through platform_create_user and dispatches the activation email', async () => {
-      mockTx.user.findUnique
-        .mockResolvedValueOnce({ id: actorUserId, isPlatformOwner: true }) // actor check
-        .mockResolvedValueOnce(null); // existing user check
-      mockTx.$queryRaw.mockResolvedValue([{ id: 'new-owner-id' }]);
-      mockTx.user.findUniqueOrThrow.mockResolvedValue({
-        id: 'new-owner-id',
-        email: 'coowner@platform.sa',
-        name: 'Co Owner',
-      });
+  describe('accounts created with a first password (owner decision 2026-11-28)', () => {
+    const password = 'Temp#Pass123';
+    let provisioning: PlatformService;
+    let fakeHash: MockFn;
 
-      const res = await service.invitePlatformSuperAdmin(actorUserId, {
-        email: 'coowner@platform.sa',
+    beforeEach(() => {
+      fakeHash = vi.fn().mockResolvedValue('$argon2id$v=19$fake');
+      (mockPrisma as Record<string, unknown>).user = {
+        findUnique: vi.fn().mockResolvedValue({ name: 'Platform Owner' }),
+      };
+      mockEmail.sendAccountCreated = vi.fn().mockResolvedValue({ delivered: true, status: 'SENT' });
+      provisioning = new PlatformService(
+        mockPrisma as unknown as PrismaService,
+        mockAudit as unknown as AuditService,
+        mockHealth as unknown as HealthService,
+        mockNotifications as any,
+        mockEmail as any,
+        new PlatformMetricsService(
+          mockPrisma as unknown as PrismaService,
+          mockHealth as unknown as HealthService,
+        ),
+        undefined,
+        undefined,
+        { hash: fakeHash } as any,
+      );
+    });
+
+    it('creates a co-owner through platform_provision_account and e-mails the sign-in details', async () => {
+      mockTx.user.findUnique.mockResolvedValueOnce({ id: actorUserId, isPlatformOwner: true });
+      mockTx.$queryRaw.mockResolvedValue([{ id: 'new-owner-id' }]);
+
+      const res = await provisioning.invitePlatformSuperAdmin(actorUserId, {
+        email: ' CoOwner@Platform.sa ',
         name: 'Co Owner',
         role: 'PLATFORM_CO_OWNER',
+        password,
       });
 
-      expect(res.success).toBe(true);
-      expect(res.userId).toBe('new-owner-id');
-      expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain('public.platform_create_user');
-      // e-mail, name, co-owner flag (the function always sets must_reset_password and the super-admin flag).
+      expect(res).toMatchObject({ success: true, userId: 'new-owner-id', deliveryStatus: 'SENT' });
+      expect(fakeHash).toHaveBeenCalledWith(password);
+      expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain(
+        'public.platform_provision_account',
+      );
+      // The hash, never the password, reaches the database.
       expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([
         'coowner@platform.sa',
         'Co Owner',
-        true,
+        '$argon2id$v=19$fake',
+        'PLATFORM_OWNER',
       ]);
-      expect(mockTx.user.create).not.toHaveBeenCalled();
-      expect(mockEmail.sendPlatformAdminInvite).toHaveBeenCalled();
+      expect(mockEmail.sendAccountCreated).toHaveBeenCalledWith({
+        to: 'coowner@platform.sa',
+        name: 'Co Owner',
+        password,
+        role: 'PLATFORM_CO_OWNER',
+        createdByName: 'Platform Owner',
+      });
+      expect(mockEmail.sendPlatformAdminInvite).not.toHaveBeenCalled();
     });
 
-    it('promotes an existing user through platform_set_user_platform_role, keeping an owner an owner', async () => {
-      mockTx.user.findUnique
-        .mockResolvedValueOnce({ id: actorUserId, isPlatformOwner: true })
-        .mockResolvedValueOnce({ id: targetUserId, isPlatformOwner: true });
-      mockTx.$queryRaw.mockResolvedValue([{}]);
-      mockTx.user.findUniqueOrThrow.mockResolvedValue({
-        id: targetUserId,
-        email: 'o@platform.sa',
-        name: 'O',
+    it('refuses an address that already has an account (409) and sends nothing', async () => {
+      mockTx.user.findUnique.mockResolvedValueOnce({ id: actorUserId, isPlatformOwner: true });
+      mockTx.$queryRaw.mockRejectedValue(new Error('ERROR: EMAIL_TAKEN'));
+
+      await expect(
+        provisioning.invitePlatformSuperAdmin(actorUserId, {
+          email: 'o@platform.sa',
+          name: 'O',
+          role: 'SUPER_ADMIN',
+          password,
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(mockEmail.sendAccountCreated).not.toHaveBeenCalled();
+      expect(mockNotifications.createNotification).not.toHaveBeenCalled();
+    });
+
+    it('creates an academy member with an ACTIVE membership in that academy', async () => {
+      mockTx.tenant.findUnique.mockResolvedValue({ id: academyId, name: 'Stars' });
+      mockTx.$queryRaw.mockResolvedValue([{ id: 'new-member-id' }]);
+      const membershipCreate = vi.fn().mockResolvedValue({ id: 'm-1' });
+      (mockTx.tenantMembership as Record<string, unknown>).create = membershipCreate;
+
+      const res = await provisioning.inviteUser(actorUserId, {
+        email: 'owner@stars.example',
+        name: 'Stars Owner',
+        role: 'OWNER',
+        tenantId: academyId,
+        password,
       });
 
-      await service.invitePlatformSuperAdmin(actorUserId, {
-        email: 'o@platform.sa',
-        name: 'O',
-        role: 'SUPER_ADMIN',
+      expect(res).toMatchObject({ userId: 'new-member-id', emailDelivered: true });
+      expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([
+        'owner@stars.example',
+        'Stars Owner',
+        null,
+        '$argon2id$v=19$fake',
+      ]);
+      expect(membershipCreate).toHaveBeenCalledWith({
+        data: {
+          tenantId: academyId,
+          userId: 'new-member-id',
+          role: 'OWNER',
+          status: 'ACTIVE',
+          branchId: null,
+        },
       });
-
-      expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain(
-        'public.platform_set_user_platform_role',
+      expect(mockEmail.sendAccountCreated).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'OWNER', academyName: 'Stars', password }),
       );
-      expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([targetUserId, 'PLATFORM_OWNER']);
-      expect(mockTx.user.update).not.toHaveBeenCalled();
     });
   });
 

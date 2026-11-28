@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SportCodeSchema } from '../constants/sports';
+import { AccountCredentialsSchema } from './auth';
 
 /** True for a YYYY-MM-DD string that is a real date (rejects e.g. 2026-02-31, which JS would roll over). */
 export function isCalendarDate(value: string): boolean {
@@ -74,6 +75,13 @@ export const CreatePlayerSchema = z.object({
     .refine(isCalendarDate, 'Enrollment start date must be a valid calendar date')
     .optional(),
   sport: SportCodeSchema.default('FOOTBALL'),
+  /**
+   * Optional sign-in accounts created with the player (owner decision 2026-11-28): the staff member types the first
+   * password, it is e-mailed, and it must be changed at first sign-in. An address that already has an account is
+   * refused.
+   */
+  playerAccount: AccountCredentialsSchema.optional(),
+  guardianAccount: AccountCredentialsSchema.optional(),
 });
 export type CreatePlayerRequest = z.infer<typeof CreatePlayerSchema>;
 
