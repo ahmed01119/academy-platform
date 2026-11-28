@@ -25,7 +25,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
       ' ',
     ),
   attendance:
-    'listSessions getSession createSession closeSession generateQr checkInViaQr scanPlayerQr syncOfflineBatch recordAttendance bulkRecordAttendance correctAttendance getSessionEvents getReports'.split(
+    'listSessions getSession today startTimetableSession createSession closeSession generateQr checkInViaQr scanPlayerQr syncOfflineBatch recordAttendance bulkRecordAttendance correctAttendance getSessionEvents getReports'.split(
       ' ',
     ),
   platform:

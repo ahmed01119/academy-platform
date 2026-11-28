@@ -21,6 +21,7 @@ import { useToast } from '../../../../components/ui/Toast';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { api } from '@/api/client';
 import { QrCheckInSimulator } from '@/features/attendance/components/QrCheckInSimulator';
+import { useAttendanceWindow, windowNotice } from '@/features/attendance/attendance-window';
 import type {
   AttendanceEventSummary,
   AttendanceRosterItem,
@@ -131,6 +132,10 @@ export default function SessionAttendancePage() {
   const [isCloseCashierModalOpen, setIsCloseCashierModalOpen] = useState(false);
   const [closeCashierNotes, setCloseCashierNotes] = useState('');
   const [isSubmittingCloseCashier, setIsSubmittingCloseCashier] = useState(false);
+
+  // Attendance is taken only inside the session's window (owner decision 2026-11-28).
+  const windowState = useAttendanceWindow(session);
+  const isMarkLocked = windowState !== 'OPEN';
 
   useAccessGuard('authenticated');
 
@@ -424,7 +429,7 @@ export default function SessionAttendancePage() {
     item: AttendanceRosterItem,
     newStatus: Exclude<AttendanceStatus, 'UNMARKED'>,
   ) => {
-    if (!session || session.status === 'CLOSED') return;
+    if (!session || isMarkLocked) return;
     if (item.status === newStatus) return; // already in this status
 
     // Optimistic UI Update
@@ -518,7 +523,7 @@ export default function SessionAttendancePage() {
 
   // Bulk Mark All Unmarked as Present
   const handleBulkMarkPresent = async () => {
-    if (!session || session.status === 'CLOSED') return;
+    if (!session || isMarkLocked) return;
     const unmarkedPlayers = session.roster.filter((r) => r.status === 'UNMARKED');
     if (unmarkedPlayers.length === 0) {
       toast.info(
@@ -634,7 +639,7 @@ export default function SessionAttendancePage() {
           }
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
-              {!isClosed && (
+              {!isMarkLocked && (
                 <Link
                   href={`/attendance/scanner?sessionId=${sessionId}`}
                   id="btn-open-scanner"
@@ -645,7 +650,7 @@ export default function SessionAttendancePage() {
                 </Link>
               )}
 
-              {!isClosed && (
+              {!isMarkLocked && (
                 <button
                   type="button"
                   id="btn-open-qr-modal"
@@ -1180,7 +1185,7 @@ export default function SessionAttendancePage() {
             </div>
 
             {/* Bulk Mark All Unmarked as Present */}
-            {!isClosed && session.totalUnmarked > 0 && (
+            {!isMarkLocked && session.totalUnmarked > 0 && (
               <button
                 type="button"
                 id="btn-bulk-mark-present"
@@ -1208,6 +1213,16 @@ export default function SessionAttendancePage() {
                 ? 'This training session is officially closed and the roster is locked. Direct modifications are restricted unless requested via formal correction.'
                 : 'تم إغلاق هذه الحصة التدريبية رسمياً وتثبيت الكشف. جميع السجلات مقفلة ضد التعديل المباشر إلا عبر طلب تصحيح رسمي.'}
             </span>
+          </div>
+        )}
+
+        {!isClosed && isMarkLocked && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center gap-3 text-xs text-amber-700 dark:text-amber-300"
+          >
+            <Lock className="h-5 w-5 text-amber-500 shrink-0" />
+            <span>{windowNotice(windowState, session, locale)}</span>
           </div>
         )}
 
@@ -1391,7 +1406,7 @@ export default function SessionAttendancePage() {
                     <button
                       type="button"
                       id={`btn-mark-present-${item.playerId}`}
-                      disabled={isClosed || isPending}
+                      disabled={isMarkLocked || isPending}
                       onClick={() => handleMarkStatus(item, 'PRESENT')}
                       className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         item.status === 'PRESENT'
@@ -1407,7 +1422,7 @@ export default function SessionAttendancePage() {
                     <button
                       type="button"
                       id={`btn-mark-late-${item.playerId}`}
-                      disabled={isClosed || isPending}
+                      disabled={isMarkLocked || isPending}
                       onClick={() => handleMarkStatus(item, 'LATE')}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         item.status === 'LATE'
@@ -1423,7 +1438,7 @@ export default function SessionAttendancePage() {
                     <button
                       type="button"
                       id={`btn-mark-absent-${item.playerId}`}
-                      disabled={isClosed || isPending}
+                      disabled={isMarkLocked || isPending}
                       onClick={() => handleMarkStatus(item, 'ABSENT')}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         item.status === 'ABSENT'
@@ -1439,7 +1454,7 @@ export default function SessionAttendancePage() {
                     <button
                       type="button"
                       id={`btn-mark-excused-${item.playerId}`}
-                      disabled={isClosed || isPending}
+                      disabled={isMarkLocked || isPending}
                       onClick={() => handleMarkStatus(item, 'EXCUSED')}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         item.status === 'EXCUSED'

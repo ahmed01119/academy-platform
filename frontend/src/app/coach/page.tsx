@@ -7,7 +7,7 @@ import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
 import { apiClient } from '@/api/client';
 import { AppShell } from '../../components/layout/AppShell';
-import { PageHeader, StatCard, EmptyState, StatusBadge } from '../../components/ui';
+import { PageHeader, StatCard } from '../../components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import {
   UserCheck,
@@ -15,17 +15,15 @@ import {
   Users,
   Award,
   Clock,
-  Play,
   ChevronLeft,
   ChevronRight,
-  MapPin,
-  Calendar,
   UserPlus,
 } from 'lucide-react';
-import type { SessionSummary, TrainingGroupSummary } from '@academy/shared';
+import type { TodaySession, TrainingGroupSummary } from '@academy/shared';
+import { TodaySessionsList } from '@/features/attendance/components/TodaySessionsList';
 
 interface CoachCacheData {
-  todaySessions: SessionSummary[];
+  todaySessions: TodaySession[];
   assignedGroups: TrainingGroupSummary[];
 }
 
@@ -49,10 +47,11 @@ export default function CoachWorkspacePage() {
   const { user, activeTenant, isLoading: authLoading } = useAuth();
   const { locale, isRtl } = useLocale();
 
-  const cacheKey = user ? `sportexus_coach_${user.id}` : 'sportexus_coach';
+  // v2: today's sessions carry their attendance window (owner decision 2026-11-28).
+  const cacheKey = user ? `sportexus_coach_v2_${user.id}` : 'sportexus_coach_v2';
   // Client-safe state initialization to prevent React hydration mismatch (#418)
   const [cachedData, setCachedData] = useState<CoachCacheData | null>(null);
-  const [todaySessions, setTodaySessions] = useState<SessionSummary[]>([]);
+  const [todaySessions, setTodaySessions] = useState<TodaySession[]>([]);
   const [assignedGroups, setAssignedGroups] = useState<TrainingGroupSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -72,11 +71,8 @@ export default function CoachWorkspacePage() {
       setIsLoading(true);
     }
     try {
-      const todayStr = new Date().toISOString().split('T')[0]!;
       const [sessionsRes, groupsRes] = await Promise.all([
-        apiClient.attendance
-          .listSessions({ dateFrom: todayStr, dateTo: todayStr })
-          .catch(() => ({ items: [] })),
+        apiClient.attendance.today().catch(() => ({ items: [] as TodaySession[] })),
         apiClient.groups.list().catch(() => ({ items: [] })),
       ]);
       const nextSessions = sessionsRes.items || [];
@@ -170,6 +166,31 @@ export default function CoachWorkspacePage() {
           }
         />
 
+        {/* Section 1: Today's Training Sessions */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-(--text-main) flex items-center gap-2">
+              <Clock className="h-5 w-5 text-[var(--accent-primary)]" />
+              <span>
+                {locale === 'ar' ? 'جدول حصص اليوم التدريبية' : "Today's Training Schedule"}
+              </span>
+            </h2>
+            <Link
+              href="/sessions"
+              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline flex items-center gap-1"
+            >
+              <span>{locale === 'ar' ? 'عرض كل الحصص' : 'View All Sessions'}</span>
+              <ChevronIcon className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <TodaySessionsList
+            items={todaySessions}
+            locale={locale}
+            onChanged={() => void loadCoachData()}
+          />
+        </div>
+
         {/* Quick Stat Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <StatCard
@@ -204,96 +225,6 @@ export default function CoachWorkspacePage() {
                 : 'Technical, Tactical, Physical & Behavioral'
             }
           />
-        </div>
-
-        {/* Section 1: Today's Training Sessions */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-(--text-main) flex items-center gap-2">
-              <Clock className="h-5 w-5 text-[var(--accent-primary)]" />
-              <span>
-                {locale === 'ar' ? 'جدول حصص اليوم التدريبية' : "Today's Training Schedule"}
-              </span>
-            </h2>
-            <Link
-              href="/sessions"
-              className="text-xs font-semibold text-[var(--accent-primary)] hover:underline flex items-center gap-1"
-            >
-              <span>{locale === 'ar' ? 'عرض كل الحصص' : 'View All Sessions'}</span>
-              <ChevronIcon className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          {todaySessions.length === 0 ? (
-            <EmptyState
-              icon={CalendarCheck}
-              title={
-                locale === 'ar'
-                  ? 'لا توجد حصص تدريبية مجدولة لليوم'
-                  : 'No training sessions scheduled today'
-              }
-              description={
-                locale === 'ar'
-                  ? 'يمكنك الاطلاع على جدول الحصص القادمة أو مراجعة الحصص المسجلة عبر صفحة الحصص.'
-                  : 'You can view upcoming sessions or review recorded sessions in the sessions page.'
-              }
-              action={
-                <Link
-                  href="/sessions"
-                  className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition-all"
-                >
-                  <Calendar className="h-4 w-4" />
-                  <span>{locale === 'ar' ? 'الانتقال لجدول الحصص' : 'Go to Sessions'}</span>
-                </Link>
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {todaySessions.map((session) => (
-                <div
-                  key={session.id}
-                  className="rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-5 hover:border-[var(--accent-primary)]/50 transition-all flex flex-col justify-between shadow-sm"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-bold text-(--text-main)">
-                        {session.groupName}
-                      </span>
-                      <StatusBadge status={session.status} />
-                    </div>
-
-                    <div className="text-xs text-(--text-muted) flex items-center gap-4 mb-4">
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" />
-                        {session.startTime} - {session.endTime}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {session.branchName}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-3 border-t border-(--border-subtle)">
-                    <Link
-                      href={`/attendance/sessions/${session.id}`}
-                      className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-(--accent-primary) px-3 py-2 text-xs font-semibold text-white hover:opacity-90 transition-all shadow-sm"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      <span>{locale === 'ar' ? 'بدء تحضير الحضور' : 'Take Attendance'}</span>
-                    </Link>
-                    <Link
-                      href={`/evaluations?sessionId=${session.id}`}
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--bg-base) px-3 py-2 text-xs font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all"
-                    >
-                      <Award className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                      <span>{locale === 'ar' ? 'تقييم اللاعبين' : 'Evaluate Players'}</span>
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Section 2: Assigned Training Groups */}
