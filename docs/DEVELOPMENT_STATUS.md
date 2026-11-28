@@ -1074,6 +1074,31 @@ sign-in; an address that already has an account must be reported. Rules: BUSINES
   owner's phone: if the e-mail footer shows `localhost`, `APP_PUBLIC_URL` / `NEXT_PUBLIC_APP_URL` is not set on the API
   service, which is the likely cause of "the button does nothing on the phone".
 
+## 9t. Attendance window and timetable sessions (owner decisions 2026-11-28, batch stage 1 of 5)
+
+The owner asked that a coach sees a quick-attendance button when a session is on, that attendance opens only when the
+session starts (decided: 15 minutes before) and closes for good at its end (also for sessions created by hand), and that
+after the end only an admin or the owner corrects with a reason. Rules: BUSINESS_LOGIC §2.8.
+
+- **API**: `attendance-window.ts` (window in the academy's time zone, daylight saving and past-midnight sessions
+  handled; `closeEndedSessions` closes ended sessions before sessions are read). Every marking path checks the window
+  (new error codes `ATTENDANCE_NOT_OPEN_YET`, `ATTENDANCE_CLOSED`); the old "24 h in the future" rule is gone. Session
+  list/detail responses add `attendanceOpensAt`, `attendanceClosesAt`, `attendanceWindow`. New
+  `GET /attendance/today` and `POST /attendance/sessions/start` (`AttendanceTodayService`). No migration.
+- **Web**: coach workspace lists today's sessions first (open → upcoming → ended) with the quick-attendance button only
+  while open, "opens at HH:MM" before, "attendance closed" after; quick attendance and the session page lock their
+  controls outside the window and say why; the QR scanner link hides when locked.
+- **Verified**: unit tests (API 500, web 428); the auto-close SQL on PostgreSQL 16; end-to-end on an isolated stack
+  (throw-away database with demo data): today list, open/upcoming states, opening a timetable session (roster of 5,
+  reopening reuses it), early start refused, marking inside the window, an ended session closed on read and marking
+  refused; the coach screens at phone width (no sideways scroll, no page errors).
+- **Open point**: attendance saved offline on the phone is sent when the connection returns; if that happens after the
+  session ended it is refused (the session is closed for good). Ask the owner whether offline marks taken during the
+  session may still be accepted for a few hours after it ends.
+- **Next stages of the batch**: platform staff scope (dashboard; edit inside a chosen academy; correct but never take
+  attendance), role views (coach/player/guardian), daily branch reports (page + daily e-mail), removing duplicate
+  pages/buttons.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

@@ -314,8 +314,18 @@ Whoever creates an account for someone else types (or generates) its first passw
 ### 2.8 Attendance
 
 - **Session creation** (`attendance.mark`): branch ACTIVE and in scope; group (optional) ACTIVE and in the same branch. Status `SCHEDULED → IN_PROGRESS → CLOSED`.
-- **Coaches cannot record attendance** — explicit product rule enforced in `validateCoachSessionAccess` (manual, bulk, QR).
-- Attendance cannot be recorded for sessions more than **24 h in the future**.
+- **Coaches record attendance only for their own sessions** (the session's coach or a coach of its group; owner
+  decision 2026-11-16), enforced in `validateCoachSessionAccess` (manual, bulk, card scan).
+- **Attendance window (owner decision 2026-11-28)**: attendance is taken from **15 minutes before** the session starts
+  until it **ends**, in the academy's time zone, by every way of taking it (manual, bulk, session QR, card scan,
+  offline sync); before → `ATTENDANCE_NOT_OPEN_YET`, after → `ATTENDANCE_CLOSED`. A session whose end has passed is
+  closed automatically (the next read of the academy's sessions closes it) and is never reopened; afterwards only
+  corrections (`attendance.correct`, with a reason) change a record. Applies to sessions created by hand too.
+- **Timetable sessions**: a group's weekly timetable (with its one-off changes) gives today's sessions
+  (`GET /attendance/today`, merged with the sessions created by hand). The attendance sheet of a timetable session is
+  created the first time someone opens it inside its window (`POST /attendance/sessions/start`, group's active
+  players as roster, one sheet per occurrence even under concurrent opens). The coach workspace shows the
+  "quick attendance" button only while a session's window is open.
 - Marking requires the player to have an **ACTIVE enrollment in the session's branch**.
 - **Optimistic concurrency**: records carry `version`; mismatched `expectedVersion` → `CONCURRENCY_CONFLICT`.
 - **Idempotency**: mutation `idempotencyKey` unique per tenant; replays return the stored response.
