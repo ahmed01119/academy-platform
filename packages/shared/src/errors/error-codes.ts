@@ -28,6 +28,10 @@ export const ErrorCode = {
   CONCURRENCY_CONFLICT: 'CONCURRENCY_CONFLICT',
   VERSION_CONFLICT: 'CONCURRENCY_CONFLICT',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
+  /** Attendance opens 15 minutes before the session starts. */
+  ATTENDANCE_NOT_OPEN_YET: 'ATTENDANCE_NOT_OPEN_YET',
+  /** The session ended: attendance is closed for good (corrections only). */
+  ATTENDANCE_CLOSED: 'ATTENDANCE_CLOSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

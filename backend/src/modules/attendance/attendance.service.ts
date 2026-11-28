@@ -34,6 +34,12 @@ import {
   type BulkRecordAttendanceResult,
 } from '@academy/shared';
 import { AttendanceRosterService } from './attendance-roster.service';
+import {
+  assertAttendanceWindowOpen,
+  attendanceWindow,
+  attendanceWindowState,
+  closeEndedSessions,
+} from './attendance-window';
 
 @Injectable()
 export class AttendanceService {
@@ -168,6 +174,12 @@ export class AttendanceService {
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantContext.tenantId },
+          select: { timezone: true },
+        });
+        await closeEndedSessions(tx, tenantContext.tenantId, tenant?.timezone);
+
         const session = await tx.attendanceSession.findUnique({
           where: {
             tenantId_id: {
@@ -279,6 +291,13 @@ export class AttendanceService {
           new Date(session.qrCodeExpiresAt) > new Date(),
         );
 
+        const window = attendanceWindow(
+          session.sessionDate,
+          session.startTime,
+          session.endTime,
+          tenant?.timezone,
+        );
+
         return {
           id: session.id,
           tenantId: session.tenantId,
@@ -302,6 +321,9 @@ export class AttendanceService {
           hasActiveQr,
           closedAt: session.closedAt ? session.closedAt.toISOString() : null,
           createdAt: session.createdAt.toISOString(),
+          attendanceOpensAt: window.opensAt.toISOString(),
+          attendanceClosesAt: window.closesAt.toISOString(),
+          attendanceWindow: session.status === 'CLOSED' ? 'ENDED' : attendanceWindowState(window),
           roster,
         };
       },
@@ -392,6 +414,8 @@ export class AttendanceService {
       coachUserId: string | null;
       groupId: string | null;
       sessionDate: Date;
+      startTime: string;
+      endTime: string;
     },
     _targetPlayerIds: string[],
   ): Promise<void> {
@@ -420,17 +444,31 @@ export class AttendanceService {
       }
     }
 
-    // 3. Enforce valid session window (prevent marking attendance more than 24h into the future)
-    const now = new Date();
-    const sessionDate = new Date(session.sessionDate);
-    const oneDayFromNow = new Date(now.getTime() + 24 * 3600 * 1000);
-    if (sessionDate > oneDayFromNow) {
-      throw new BadRequestException({
-        code: ErrorCode.VALIDATION_FAILED,
-        message:
-          'لا يمكن تسجيل الحضور لحصص تدريبية مستقبلية قبل موعدها (Cannot mark attendance for future sessions in advance)',
-      });
-    }
+    // 2. Attendance is taken only inside the session's window (owner decision 2026-11-28).
+    await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
+  }
+
+  /**
+   * Attendance opens 15 minutes before the session starts and closes for good when it ends (owner decision
+   * 2026-11-28), for every way of taking it: manual, bulk, session QR, card scan and offline sync. After the end only
+   * corrections (attendance.correct) change a record.
+   */
+  private async assertSessionWindowOpen(
+    tx: any,
+    tenantId: string,
+    session: { sessionDate: Date; startTime: string; endTime: string },
+  ): Promise<void> {
+    const tenant = await tx.tenant.findUnique({
+      where: { id: tenantId },
+      select: { timezone: true },
+    });
+    const window = attendanceWindow(
+      session.sessionDate,
+      session.startTime,
+      session.endTime,
+      tenant?.timezone,
+    );
+    assertAttendanceWindowOpen(window);
   }
 
   /**
@@ -821,6 +859,8 @@ export class AttendanceService {
           });
         }
 
+        await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
+
         const token = crypto.randomBytes(24).toString('hex');
         const expiresInSeconds = dto.expiresInSeconds || 60;
         const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
@@ -879,6 +919,8 @@ export class AttendanceService {
             message: 'Attendance session is closed',
           });
         }
+
+        await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
 
         if (!session.qrCodeSecret || !session.qrCodeExpiresAt) {
           throw new BadRequestException({
@@ -1728,6 +1770,8 @@ export class AttendanceService {
             message: 'Cannot sync attendance to a closed session',
           });
         }
+
+        await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
 
         const graceMinutes = tenant?.latenessGraceMinutes ?? 15;
         const timezone = tenant?.timezone ?? 'Africa/Cairo';
