@@ -1041,6 +1041,39 @@ the edited values.
   `--font-plex-arabic`. The build makes no network request for fonts; verified with a production build and a browser
   (both languages load their font, zero requests to Google).
 
+## 9s. Accounts created with a first password (owner decision 2026-11-28)
+
+The owner asked that whoever creates an account (owner, super admin, staff, player, guardian) types its password, that
+it is e-mailed with a button opening the sign-in page already filled in, and that the person must change it at first
+sign-in; an address that already has an account must be reported. Rules: BUSINESS_LOGIC §2.3.
+
+- **Database** (migration `20261128100000_accounts_created_with_password`): `platform_provision_account` and
+  `tenant_provision_account` (definer functions, argon2 hashes only, `must_reset_password = true`, `EMAIL_TAKEN`;
+  tenant one creates the staff membership or links `players.user_id` / `guardians.user_id`; only an OWNER may create an
+  OWNER); internal `insert_provisioned_user` is not granted to the runtime roles. New boundary suite
+  `packages/database/tests/provisioned-accounts-boundaries.sql` (29 checks, added to CI).
+- **API**: `POST /platform/super-admin/invite` and `POST /platform/users/invite` now require `password` and refuse an
+  existing address (409); the response adds `emailDelivered` / `deliveryStatus`. `PlatformInviteUserRequest.role` no
+  longer lists PLAYER/GUARDIAN (they were never valid membership roles). New `POST /tenants/staff-accounts`
+  (`staff.manage`). `POST /players` accepts optional `playerAccount` / `guardianAccount`. New e-mail
+  `sendAccountCreated` (credentials + sign-in button; body redacted from the sent-mail buffer, link never logged). The
+  API logs an error at start in production when the public app URL is unset (e-mail buttons would open localhost).
+- **Web**: shared `InitialPasswordField` (type or generate, strength meter) in the platform governance and co-owner
+  dialogs, the Settings "add staff" dialog (now with the person's name), and a new optional "Sign-in accounts" section of
+  the new-player form. The sign-in page fills itself from the link and removes it from the address bar; a forced change
+  goes straight to the account page with the current password filled in (before, the dashboard flashed and showed
+  "failed to load join requests").
+- **Kept**: the old staff invitation links and platform activation links already sent still work; listing, resending
+  and revoking pending invitations is unchanged.
+- **Verified**: unit tests (API 484, web 425); the CI database sequence on a fresh PostgreSQL 16 container (all suites,
+  185 boundary checks); end-to-end on an isolated stack (throw-away database, dev e-mail): create an academy owner →
+  phone-sized sign-in from the link → forced change → old password refused, new one works; staff, player and guardian
+  accounts; taken address refused with nothing left behind; the e-mail rendered at phone width and its button opens the
+  filled sign-in page.
+- **Not verified here**: delivery through Gmail on Railway (needs the Gmail variables), and the e-mail button on the
+  owner's phone: if the e-mail footer shows `localhost`, `APP_PUBLIC_URL` / `NEXT_PUBLIC_APP_URL` is not set on the API
+  service, which is the likely cause of "the button does nothing on the phone".
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

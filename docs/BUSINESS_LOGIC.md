@@ -161,7 +161,28 @@ Pre-2026-11-16 code:
   other session (K13): session version bumped, refresh tokens revoked; the caller receives fresh cookies.
 - **Tenant switch**: `POST /tenants/switch` requires an ACTIVE membership in the target tenant.
 
-### 2.3 Staff invitation
+### 2.3 Accounts created with a first password (owner decision 2026-11-28)
+
+Whoever creates an account for someone else types (or generates) its first password:
+
+- **Who creates what**: the platform owner creates Super Admins and Co-Owners; any platform admin creates academy
+  members (OWNER / MANAGER / COACH) from the governance tab; an academy OWNER or MANAGER (`staff.manage`) creates
+  staff from Settings; whoever registers a player (`players.create`) may add a sign-in account for the player and/or
+  the guardian. **Only an owner may create an owner** (the creator knows the first password, so a manager creating an
+  owner would get owner access).
+- **The e-mail** shows the address and the temporary password; its button opens `/login#email=…&password=…`. The
+  values travel in the URL fragment (never sent to a server or logged); the sign-in page fills the form and removes them
+  from the address bar. The e-mail body is never kept in the API's sent-mail buffer.
+- **First sign-in**: the account has `must_reset_password`, so sign-in goes straight to the account page (current
+  password already filled in) and the API refuses every other request until the password changes; changing it clears
+  the flag (trigger) and ends the temporary password.
+- **An address that already has an account is refused** (409 `EMAIL_ALREADY_EXISTS`, "This e-mail already has an
+  account"): nobody can replace another person's password. Existing platform users are promoted from the users list.
+- A player and guardian account need different addresses; a taken address undoes the whole player registration.
+- Rules enforced in the database by the definer functions `platform_provision_account` and `tenant_provision_account`
+  (migration `20261128100000`); passwords follow the platform policy (8+ characters, upper, lower, digit, symbol).
+
+### 2.3b Staff invitation by link (previous flow, still served for pending invitations)
 
 1. Staff with `staff.manage` invites `{email, role, branchId?}`. Rejected if the email is already an ACTIVE member
    or has a non-expired PENDING invitation. Branch must belong to the tenant.
@@ -271,7 +292,8 @@ Pre-2026-11-16 code:
   the same app; nothing of the landing page is painted meanwhile. Players and guardians send further join requests
   from "My requests" in their portal. Exception: an account without any role yet (e.g. its first request is under
   review) keeps the landing page, its only place to apply from.
-- **Platform admin invitations (2026-11-27)**: a new invitee gets an e-mail whose button opens "Activate your account"
+- **Platform admin invitations (2026-11-27, replaced on 2026-11-28 by §2.3 for new invitations; links already sent
+  keep working)**: a new invitee gets an e-mail whose button opens "Activate your account"
   (`/reset-password#token=…&activate=1`, valid 48 h, single use). Choosing the password and pressing "Done, open my
   dashboard" also signs that device in (`POST /auth/reset-password` with `signIn: true`, honoured for link tokens
   only; the usual sign-in rules apply), so the dashboard opens without a separate sign-in; later sign-ins are as usual.
