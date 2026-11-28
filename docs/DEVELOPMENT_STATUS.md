@@ -1100,6 +1100,33 @@ after the end only an admin or the owner corrects with a reason. Rules: BUSINESS
   attendance), role views (coach/player/guardian), daily branch reports (page + daily e-mail), removing duplicate
   pages/buttons.
 
+## 9u. Platform staff: dashboard and work inside academies (owner decision 2026-11-28, batch stage 2 of 5)
+
+The owner asked that the platform owner has a real dashboard of every academy, person and request, may manage inside
+any academy after choosing it, sees sessions and attendance and may correct it, but never takes attendance.
+Rules: BUSINESS_LOGIC §1.1.
+
+- **Database** (migration `20261129100000_platform_staff_in_academies`, additive): `is_active_platform_staff(uuid)`
+  (definer, not executable by the runtime roles); `tenant_provision_account` and `link_join_request_account` also accept
+  an active platform owner/admin; SELECT policy for platform staff on `player_registration_requests`. New suite
+  `packages/database/tests/platform-staff-boundaries.sql` (8 checks, in CI); security catalog updated.
+- **API**: TenantGuard lets platform staff into an academy they are not a member of (`platformView` context, MANAGER
+  scope, `PLATFORM_STAFF_ACADEMY_PERMISSIONS`); PermissionsGuard checks that list. Login / refresh / `me` and
+  `POST /tenants/switch` return the opened academy as a `platformView` active tenant (audit `PLATFORM_ACADEMY_OPENED`).
+  Session money reads allowed for platform staff. New `GET /platform/dashboard` (`PlatformDashboardService`).
+- **Web**: platform dashboard replaces the old platform KPI cards (and their fixed "3 plans"); academy switcher lists
+  every academy for platform staff with "back to the platform"; `can()` uses the platform-staff list (no attendance
+  taking: scanner, quick attendance, "create session", "close session", "start instant session" hidden); session sheet
+  gains a **correction dialog** (status + reason) for whoever holds `attendance.correct` once marking is closed (there
+  was no correction screen before); "collect fee" and expense approval now follow the permissions (they showed to
+  every role). Arabic separators use "،" (the middle dot looked like the Arabic zero next to digits).
+- **Verified**: unit tests (API 510, web 431); CI database sequence on a fresh PostgreSQL 16 (193 boundary checks);
+  end-to-end on an isolated stack as the platform owner: dashboard lists the 3 academies; inside an academy reads
+  players and sessions, corrects attendance, creates a coach account; taking attendance, creating a sheet and
+  collecting money refused (403); menu without scanner; sheet shows "correct" and no marking or fee buttons; quick
+  attendance redirects; no page errors.
+- **Suspended academies**: platform staff can still open them (to fix them); their members stay locked out (K3).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

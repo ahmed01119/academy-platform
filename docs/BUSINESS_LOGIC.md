@@ -19,6 +19,18 @@
 
 `PlatformSuperAdminGuard` admits **Owner OR Super Admin**; both flags are re-read from the DB on each request.
 
+**Platform staff inside academies (owner decision 2026-11-28).** The platform owner and platform admins have a
+platform dashboard (`GET /platform/dashboard`: every academy with its branches, groups, staff, players, guardians,
+pending join requests and last-7-days attendance; platform totals; today's attendance; latest applications) and can
+open any academy (active or suspended) from it or from the academy switcher. Inside an academy they are not a member
+of, they act with the academy-wide MANAGER scope and `PLATFORM_STAFF_ACADEMY_PERMISSIONS` = the owner's permissions
+**minus** taking attendance (`attendance.mark`, `attendance.close`), money writes (`payments.create/refund`,
+`session_expenses.create/approve`, `session_cashier.close`) and writing evaluations (`evaluations.create`). They see
+everything (money included) and may correct attendance with a reason. A real membership in that academy keeps its own
+role. Enforced by TenantGuard/PermissionsGuard; the definer functions `tenant_provision_account` and
+`link_join_request_account` accept an active platform owner/admin (migration `20261129100000`), so they can create
+staff/player accounts (including an academy owner) and approve join requests there.
+
 ### 1.2 Academy (tenant) roles — `TenantRole`
 
 **Academy roles since 2026-11-24 (owner decision).** Full plain-language guide: [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).

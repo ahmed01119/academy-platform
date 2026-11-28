@@ -41,6 +41,10 @@ Retired roles: BRANCH_MANAGER, RECEPTIONIST and ACCOUNTANT were converted to Adm
   prices, run storage maintenance, and use emergency support access to an academy.
 - **Safeguards**: the last active platform owner can never be suspended or removed.
 
+- **Inside academies (2026-11-28)**: sees a platform dashboard of every academy, person and request, opens any
+  academy and manages it like its owner (players, staff, branches, groups, timetables, join requests, sees money and
+  attendance, corrects attendance with a reason) but **never takes attendance** and never records or approves money.
+
 ### 2.2 Platform super admin
 
 - **Who**: invited by a platform owner.
