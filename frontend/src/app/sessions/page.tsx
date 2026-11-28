@@ -537,15 +537,7 @@ function SessionsContent() {
                       id={`btn-mark-session-${session.id}`}
                       className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-(--accent-primary) px-3.5 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all"
                     >
-                      <span>
-                        {canMark
-                          ? locale === 'ar'
-                            ? 'شاشة التحضير'
-                            : 'Take Attendance'
-                          : locale === 'ar'
-                            ? 'عرض الكشف'
-                            : 'View sheet'}
-                      </span>
+                      <span>{locale === 'ar' ? 'فتح الكشف' : 'Open sheet'}</span>
                       <DirectionIcon className="h-3.5 w-3.5" />
                     </Link>
 

@@ -45,6 +45,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
       ' ',
     ),
   notifications: 'list getUnreadCount markRead markAllRead'.split(' '),
+  reports: ['getAcademyReport'],
   payments:
     'listDues startOnlinePayment getOnlinePayment getPlatformSubscriptionQuote payPlatformSubscription getAcademyOnlineSummary listPayoutBalances listPayouts recordPayout'.split(
       ' ',

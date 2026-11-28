@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState, Suspense } from 'react';
-import { DEFAULT_SPORT, SPORT_CODES, type SportCode } from '@academy/shared';
+import { DEFAULT_SPORT, Permission, SPORT_CODES, type SportCode } from '@academy/shared';
+import { can } from '@/lib/auth/permissions';
 import { setCachedAcademySports } from '@/hooks/useAcademySports';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
@@ -358,7 +359,9 @@ function SettingsContent() {
 
   if (!user) return null;
 
-  const isOwner = activeTenant?.role === 'OWNER';
+  // Adding staff and delegating join-request review belong to whoever holds staff.manage (owner, admin, platform
+  // staff), as the API decides; this card used to show to the owner only.
+  const canManageStaff = can(user, activeTenant, Permission.STAFF_MANAGE);
 
   return (
     <AppShell>
@@ -690,19 +693,19 @@ function SettingsContent() {
         {/* Tab 2: Staff & Delegation Management */}
         {activeTab === 'staff' && (
           <div className="space-y-4">
-            {/* Invite Staff Card */}
-            {isOwner && (
+            {/* Add Staff Card */}
+            {canManageStaff && (
               <div className="rounded-2xl border border-[var(--border-app)] bg-[var(--bg-surface)] p-5 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-bold text-[var(--text-main)] flex items-center gap-2">
                       <UserPlus className="h-4 w-4 text-blue-400" />
-                      <span>{ar ? 'دعوة موظف جديد للانضمام' : 'Invite New Staff Member'}</span>
+                      <span>{ar ? 'إضافة موظف جديد' : 'Add a staff member'}</span>
                     </h3>
                     <p className="text-xs text-[var(--text-muted)] mt-1">
                       {ar
-                        ? 'سيتلقى المدعو رابط دعوة عبر البريد الإلكتروني لإنشاء حساب والانضمام للأكاديمية بالدور المحدد.'
-                        : 'The invitee will receive an email link to activate their membership with the assigned role.'}
+                        ? 'بتكتبي اسمه وإيميله وكلمة مرور أولى، وبتوصله بيانات الدخول على الإيميل، ولازم يغيّرها أول ما يدخل.'
+                        : 'Enter their name, e-mail and a first password; they get the sign-in details by e-mail and change the password at first sign-in.'}
                     </p>
                   </div>
                   <button
@@ -714,7 +717,7 @@ function SettingsContent() {
                     className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-blue-500/15 border border-blue-500/30 px-4 py-2 text-xs font-bold text-blue-400 hover:bg-blue-500/25 transition-all cursor-pointer"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
-                    <span>{ar ? 'دعوة موظف' : 'Invite Staff'}</span>
+                    <span>{ar ? 'إضافة موظف' : 'Add staff'}</span>
                   </button>
                 </div>
               </div>
@@ -803,7 +806,7 @@ function SettingsContent() {
 
                         {/* Delegation Controls */}
                         <div className="flex items-center gap-3 self-end sm:self-auto">
-                          {isCoach && isOwner ? (
+                          {isCoach && canManageStaff ? (
                             <button
                               type="button"
                               onClick={() => void handleToggleCoachDelegation(member.id, canReview)}

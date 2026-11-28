@@ -17,6 +17,7 @@ import { platformApi } from '@/features/platform/api';
 import { playersApi } from '@/features/players/api';
 import { paymentsApi } from '@/features/payments/api';
 import { portalApi } from '@/features/portal/api';
+import { reportsApi } from '@/features/reports/api';
 import { tenancyApi } from '@/features/tenancy/api';
 
 export {
@@ -44,6 +45,7 @@ export const api = {
   portal: portalApi,
   payments: paymentsApi,
   notifications: notificationsApi,
+  reports: reportsApi,
 };
 
 export const apiClient = api;

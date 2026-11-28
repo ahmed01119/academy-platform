@@ -22,7 +22,6 @@ const PAGE_RULES: Record<string, string> = {
   'settings/page.tsx': 'admin',
   'platform/page.tsx': 'platform-staff',
   // 2026-11-20: every page asks for the permission its own API calls need (the API answered 403 before).
-  'attendance/page.tsx': 'anyOf:Permission.ATTENDANCE_READ',
   'attendance/reports/page.tsx': 'allOf:Permission.ATTENDANCE_READ|Permission.REPORTS_READ',
   'players/new/page.tsx': 'anyOf:Permission.PLAYERS_CREATE',
   'evaluations/page.tsx': 'anyOf:Permission.EVALUATIONS_READ',
@@ -34,6 +33,7 @@ const PAGE_RULES: Record<string, string> = {
   'attendance/quick/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   'attendance/scanner/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   'finance/page.tsx': 'anyOf:Permission.PAYMENTS_READ',
+  'reports/page.tsx': 'anyOf:Permission.REPORTS_READ',
 };
 
 /** The rule a page passes to useAccessGuard, in the notation of PAGE_RULES. */

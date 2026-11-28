@@ -157,7 +157,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
       attendance: locale === 'ar' ? 'الحضور' : 'Attendance',
       quick: locale === 'ar' ? 'تسجيل سريع' : 'Quick Attendance',
       scanner: t('nav.scanner', 'ماسح QR'),
-      reports: t('nav.reports', 'تقارير الحضور'),
+      reports: t('nav.reports', 'التقارير'),
       finance: locale === 'ar' ? 'المالية' : 'Finance',
       branches: t('nav.branches', 'الفروع'),
       settings: t('nav.settings', 'الإعدادات'),

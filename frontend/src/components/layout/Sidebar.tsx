@@ -252,12 +252,12 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
         anyOf: [Permission.ATTENDANCE_MARK],
       },
       {
-        href: '/attendance/reports',
-        label: t('nav.reports', 'تقارير الحضور'),
+        // One reports entry (owner decision 2026-11-28): branch reports; per-player attendance details open from there.
+        href: '/reports',
+        label: locale === 'ar' ? 'التقارير' : 'Reports',
         icon: BarChart3,
         id: 'sidebar-nav-reports',
-        // The report endpoint needs reports.read; the page itself is attendance data (and loads groups).
-        allOf: [Permission.ATTENDANCE_READ, Permission.REPORTS_READ],
+        anyOf: [Permission.REPORTS_READ],
       },
       {
         href: '/branches',

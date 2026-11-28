@@ -361,15 +361,17 @@ export default function DashboardPage() {
 
             {canReadAttendanceReports && (
               <Link
-                href="/attendance/reports"
+                href="/reports"
                 id="kpi-reports"
                 className="block card-hover-interactive rounded-2xl"
               >
                 <StatCard
-                  title={locale === 'ar' ? 'تقارير الحضور' : 'Attendance Reports'}
-                  value={locale === 'ar' ? 'التحليلات' : 'Analytics'}
+                  title={locale === 'ar' ? 'التقارير' : 'Reports'}
+                  value={locale === 'ar' ? 'الفروع' : 'Branches'}
                   subtitle={
-                    locale === 'ar' ? 'معدلات الانضباط والغياب' : 'Attendance rate analytics'
+                    locale === 'ar'
+                      ? 'الحصص والحضور لكل فرع ومقارنتها'
+                      : 'Sessions and attendance per branch'
                   }
                   icon={BarChart3}
                   loading={showFirstLoadSkeleton}
