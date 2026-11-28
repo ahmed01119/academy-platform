@@ -422,14 +422,16 @@ export default function GroupDetailsPage() {
                 )}
               </div>
 
-              <Link
-                href={`/sessions?groupId=${group.id}&branchId=${group.branchId}&create=true`}
-                id="btn-start-session"
-                className="flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) text-white px-5 py-3 text-xs font-bold shadow-sm hover:brightness-110 transition-all cursor-pointer"
-              >
-                <CalendarCheck className="h-4 w-4" />
-                <span>{isAr ? 'بدء حصة تدريبية فورية' : 'Start Instant Session'}</span>
-              </Link>
+              {can(user, activeTenant, Permission.ATTENDANCE_MARK) && (
+                <Link
+                  href={`/sessions?groupId=${group.id}&branchId=${group.branchId}&create=true`}
+                  id="btn-start-session"
+                  className="flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) text-white px-5 py-3 text-xs font-bold shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                >
+                  <CalendarCheck className="h-4 w-4" />
+                  <span>{isAr ? 'بدء حصة تدريبية فورية' : 'Start Instant Session'}</span>
+                </Link>
+              )}
             </div>
           </div>
         </div>

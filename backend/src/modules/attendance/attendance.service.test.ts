@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { AttendanceService } from './attendance.service';
 import { AttendanceRosterService } from './attendance-roster.service';
 import {
@@ -13,8 +13,20 @@ import type { TenantContext } from '@academy/shared';
 
 type MockFn = ReturnType<typeof vi.fn>;
 
+/**
+ * The tests run at 10:30 Cairo time on 2026-10-22 (07:30 UTC), inside the attendance window of the 10:00–11:30 session
+ * used by the fixtures (owner decision 2026-11-28: attendance opens 15 minutes before the start, closes at the end).
+ */
+const NOW = new Date('2026-10-22T07:30:00Z');
+const OPEN_SESSION_TIMES = {
+  sessionDate: new Date('2026-10-22T00:00:00Z'),
+  startTime: '10:00',
+  endTime: '11:30',
+};
+
 interface MockPrisma {
   withTenantTransaction: MockFn;
+  $executeRaw: MockFn;
   branch: {
     findUnique: MockFn;
   };
@@ -69,6 +81,10 @@ interface MockPrisma {
 }
 
 describe('AttendanceService', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   let service: AttendanceService;
   let mockPrisma: MockPrisma;
   let mockAudit: { logEvent: MockFn };
@@ -81,8 +97,11 @@ describe('AttendanceService', () => {
   };
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
     mockPrisma = {
       withTenantTransaction: vi.fn(async (_opts, fn) => fn(mockPrisma)),
+      $executeRaw: vi.fn().mockResolvedValue(0),
       branch: {
         findUnique: vi.fn(),
       },
@@ -217,6 +236,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
       });
       mockPrisma.attendanceRecord.findUnique.mockResolvedValue({
         id: 'rec-1',
@@ -273,6 +293,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
       });
       mockPrisma.attendanceRecord.findUnique.mockResolvedValue({
         id: 'rec-1',
@@ -295,6 +316,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
       });
       mockPrisma.playerEnrollment.findFirst.mockResolvedValue(null);
 
@@ -310,6 +332,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
       });
       mockPrisma.attendanceRecord.findUnique.mockResolvedValue({
         id: 'rec-1',
@@ -347,6 +370,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
       });
       mockPrisma.playerEnrollment.findFirst.mockResolvedValue(null);
 
@@ -366,6 +390,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
       });
       mockPrisma.attendanceSession.update.mockResolvedValue({});
 
@@ -383,6 +408,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
         qrCodeSecret: 'valid-secret-token',
         qrCodeExpiresAt: futureDate,
       });
@@ -429,6 +455,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
         qrCodeSecret: 'valid-secret-token',
         qrCodeExpiresAt: futureDate,
       });
@@ -452,6 +479,7 @@ describe('AttendanceService', () => {
         id: 'session-1',
         branchId: tenantContext.branchId,
         status: 'IN_PROGRESS',
+        ...OPEN_SESSION_TIMES,
         qrCodeSecret: 'valid-secret-token',
         qrCodeExpiresAt: pastDate,
       });
@@ -731,6 +759,7 @@ describe('AttendanceService', () => {
       branchId: tenantContext.branchId,
       sessionDate: new Date('2026-10-22T00:00:00Z'),
       startTime: '10:00',
+      endTime: '11:30',
       status: 'SCHEDULED',
     };
 
@@ -813,7 +842,7 @@ describe('AttendanceService', () => {
         branchId: tenantContext.branchId,
         coachUserId: 'another-coach',
         groupId: 'group-1',
-        sessionDate: new Date(),
+        ...OPEN_SESSION_TIMES,
         status: 'SCHEDULED',
       });
       mockPrisma.groupCoach.findFirst.mockResolvedValue(null);
@@ -840,7 +869,7 @@ describe('AttendanceService', () => {
         id: 'session-assigned',
         tenantId: tenantContext.tenantId,
         branchId: tenantContext.branchId,
-        sessionDate: new Date(),
+        ...OPEN_SESSION_TIMES,
         status: 'SCHEDULED',
         ...sessionPatch,
         coachUserId:
@@ -860,26 +889,123 @@ describe('AttendanceService', () => {
       expect(String((outcome as Error)?.message ?? '')).not.toContain('assigned to');
     });
 
-    it('rejects recording attendance on future sessions beyond valid window for managers', async () => {
-      const farFutureDate = new Date(Date.now() + 7 * 24 * 3600 * 1000); // 7 days in future
+    it.each([
+      ['the window opens', '2026-10-22T06:44:00Z', 'ATTENDANCE_NOT_OPEN_YET'],
+      ['the session ended', '2026-10-22T08:30:00Z', 'ATTENDANCE_CLOSED'],
+      ['the session is next week', '2026-10-15T07:30:00Z', 'ATTENDANCE_NOT_OPEN_YET'],
+    ])('refuses attendance before %s (owner decision 2026-11-28)', async (_label, now, code) => {
+      vi.setSystemTime(new Date(now));
       mockPrisma.attendanceSession.findUnique.mockResolvedValue({
-        id: 'session-future',
+        id: 'session-window',
         tenantId: tenantContext.tenantId,
         branchId: tenantContext.branchId,
         coachUserId: 'coach-1',
         groupId: null,
-        sessionDate: farFutureDate,
+        ...OPEN_SESSION_TIMES,
         status: 'SCHEDULED',
       });
 
-      await expect(
-        service.recordAttendance(tenantContext, {
-          sessionId: 'session-future',
+      const outcome = await service
+        .recordAttendance(tenantContext, {
+          sessionId: 'session-window',
           playerId: 'player-1',
           status: 'PRESENT',
-          idempotencyKey: 'idem-future',
+          idempotencyKey: 'idem-window',
+        })
+        .catch((e: BadRequestException) => e);
+      expect(outcome).toBeInstanceOf(BadRequestException);
+      expect((outcome as BadRequestException).getResponse()).toMatchObject({ code });
+      expect(mockPrisma.attendanceRecord.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts a mark saved offline during the session after it closed by itself (2026-11-29)', async () => {
+      vi.setSystemTime(new Date('2026-10-22T10:00:00Z')); // 13:00 Cairo, 1.5 h after the end
+      mockPrisma.attendanceSession.findUnique.mockResolvedValue({
+        id: 'session-offline',
+        tenantId: tenantContext.tenantId,
+        branchId: tenantContext.branchId,
+        coachUserId: 'coach-1',
+        groupId: null,
+        ...OPEN_SESSION_TIMES,
+        status: 'CLOSED',
+        closedByUserId: null,
+      });
+      mockPrisma.attendanceRecord.findUnique.mockResolvedValue({
+        id: 'rec-off',
+        status: 'UNMARKED',
+        version: 1,
+        checkInTime: null,
+      });
+      mockPrisma.attendanceRecord.update.mockResolvedValue({
+        id: 'rec-off',
+        sessionId: 'session-offline',
+        playerId: 'player-1',
+        status: 'PRESENT',
+        version: 2,
+      });
+      mockPrisma.player.findUnique.mockResolvedValue({
+        firstName: 'A',
+        lastName: 'B',
+        photoUrl: null,
+      });
+
+      await service.recordAttendance(tenantContext, {
+        sessionId: 'session-offline',
+        playerId: 'player-1',
+        status: 'PRESENT',
+        idempotencyKey: 'idem-offline',
+        deviceObservedTime: '2026-10-22T07:20:00Z',
+      });
+      expect(mockPrisma.attendanceRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ isOfflineSync: true, status: 'PRESENT' }),
         }),
-      ).rejects.toThrow('Cannot mark attendance for future sessions in advance');
+      );
+    });
+
+    it('refuses an offline mark on a session closed by staff', async () => {
+      vi.setSystemTime(new Date('2026-10-22T10:00:00Z'));
+      mockPrisma.attendanceSession.findUnique.mockResolvedValue({
+        id: 'session-offline',
+        tenantId: tenantContext.tenantId,
+        branchId: tenantContext.branchId,
+        ...OPEN_SESSION_TIMES,
+        status: 'CLOSED',
+        closedByUserId: 'manager-1',
+      });
+      await expect(
+        service.recordAttendance(tenantContext, {
+          sessionId: 'session-offline',
+          playerId: 'player-1',
+          status: 'PRESENT',
+          idempotencyKey: 'idem-offline-2',
+          deviceObservedTime: '2026-10-22T07:20:00Z',
+        }),
+      ).rejects.toThrow('closed session');
+    });
+
+    it('opens 15 minutes before the start', async () => {
+      vi.setSystemTime(new Date('2026-10-22T06:45:00Z'));
+      mockPrisma.attendanceSession.findUnique.mockResolvedValue({
+        id: 'session-window',
+        tenantId: tenantContext.tenantId,
+        branchId: tenantContext.branchId,
+        coachUserId: 'coach-1',
+        groupId: null,
+        ...OPEN_SESSION_TIMES,
+        status: 'SCHEDULED',
+      });
+      const outcome = await service
+        .recordAttendance(tenantContext, {
+          sessionId: 'session-window',
+          playerId: 'player-1',
+          status: 'PRESENT',
+          idempotencyKey: 'idem-window-open',
+        })
+        .catch((e: Error) => e);
+      expect(JSON.stringify((outcome as BadRequestException)?.getResponse?.() ?? '')).not.toMatch(
+        /ATTENDANCE_(NOT_OPEN_YET|CLOSED)/,
+      );
     });
   });
 

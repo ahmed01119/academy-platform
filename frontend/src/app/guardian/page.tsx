@@ -297,21 +297,38 @@ export default function GuardianPortalPage() {
                   {selectedChild.firstName} {selectedChild.lastName}
                 </h3>
                 <span className="text-xs text-(--text-muted) block">
-                  {selectedChild.tenantName} •{' '}
-                  {locale === 'en'
-                    ? translateDataString(selectedChild.branchName, 'en') || 'Main Branch'
-                    : selectedChild.branchName || 'الفرع الرئيسي'}
+                  {selectedChild.tenantName}
+                  {ar ? '، ' : ' · '}
+                  {selectedChild.branchName
+                    ? locale === 'en'
+                      ? translateDataString(selectedChild.branchName, 'en')
+                      : selectedChild.branchName
+                    : ar
+                      ? 'الفرع لسه مش متحدد'
+                      : 'Branch not set yet'}
                 </span>
               </div>
             </div>
 
             <div className="space-y-2 text-xs border-t border-(--border-subtle) pt-3 text-(--text-muted)">
               <div className="flex justify-between">
-                <span>{ar ? 'الفريق:' : 'Group / Squad:'}</span>
-                <span className="text-(--text-main) font-semibold">
-                  {locale === 'en'
-                    ? translateDataString(selectedChild.groupName, 'en') || 'Junior Squad'
-                    : selectedChild.groupName || 'فريق البراعم'}
+                <span>{ar ? 'المجموعة:' : 'Group:'}</span>
+                <span className="text-(--text-main) font-semibold text-end">
+                  {(selectedChild.groups && selectedChild.groups.length > 0
+                    ? selectedChild.groups.map(
+                        (g) =>
+                          `${locale === 'en' ? translateDataString(g.name, 'en') : g.name}${
+                            g.headCoachName ? ` (${g.headCoachName})` : ''
+                          }`,
+                      )
+                    : selectedChild.groupName
+                      ? [
+                          locale === 'en'
+                            ? translateDataString(selectedChild.groupName, 'en')
+                            : selectedChild.groupName,
+                        ]
+                      : [ar ? 'لسه مش في مجموعة' : 'Not in a group yet']
+                  ).join(ar ? '، ' : ', ')}
                 </span>
               </div>
               <div className="flex justify-between">

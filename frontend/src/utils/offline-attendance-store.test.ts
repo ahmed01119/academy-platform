@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { offlineStore } from '@/utils/offline-attendance-store';
 import { apiClient } from '@/api/client';
+import { ApiError } from '@/lib/http/api-error';
 import type { SessionDetails } from '@academy/shared';
 
 vi.mock('@/api/client', () => ({
@@ -214,12 +215,14 @@ describe('OfflineAttendanceStore', () => {
     );
     const result = await offlineStore.syncPendingMarks('s-1');
 
-    expect(result).toEqual({ synced: 2, failed: 0 });
+    expect(result).toEqual({ synced: 2, failed: 0, rejected: 0 });
     expect(apiClient.attendance.recordAttendance).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: 's-1', playerId: 'p-1', status: 'ABSENT' }),
     );
     const call = vi.mocked(apiClient.attendance.recordAttendance).mock.calls[0]?.[0];
     expect(call?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    // The time the mark was taken travels with it (owner decision 2026-11-29).
+    expect(call?.deviceObservedTime).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(await offlineStore.getPendingMarks('s-1')).toHaveLength(0);
   });
 
@@ -229,7 +232,19 @@ describe('OfflineAttendanceStore', () => {
 
     const result = await offlineStore.syncPendingMarks('s-2');
 
-    expect(result).toEqual({ synced: 0, failed: 1 });
+    expect(result).toEqual({ synced: 0, failed: 1, rejected: 0 });
     expect(await offlineStore.getPendingMarks('s-2')).toHaveLength(1);
+  });
+
+  it('drops a manual mark the API refuses for good (session over for more than 6 hours)', async () => {
+    await offlineStore.enqueueMark({ sessionId: 's-3', playerId: 'p-7', status: 'PRESENT' });
+    vi.mocked(apiClient.attendance.recordAttendance).mockRejectedValueOnce(
+      new ApiError('closed', 400, 'ATTENDANCE_CLOSED'),
+    );
+
+    const result = await offlineStore.syncPendingMarks('s-3');
+
+    expect(result).toEqual({ synced: 0, failed: 0, rejected: 1 });
+    expect(await offlineStore.getPendingMarks('s-3')).toHaveLength(0);
   });
 });

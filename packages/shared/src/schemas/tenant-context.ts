@@ -12,6 +12,8 @@ export const TenantContextSchema = z.object({
   locale: z.enum(['ar', 'en']).default('ar'),
   role: TenantRoleSchema.optional(),
   permissions: z.array(z.string()).optional(),
+  /** Platform owner / admin acting inside an academy they opened (owner decision 2026-11-28). */
+  platformView: z.boolean().optional(),
 });
 
 export type TenantContext = z.infer<typeof TenantContextSchema>;

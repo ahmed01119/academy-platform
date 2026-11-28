@@ -21,6 +21,8 @@ import { useToast } from '../../../../components/ui/Toast';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { api } from '@/api/client';
 import { QrCheckInSimulator } from '@/features/attendance/components/QrCheckInSimulator';
+import { useAttendanceWindow, windowNotice } from '@/features/attendance/attendance-window';
+import { AttendanceCorrectionDialog } from '@/features/attendance/components/AttendanceCorrectionDialog';
 import type {
   AttendanceEventSummary,
   AttendanceRosterItem,
@@ -64,6 +66,14 @@ export default function SessionAttendancePage() {
   // Cashier actions follow the permission matrix (the API checks the same permissions).
   const canCloseCashier = can(user, activeTenant, Permission.SESSION_CASHIER_CLOSE);
   const canClaimExpense = can(user, activeTenant, Permission.SESSION_EXPENSES_CREATE);
+  // Who does what on the sheet (owner decision 2026-11-28): coaches/admins/owner take attendance in its window; after
+  // it, admins, the owner and platform staff correct with a reason; platform staff never take attendance; only the
+  // owner collects money.
+  const canMark = can(user, activeTenant, Permission.ATTENDANCE_MARK);
+  const canCorrect = can(user, activeTenant, Permission.ATTENDANCE_CORRECT);
+  const canCloseSheet = can(user, activeTenant, Permission.ATTENDANCE_CLOSE);
+  const canCollect = can(user, activeTenant, Permission.PAYMENTS_CREATE);
+  const [correcting, setCorrecting] = useState<AttendanceRosterItem | null>(null);
   const { locale, t } = useLocale();
   const { label: currencyLabel } = useAcademyCurrency();
   const { toast } = useToast();
@@ -78,7 +88,6 @@ export default function SessionAttendancePage() {
   const [statusFilter, setStatusFilter] = useState<AttendanceStatus | 'ALL'>('ALL');
 
   // Mutation in-flight tracking
-  const [pendingPlayerIds, setPendingPlayerIds] = useState<Set<string>>(new Set());
 
   // QR Modal
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -92,7 +101,6 @@ export default function SessionAttendancePage() {
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
 
   // Bulk action in flight
-  const [isBulkMarking, setIsBulkMarking] = useState(false);
 
   // Session Cashier Summary
   const [cashierSummary, setCashierSummary] = useState<SessionCashierSummary | null>(null);
@@ -125,12 +133,16 @@ export default function SessionAttendancePage() {
 
   const userRole = activeTenant?.role;
   // Money is the owner's (owner decision 2026-11-24); the API enforces the same rule.
-  const canApproveExpenses = Boolean(user?.isPlatformSuperAdmin) || userRole === 'OWNER';
+  const canApproveExpenses = can(user, activeTenant, Permission.SESSION_EXPENSES_APPROVE);
 
   // Close Cashier Modal
   const [isCloseCashierModalOpen, setIsCloseCashierModalOpen] = useState(false);
   const [closeCashierNotes, setCloseCashierNotes] = useState('');
   const [isSubmittingCloseCashier, setIsSubmittingCloseCashier] = useState(false);
+
+  // Attendance is taken only inside the session's window (owner decision 2026-11-28).
+  const windowState = useAttendanceWindow(session);
+  const isMarkLocked = windowState !== 'OPEN' || !canMark;
 
   useAccessGuard('authenticated');
 
@@ -419,154 +431,6 @@ export default function SessionAttendancePage() {
     }
   };
 
-  // One-Tap Attendance Marking (Idempotent)
-  const handleMarkStatus = async (
-    item: AttendanceRosterItem,
-    newStatus: Exclude<AttendanceStatus, 'UNMARKED'>,
-  ) => {
-    if (!session || session.status === 'CLOSED') return;
-    if (item.status === newStatus) return; // already in this status
-
-    // Optimistic UI Update
-    const previousRoster = [...session.roster];
-    const updatedRoster = session.roster.map((r) =>
-      r.playerId === item.playerId
-        ? {
-            ...r,
-            status: newStatus,
-            checkInTime:
-              newStatus === 'PRESENT' || newStatus === 'LATE'
-                ? new Date().toISOString()
-                : r.checkInTime,
-            version: r.version + 1,
-          }
-        : r,
-    );
-
-    // Recompute totals
-    const totalPresent = updatedRoster.filter((r) => r.status === 'PRESENT').length;
-    const totalLate = updatedRoster.filter((r) => r.status === 'LATE').length;
-    const totalAbsent = updatedRoster.filter((r) => r.status === 'ABSENT').length;
-    const totalExcused = updatedRoster.filter((r) => r.status === 'EXCUSED').length;
-    const totalUnmarked = updatedRoster.filter((r) => r.status === 'UNMARKED').length;
-
-    setSession({
-      ...session,
-      status: session.status === 'SCHEDULED' ? 'IN_PROGRESS' : session.status,
-      roster: updatedRoster,
-      totalPresent,
-      totalLate,
-      totalAbsent,
-      totalExcused,
-      totalUnmarked,
-    });
-
-    setPendingPlayerIds((prev) => new Set(prev).add(item.playerId));
-
-    try {
-      const idempotencyKey = crypto.randomUUID();
-      const { record: serverItem } = await api.attendance.recordAttendance({
-        sessionId,
-        playerId: item.playerId,
-        status: newStatus,
-        idempotencyKey,
-        expectedVersion: item.version,
-      });
-
-      // Synchronize the exact server version while preserving playerName and photoUrl (I1: typed contract).
-      setSession((curr) => {
-        if (!curr) return null;
-        return {
-          ...curr,
-          roster: (curr.roster || []).map((r) =>
-            r.playerId === item.playerId
-              ? {
-                  ...r,
-                  ...serverItem,
-                  recordId: serverItem.recordId || r.recordId,
-                  playerName:
-                    serverItem.playerName ||
-                    r.playerName ||
-                    (locale === 'en' ? 'Unknown Player' : 'لاعب غير معروف'),
-                  photoUrl: serverItem.photoUrl !== undefined ? serverItem.photoUrl : r.photoUrl,
-                  status: serverItem.status || newStatus,
-                  version: serverItem.version || r.version + 1,
-                }
-              : r,
-          ),
-        };
-      });
-    } catch (err) {
-      console.error('Failed to mark attendance, rolling back:', err);
-      // Rollback on error
-      setSession((curr) => (curr ? { ...curr, roster: previousRoster } : null));
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : locale === 'en'
-            ? 'Failed to record attendance status'
-            : 'فشل تسجيل حالة الحضور',
-      );
-    } finally {
-      setPendingPlayerIds((prev) => {
-        const next = new Set(prev);
-        next.delete(item.playerId);
-        return next;
-      });
-    }
-  };
-
-  // Bulk Mark All Unmarked as Present
-  const handleBulkMarkPresent = async () => {
-    if (!session || session.status === 'CLOSED') return;
-    const unmarkedPlayers = session.roster.filter((r) => r.status === 'UNMARKED');
-    if (unmarkedPlayers.length === 0) {
-      toast.info(
-        locale === 'en' ? 'All players are already marked' : 'جميع اللاعبين تم تسجيل حضورهم بالفعل',
-      );
-      return;
-    }
-
-    const confirmMsg =
-      locale === 'en'
-        ? `Do you want to mark all unmarked players (${unmarkedPlayers.length}) as "Present" at once?`
-        : `هل تريد تحضير جميع اللاعبين غير المحددين (${unmarkedPlayers.length} لاعب) كـ "حاضر" دفعة واحدة؟`;
-
-    if (!(await requestConfirmation(confirmMsg))) {
-      return;
-    }
-
-    setIsBulkMarking(true);
-    try {
-      const idempotencyKey = crypto.randomUUID();
-      await api.attendance.bulkRecordAttendance({
-        sessionId,
-        idempotencyKey,
-        records: unmarkedPlayers.map((p) => ({
-          playerId: p.playerId,
-          status: 'PRESENT',
-          expectedVersion: p.version,
-        })),
-      });
-      toast.success(
-        locale === 'en'
-          ? `Marked ${unmarkedPlayers.length} players successfully`
-          : `تم تحضير ${unmarkedPlayers.length} لاعب بنجاح`,
-      );
-      await loadSessionDetails();
-    } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : locale === 'en'
-            ? 'Failed bulk attendance'
-            : 'فشل التحضير الجماعي',
-      );
-    } finally {
-      setIsBulkMarking(false);
-    }
-  };
-
   // Skeleton until the session is first loaded; later refreshes keep the roster on screen (no blank flash).
   if (isLoading || (isFetching && !session)) {
     return (
@@ -634,7 +498,7 @@ export default function SessionAttendancePage() {
           }
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
-              {!isClosed && (
+              {!isMarkLocked && (
                 <Link
                   href={`/attendance/scanner?sessionId=${sessionId}`}
                   id="btn-open-scanner"
@@ -645,7 +509,7 @@ export default function SessionAttendancePage() {
                 </Link>
               )}
 
-              {!isClosed && (
+              {!isMarkLocked && (
                 <button
                   type="button"
                   id="btn-open-qr-modal"
@@ -667,7 +531,7 @@ export default function SessionAttendancePage() {
                 <span>{locale === 'en' ? 'Audit Log' : 'سجل العمليات (Audit)'}</span>
               </button>
 
-              {!isClosed && (
+              {!isClosed && canCloseSheet && (
                 <button
                   type="button"
                   id="btn-close-session"
@@ -1179,22 +1043,17 @@ export default function SessionAttendancePage() {
               />
             </div>
 
-            {/* Bulk Mark All Unmarked as Present */}
-            {!isClosed && session.totalUnmarked > 0 && (
-              <button
-                type="button"
-                id="btn-bulk-mark-present"
-                disabled={isBulkMarking}
-                onClick={handleBulkMarkPresent}
-                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white shadow hover:brightness-110 disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap"
+            {/* Attendance is taken on the quick-attendance screen only (owner decision 2026-11-28: one screen
+                per task); this sheet shows, corrects and reconciles. */}
+            {!isMarkLocked && (
+              <Link
+                href={`/attendance/quick?sessionId=${sessionId}`}
+                id="btn-open-quick-attendance"
+                className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow hover:bg-emerald-700 transition-all whitespace-nowrap"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                <span>
-                  {locale === 'en'
-                    ? `Mark All Present (${session.totalUnmarked})`
-                    : `تحضير الكل كحاضر (${session.totalUnmarked})`}
-                </span>
-              </button>
+                <span>{locale === 'en' ? 'Take attendance' : 'تسجيل الحضور'}</span>
+              </Link>
             )}
           </div>
         </div>
@@ -1211,6 +1070,16 @@ export default function SessionAttendancePage() {
           </div>
         )}
 
+        {!isClosed && isMarkLocked && canMark && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center gap-3 text-xs text-amber-700 dark:text-amber-300"
+          >
+            <Lock className="h-5 w-5 text-amber-500 shrink-0" />
+            <span>{windowNotice(windowState, session, locale)}</span>
+          </div>
+        )}
+
         {/* ROSTER LIST: ONE-TAP ATTENDANCE MARKING */}
         {filteredRoster.length === 0 ? (
           <div className="rounded-2xl border border-(--border-subtle) bg-(--bg-surface) p-12 text-center text-(--text-muted) space-y-2">
@@ -1224,7 +1093,6 @@ export default function SessionAttendancePage() {
         ) : (
           <div className="space-y-3">
             {filteredRoster.map((item) => {
-              const isPending = pendingPlayerIds.has(item.playerId);
               const pName = translateDataString(item.playerName, locale);
 
               return (
@@ -1367,90 +1235,37 @@ export default function SessionAttendancePage() {
                           </span>
                         )}
 
-                        <button
-                          type="button"
-                          id={`btn-collect-payment-${item.playerId}`}
-                          onClick={() => handleOpenPaymentModal(item)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-(--bg-surface-subtle) hover:bg-(--brand-surface) px-2 py-0.5 text-[10px] font-semibold text-(--accent-primary) border border-(--border-subtle) hover:border-(--accent-primary)/40 transition-colors cursor-pointer"
-                          title={
-                            locale === 'en'
-                              ? 'Record cash or electronic payment for player'
-                              : 'تسجيل دفعة نقدية أو إلكترونية للاعب'
-                          }
-                        >
-                          <CreditCard className="h-3 w-3" />
-                          <span>{locale === 'en' ? 'Collect Fee' : 'تحصيل دفعة'}</span>
-                        </button>
+                        {canCollect && (
+                          <button
+                            type="button"
+                            id={`btn-collect-payment-${item.playerId}`}
+                            onClick={() => handleOpenPaymentModal(item)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-(--bg-surface-subtle) hover:bg-(--brand-surface) px-2 py-0.5 text-[10px] font-semibold text-(--accent-primary) border border-(--border-subtle) hover:border-(--accent-primary)/40 transition-colors cursor-pointer"
+                            title={
+                              locale === 'en'
+                                ? 'Record cash or electronic payment for player'
+                                : 'تسجيل دفعة نقدية أو إلكترونية للاعب'
+                            }
+                          >
+                            <CreditCard className="h-3 w-3" />
+                            <span>{locale === 'en' ? 'Collect Fee' : 'تحصيل دفعة'}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  {/* ONE-TAP ACTION BUTTONS */}
-                  <div className="flex items-center gap-1.5 sm:gap-2 self-end sm:self-center">
-                    {/* 1. PRESENT */}
+                  {/* After the window (or for platform staff): correct with a reason */}
+                  {isMarkLocked && canCorrect && (
                     <button
                       type="button"
-                      id={`btn-mark-present-${item.playerId}`}
-                      disabled={isClosed || isPending}
-                      onClick={() => handleMarkStatus(item, 'PRESENT')}
-                      className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        item.status === 'PRESENT'
-                          ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-400'
-                          : 'bg-(--bg-surface-subtle) text-(--text-muted) hover:text-emerald-600 hover:bg-emerald-500/10 border border-(--border-subtle)'
-                      }`}
+                      id={`btn-correct-${item.playerId}`}
+                      onClick={() => setCorrecting(item)}
+                      className="self-end sm:self-center rounded-xl border border-(--border-subtle) px-3.5 py-2 text-xs font-bold text-(--accent-primary) hover:border-(--accent-primary) transition-all cursor-pointer"
                     >
-                      <Check className="h-4 w-4" />
-                      <span>{locale === 'en' ? 'Present' : 'حاضر'}</span>
+                      {locale === 'en' ? 'Correct' : 'تصحيح'}
                     </button>
-
-                    {/* 2. LATE */}
-                    <button
-                      type="button"
-                      id={`btn-mark-late-${item.playerId}`}
-                      disabled={isClosed || isPending}
-                      onClick={() => handleMarkStatus(item, 'LATE')}
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        item.status === 'LATE'
-                          ? 'bg-amber-500 text-slate-900 shadow-sm ring-2 ring-amber-300'
-                          : 'bg-(--bg-surface-subtle) text-(--text-muted) hover:text-amber-500 hover:bg-amber-500/10 border border-(--border-subtle)'
-                      }`}
-                    >
-                      <Clock4 className="h-3.5 w-3.5" />
-                      <span>{locale === 'en' ? 'Late' : 'متأخر'}</span>
-                    </button>
-
-                    {/* 3. ABSENT */}
-                    <button
-                      type="button"
-                      id={`btn-mark-absent-${item.playerId}`}
-                      disabled={isClosed || isPending}
-                      onClick={() => handleMarkStatus(item, 'ABSENT')}
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        item.status === 'ABSENT'
-                          ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-400'
-                          : 'bg-(--bg-surface-subtle) text-(--text-muted) hover:text-rose-500 hover:bg-rose-500/10 border border-(--border-subtle)'
-                      }`}
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      <span>{locale === 'en' ? 'Absent' : 'غائب'}</span>
-                    </button>
-
-                    {/* 4. EXCUSED */}
-                    <button
-                      type="button"
-                      id={`btn-mark-excused-${item.playerId}`}
-                      disabled={isClosed || isPending}
-                      onClick={() => handleMarkStatus(item, 'EXCUSED')}
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        item.status === 'EXCUSED'
-                          ? 'bg-sky-600 text-white shadow-sm ring-2 ring-sky-300'
-                          : 'bg-(--bg-surface-subtle) text-(--text-muted) hover:text-sky-500 hover:bg-sky-500/10 border border-(--border-subtle)'
-                      }`}
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" />
-                      <span>{locale === 'en' ? 'Excused' : 'بعذر'}</span>
-                    </button>
-                  </div>
+                  )}
                 </div>
               );
             })}
@@ -2074,6 +1889,12 @@ export default function SessionAttendancePage() {
           </div>
         </div>
       )}
+      <AttendanceCorrectionDialog
+        item={correcting}
+        locale={locale}
+        onClose={() => setCorrecting(null)}
+        onCorrected={() => void loadSessionDetails()}
+      />
     </AppShell>
   );
 }

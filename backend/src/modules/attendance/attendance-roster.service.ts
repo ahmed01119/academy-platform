@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import type { SessionQuery, SessionSummary, TenantContext } from '@academy/shared';
 import { coachSessionWhere, isCoachContext } from '../../common/coach-scope';
+import { attendanceWindow, attendanceWindowState, closeEndedSessions } from './attendance-window';
 
 @Injectable()
 export class AttendanceRosterService {
@@ -25,6 +26,13 @@ export class AttendanceRosterService {
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantContext.tenantId },
+          select: { timezone: true },
+        });
+        await closeEndedSessions(tx, tenantContext.tenantId, tenant?.timezone);
+        const now = new Date();
+
         const whereClause = {
           tenantId: tenantContext.tenantId,
           ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
@@ -80,6 +88,7 @@ export class AttendanceRosterService {
           const hasActiveQr = Boolean(
             s.qrCodeSecret && s.qrCodeExpiresAt && new Date(s.qrCodeExpiresAt) > new Date(),
           );
+          const window = attendanceWindow(s.sessionDate, s.startTime, s.endTime, tenant?.timezone);
 
           return {
             id: s.id,
@@ -104,6 +113,9 @@ export class AttendanceRosterService {
             hasActiveQr,
             closedAt: s.closedAt ? s.closedAt.toISOString() : null,
             createdAt: s.createdAt.toISOString(),
+            attendanceOpensAt: window.opensAt.toISOString(),
+            attendanceClosesAt: window.closesAt.toISOString(),
+            attendanceWindow: s.status === 'CLOSED' ? 'ENDED' : attendanceWindowState(window, now),
           };
         });
 

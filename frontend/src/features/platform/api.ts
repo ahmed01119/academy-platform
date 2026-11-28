@@ -2,6 +2,7 @@
  * platform API endpoints (backend contract: /v1). Moved verbatim from src/api/client.ts.
  */
 import type {
+  PlatformDashboard,
   PlatformAcademyItem,
   PlatformAuditLogItem,
   PlatformOverviewMetrics,
@@ -32,6 +33,11 @@ import type {
 import { request } from '@/lib/http/request';
 
 export const platformApi = {
+  /** Every academy, person and request at a glance (owner decision 2026-11-28). */
+  async getDashboard(): Promise<PlatformDashboard> {
+    return request('/platform/dashboard', { method: 'GET', skipCache: true });
+  },
+
   async getMetrics(): Promise<PlatformOverviewMetrics> {
     return request('/platform/metrics', { method: 'GET' });
   },

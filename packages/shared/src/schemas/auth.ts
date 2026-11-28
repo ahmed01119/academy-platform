@@ -225,6 +225,11 @@ export const TenantMembershipSummarySchema = z.object({
   branchId: z.string().uuid().nullable().optional(),
   branchName: z.string().nullable().optional(),
   canReviewApplications: z.boolean().default(false).optional(),
+  /**
+   * Not a membership: the platform owner or a platform admin opened this academy from the platform (owner decision
+   * 2026-11-28). They see and manage it but never take attendance.
+   */
+  platformView: z.boolean().optional(),
 });
 
 export type TenantMembershipSummary = z.infer<typeof TenantMembershipSummarySchema>;

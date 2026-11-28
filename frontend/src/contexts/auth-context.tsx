@@ -44,6 +44,8 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
   refreshToken: (token?: string) => Promise<void>;
   switchTenant: (tenantId: string) => Promise<void>;
+  /** Platform staff: stop working inside an academy and go back to the platform view (owner decision 2026-11-28). */
+  leaveAcademy: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -138,8 +140,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // 1. If user previously selected a tenant that is still an ACTIVE membership, keep it!
       // 2. Otherwise use server-provided active tenant if valid.
       // 3. Otherwise fall back to first active membership or null.
+      // Platform staff may work inside an academy they are not a member of (owner decision 2026-11-28); the server
+      // returns it as a `platformView` active tenant.
+      const platformView =
+        data.activeTenant?.platformView &&
+        data.activeTenant.status === 'ACTIVE' &&
+        (!cachedTenantId || cachedTenantId === data.activeTenant.tenantId)
+          ? data.activeTenant
+          : null;
       const resolvedActive =
         (cachedTenantId ? activeMemberships.find((m) => m.tenantId === cachedTenantId) : null) ??
+        platformView ??
         (data.activeTenant && data.activeTenant.status === 'ACTIVE'
           ? activeMemberships.find((m) => m.tenantId === data.activeTenant?.tenantId)
           : null) ??
@@ -394,6 +405,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshUser();
   };
 
+  const leaveAcademy = async () => {
+    setActiveTenant(null);
+    setActiveTenantIdHeader(null);
+    broadcastAuthSync({ type: 'TENANT_SWITCH', timestamp: Date.now() });
+    await refreshUser();
+  };
+
   const isLoading = authState === 'INITIALIZING' || authState === 'REFRESHING';
   const isSessionVerified = serverConfirmed && user !== null && !isLoading;
 
@@ -411,6 +429,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       refreshToken,
       switchTenant,
+      leaveAcademy,
       refreshUser,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

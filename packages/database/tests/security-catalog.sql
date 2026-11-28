@@ -112,7 +112,8 @@ BEGIN
   END IF;
   SELECT string_agg(policyname || ':' || cmd || ':' || coalesce(qual, ''), ' | ' ORDER BY policyname) INTO v
   FROM pg_policies WHERE schemaname = 'public' AND tablename = 'player_registration_requests';
-  IF v IS DISTINCT FROM 'player_registration_requests_applicant:SELECT:(applicant_user_id = current_app_user_id()) | player_registration_requests_tenant:ALL:(tenant_id = current_app_tenant_id())' THEN
+  -- 2026-11-28: platform staff read every academy's join requests (platform dashboard).
+  IF v IS DISTINCT FROM 'player_registration_requests_applicant:SELECT:(applicant_user_id = current_app_user_id()) | player_registration_requests_platform_super_admin:SELECT:is_current_user_super_admin() | player_registration_requests_tenant:ALL:(tenant_id = current_app_tenant_id())' THEN
     RAISE EXCEPTION 'FAIL 05 player_registration_requests policies: %', v;
   END IF;
   -- No policy anywhere may grant rows to a context WITHOUT an actor (the S4 pattern).

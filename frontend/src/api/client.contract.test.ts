@@ -25,11 +25,11 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
       ' ',
     ),
   attendance:
-    'listSessions getSession createSession closeSession generateQr checkInViaQr scanPlayerQr syncOfflineBatch recordAttendance bulkRecordAttendance correctAttendance getSessionEvents getReports'.split(
+    'listSessions getSession today startTimetableSession createSession closeSession generateQr checkInViaQr scanPlayerQr syncOfflineBatch recordAttendance bulkRecordAttendance correctAttendance getSessionEvents getReports'.split(
       ' ',
     ),
   platform:
-    'getMetrics listAcademies getAcademyDeletionImpact archiveAcademy updateAcademyStatus requestSupportAccess listAuditLogs getSecurityEvents listUsers revokeUserSessions updateUserSecurityPolicy listSaaSPlans updateSaaSPlan updateTenantSubscription listAnnouncements createAnnouncement listAcademyApplications reviewAcademyApplication getStorageMetrics dryRunStorageMaintenance executeStorageMaintenance inviteSuperAdmin inviteUser updatePlatformAdminRole'.split(
+    'getDashboard getMetrics listAcademies getAcademyDeletionImpact archiveAcademy updateAcademyStatus requestSupportAccess listAuditLogs getSecurityEvents listUsers revokeUserSessions updateUserSecurityPolicy listSaaSPlans updateSaaSPlan updateTenantSubscription listAnnouncements createAnnouncement listAcademyApplications reviewAcademyApplication getStorageMetrics dryRunStorageMaintenance executeStorageMaintenance inviteSuperAdmin inviteUser updatePlatformAdminRole'.split(
       ' ',
     ),
   finance:
@@ -45,6 +45,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
       ' ',
     ),
   notifications: 'list getUnreadCount markRead markAllRead'.split(' '),
+  reports: ['getAcademyReport'],
   payments:
     'listDues startOnlinePayment getOnlinePayment getPlatformSubscriptionQuote payPlatformSubscription getAcademyOnlineSummary listPayoutBalances listPayouts recordPayout'.split(
       ' ',

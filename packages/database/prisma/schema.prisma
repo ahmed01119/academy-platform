@@ -358,6 +358,8 @@ model Tenant {
   playerJoinRequests      PlayerRegistrationRequest[]
   notifications           AppNotification[]
 
+  reportDeliveries AcademyReportDelivery[]
+
   @@map("tenants")
 }
 
@@ -1260,4 +1262,17 @@ model AcademyPayout {
 
   @@index([tenantId])
   @@map("academy_payouts")
+}
+
+/// Weekly report e-mails already sent (owner decision 2026-11-28); written only by claim_weekly_report().
+model AcademyReportDelivery {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  periodEnd DateTime @map("period_end") @db.Date
+  sentAt    DateTime @default(now()) @map("sent_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, periodEnd])
+  @@map("academy_report_deliveries")
 }

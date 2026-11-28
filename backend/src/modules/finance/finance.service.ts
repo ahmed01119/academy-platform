@@ -1368,6 +1368,8 @@ function assertSessionMoneyAccess(
   message: string,
 ): void {
   if (tenantContext.role === 'OWNER') return;
+  // Platform staff see an academy's money (owner decision 2026-11-28); writing it is refused by PermissionsGuard.
+  if (tenantContext.platformView) return;
   throw new ForbiddenException({ code: ErrorCode.FORBIDDEN, message });
 }
 

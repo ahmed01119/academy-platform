@@ -184,7 +184,11 @@ describe('resolveAccess behaviour', () => {
     expect(at(markAttendance, USERS.staff, tenant('OWNER', 'SUSPENDED')).status).toBe('redirect');
     // players and guardians have no academy permissions
     expect(at(markAttendance, USERS.guardian, null)).toMatchObject({ to: '/guardian' });
-    expect(at(markAttendance, USERS.superAdmin, null).status).toBe('allowed');
+    // Platform staff never take attendance (owner decision 2026-11-28), but they correct it.
+    expect(at(markAttendance, USERS.superAdmin, null).status).toBe('redirect');
+    expect(at({ anyOf: [Permission.ATTENDANCE_CORRECT] }, USERS.superAdmin, null).status).toBe(
+      'allowed',
+    );
   });
 
   it('permission rule with several permissions allows any of them', () => {

@@ -11,6 +11,11 @@ import type { AccessRule } from '@/lib/auth/access-rules';
 import { AppShell } from '../../../components/layout/AppShell';
 import { PageHeader } from '../../../components/ui/PageHeader';
 import { useToast } from '../../../components/ui/Toast';
+import {
+  attendanceWindowErrorMessage,
+  useAttendanceWindow,
+  windowNotice,
+} from '@/features/attendance/attendance-window';
 import { api } from '@/api/client';
 import { offlineStore } from '@/utils/offline-attendance-store';
 import type { AttendanceStatus, SessionDetails, SessionSummary } from '@academy/shared';
@@ -52,6 +57,10 @@ function QuickAttendanceContent() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<AttendanceStatus | 'ALL'>('ALL');
   const [isOnline, setIsOnline] = useState(true);
+  // Attendance is taken only inside the session's window (owner decision 2026-11-28).
+  const windowState = useAttendanceWindow(sessionDetails);
+  const isLocked = windowState !== 'OPEN';
+  const lockedNotice = sessionDetails ? windowNotice(windowState, sessionDetails, locale) : null;
 
   // Online / Offline Detection
   useEffect(() => {
@@ -135,7 +144,14 @@ function QuickAttendanceContent() {
   // Marks saved while offline are sent as soon as the connection returns (and when the page opens online).
   const syncOfflineMarks = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    const { synced, failed } = await offlineStore.syncPendingMarks();
+    const { synced, failed, rejected } = await offlineStore.syncPendingMarks();
+    if (rejected > 0) {
+      toast.error(
+        locale === 'ar'
+          ? `${rejected} من التسجيلات المحفوظة على الجهاز اترفضت: وصلت بعد ما الحصة خلصت بأكتر من 6 ساعات أو الحصة اتقفلت.`
+          : `${rejected} offline marks were refused: they arrived more than 6 hours after the session or it was closed.`,
+      );
+    }
     if (synced > 0) {
       toast.success(
         locale === 'ar'
@@ -219,11 +235,12 @@ function QuickAttendanceContent() {
       }
     } catch (err: unknown) {
       const msg =
-        err instanceof Error
+        attendanceWindowErrorMessage(err, locale) ??
+        (err instanceof Error
           ? err.message
           : locale === 'ar'
             ? 'فشل تسجيل الحضور'
-            : 'Failed to record attendance';
+            : 'Failed to record attendance');
       toast.error(msg);
       // Rollback roster
       loadRoster(selectedSessionId);
@@ -270,11 +287,12 @@ function QuickAttendanceContent() {
       loadRoster(selectedSessionId);
     } catch (err: unknown) {
       const msg =
-        err instanceof Error
+        attendanceWindowErrorMessage(err, locale) ??
+        (err instanceof Error
           ? err.message
           : locale === 'ar'
             ? 'فشل التحضير الجماعي'
-            : 'Bulk attendance marking failed';
+            : 'Bulk attendance marking failed');
       toast.error(msg);
     } finally {
       setIsBulkMarking(false);
@@ -311,7 +329,7 @@ function QuickAttendanceContent() {
                   </span>
                 </span>
               )}
-              {selectedSessionId && (
+              {selectedSessionId && !isLocked && (
                 <Link
                   href={`/attendance/scanner?sessionId=${selectedSessionId}`}
                   className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700 transition-all cursor-pointer"
@@ -480,7 +498,7 @@ function QuickAttendanceContent() {
               type="button"
               id="btn-mark-all-present"
               onClick={handleMarkAllPresent}
-              disabled={isBulkMarking || sessionDetails.status === 'CLOSED'}
+              disabled={isBulkMarking || isLocked}
               className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition-all cursor-pointer w-full sm:w-auto justify-center"
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -494,6 +512,15 @@ function QuickAttendanceContent() {
                     : 'Mark All Present (1-Tap)'}
               </span>
             </button>
+          </div>
+        )}
+
+        {lockedNotice && (
+          <div
+            role="status"
+            className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700 dark:text-amber-300"
+          >
+            {lockedNotice}
           </div>
         )}
 
@@ -516,7 +543,7 @@ function QuickAttendanceContent() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {filteredRoster.map((player) => {
               const isPending = pendingPlayerIds.has(player.playerId);
-              const isClosed = sessionDetails.status === 'CLOSED';
+              const isClosed = isLocked;
 
               return (
                 <div

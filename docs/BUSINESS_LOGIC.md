@@ -19,6 +19,18 @@
 
 `PlatformSuperAdminGuard` admits **Owner OR Super Admin**; both flags are re-read from the DB on each request.
 
+**Platform staff inside academies (owner decision 2026-11-28).** The platform owner and platform admins have a
+platform dashboard (`GET /platform/dashboard`: every academy with its branches, groups, staff, players, guardians,
+pending join requests and last-7-days attendance; platform totals; today's attendance; latest applications) and can
+open any academy (active or suspended) from it or from the academy switcher. Inside an academy they are not a member
+of, they act with the academy-wide MANAGER scope and `PLATFORM_STAFF_ACADEMY_PERMISSIONS` = the owner's permissions
+**minus** taking attendance (`attendance.mark`, `attendance.close`), money writes (`payments.create/refund`,
+`session_expenses.create/approve`, `session_cashier.close`) and writing evaluations (`evaluations.create`). They see
+everything (money included) and may correct attendance with a reason. A real membership in that academy keeps its own
+role. Enforced by TenantGuard/PermissionsGuard; the definer functions `tenant_provision_account` and
+`link_join_request_account` accept an active platform owner/admin (migration `20261129100000`), so they can create
+staff/player accounts (including an academy owner) and approve join requests there.
+
 ### 1.2 Academy (tenant) roles — `TenantRole`
 
 **Academy roles since 2026-11-24 (owner decision).** Full plain-language guide: [ROLES_AND_PERMISSIONS.md](ROLES_AND_PERMISSIONS.md).
@@ -314,8 +326,20 @@ Whoever creates an account for someone else types (or generates) its first passw
 ### 2.8 Attendance
 
 - **Session creation** (`attendance.mark`): branch ACTIVE and in scope; group (optional) ACTIVE and in the same branch. Status `SCHEDULED → IN_PROGRESS → CLOSED`.
-- **Coaches cannot record attendance** — explicit product rule enforced in `validateCoachSessionAccess` (manual, bulk, QR).
-- Attendance cannot be recorded for sessions more than **24 h in the future**.
+- **Coaches record attendance only for their own sessions** (the session's coach or a coach of its group; owner
+  decision 2026-11-16), enforced in `validateCoachSessionAccess` (manual, bulk, card scan).
+- **Attendance window (owner decision 2026-11-28)**: attendance is taken from **15 minutes before** the session starts
+  until it **ends**, in the academy's time zone, by every way of taking it (manual, bulk, session QR, card scan,
+  offline sync); before → `ATTENDANCE_NOT_OPEN_YET`, after → `ATTENDANCE_CLOSED`. A session whose end has passed is
+  closed automatically (the next read of the academy's sessions closes it) and is never reopened; afterwards only
+  corrections (`attendance.correct`, with a reason) change a record. Applies to sessions created by hand too.
+  **Offline exception (2026-11-29)**: attendance taken on a phone without connection during the session is accepted
+  up to **6 hours** after the end (its device time must fall inside the window), unless staff closed the session.
+- **Timetable sessions**: a group's weekly timetable (with its one-off changes) gives today's sessions
+  (`GET /attendance/today`, merged with the sessions created by hand). The attendance sheet of a timetable session is
+  created the first time someone opens it inside its window (`POST /attendance/sessions/start`, group's active
+  players as roster, one sheet per occurrence even under concurrent opens). The coach workspace shows the
+  "quick attendance" button only while a session's window is open.
 - Marking requires the player to have an **ACTIVE enrollment in the session's branch**.
 - **Optimistic concurrency**: records carry `version`; mismatched `expectedVersion` → `CONCURRENCY_CONFLICT`.
 - **Idempotency**: mutation `idempotencyKey` unique per tenant; replays return the stored response.

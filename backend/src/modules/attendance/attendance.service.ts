@@ -34,6 +34,15 @@ import {
   type BulkRecordAttendanceResult,
 } from '@academy/shared';
 import { AttendanceRosterService } from './attendance-roster.service';
+import {
+  assertAttendanceWindowOpen,
+  assertOfflineSyncAccepted,
+  attendanceWindow,
+  closedByStaff,
+  observedInWindow,
+  attendanceWindowState,
+  closeEndedSessions,
+} from './attendance-window';
 
 @Injectable()
 export class AttendanceService {
@@ -168,6 +177,12 @@ export class AttendanceService {
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantContext.tenantId },
+          select: { timezone: true },
+        });
+        await closeEndedSessions(tx, tenantContext.tenantId, tenant?.timezone);
+
         const session = await tx.attendanceSession.findUnique({
           where: {
             tenantId_id: {
@@ -279,6 +294,13 @@ export class AttendanceService {
           new Date(session.qrCodeExpiresAt) > new Date(),
         );
 
+        const window = attendanceWindow(
+          session.sessionDate,
+          session.startTime,
+          session.endTime,
+          tenant?.timezone,
+        );
+
         return {
           id: session.id,
           tenantId: session.tenantId,
@@ -302,6 +324,9 @@ export class AttendanceService {
           hasActiveQr,
           closedAt: session.closedAt ? session.closedAt.toISOString() : null,
           createdAt: session.createdAt.toISOString(),
+          attendanceOpensAt: window.opensAt.toISOString(),
+          attendanceClosesAt: window.closesAt.toISOString(),
+          attendanceWindow: session.status === 'CLOSED' ? 'ENDED' : attendanceWindowState(window),
           roster,
         };
       },
@@ -392,8 +417,11 @@ export class AttendanceService {
       coachUserId: string | null;
       groupId: string | null;
       sessionDate: Date;
+      startTime: string;
+      endTime: string;
     },
     _targetPlayerIds: string[],
+    offlineObservedAt: Date | null = null,
   ): Promise<void> {
     // 1. Coaches mark attendance only for sessions they are assigned to: the session's coach or a coach of its group
     //    (permission matrix, owner decision 2026-11-16; before that coaches could not mark attendance at all).
@@ -420,17 +448,34 @@ export class AttendanceService {
       }
     }
 
-    // 3. Enforce valid session window (prevent marking attendance more than 24h into the future)
-    const now = new Date();
-    const sessionDate = new Date(session.sessionDate);
-    const oneDayFromNow = new Date(now.getTime() + 24 * 3600 * 1000);
-    if (sessionDate > oneDayFromNow) {
-      throw new BadRequestException({
-        code: ErrorCode.VALIDATION_FAILED,
-        message:
-          'لا يمكن تسجيل الحضور لحصص تدريبية مستقبلية قبل موعدها (Cannot mark attendance for future sessions in advance)',
-      });
-    }
+    // 2. Attendance is taken only inside the session's window (owner decision 2026-11-28); a mark saved offline
+    //    during the session may still arrive for a few hours after it (2026-11-29).
+    await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session, offlineObservedAt);
+  }
+
+  /**
+   * Attendance opens 15 minutes before the session starts and closes for good when it ends (owner decision
+   * 2026-11-28), for every way of taking it: manual, bulk, session QR, card scan and offline sync. After the end only
+   * corrections (attendance.correct) change a record.
+   */
+  private async assertSessionWindowOpen(
+    tx: any,
+    tenantId: string,
+    session: { sessionDate: Date; startTime: string; endTime: string },
+    offlineObservedAt: Date | null = null,
+  ): Promise<void> {
+    const tenant = await tx.tenant.findUnique({
+      where: { id: tenantId },
+      select: { timezone: true },
+    });
+    const window = attendanceWindow(
+      session.sessionDate,
+      session.startTime,
+      session.endTime,
+      tenant?.timezone,
+    );
+    if (offlineObservedAt) assertOfflineSyncAccepted(window, offlineObservedAt);
+    else assertAttendanceWindowOpen(window);
   }
 
   /**
@@ -481,7 +526,10 @@ export class AttendanceService {
           });
         }
 
-        if (session.status === 'CLOSED') {
+        // A mark saved offline during the session may arrive after the session closed by itself (owner decision
+        // 2026-11-29); it carries the time it was taken on the device.
+        const observedAt = dto.deviceObservedTime ? new Date(dto.deviceObservedTime) : null;
+        if (observedAt ? closedByStaff(session) : session.status === 'CLOSED') {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
             message:
@@ -489,7 +537,13 @@ export class AttendanceService {
           });
         }
 
-        await this.validateCoachSessionAccess(tx, tenantContext, session, [dto.playerId]);
+        await this.validateCoachSessionAccess(
+          tx,
+          tenantContext,
+          session,
+          [dto.playerId],
+          observedAt,
+        );
 
         // Verify player has active enrollment in the session branch (prevents stale access after transfers)
         const activeEnrollment = await tx.playerEnrollment.findFirst({
@@ -564,9 +618,10 @@ export class AttendanceService {
           data: {
             status: dto.status,
             version: record.version + 1,
-            checkInTime: isPresentOrLate ? record.checkInTime || new Date() : null,
+            checkInTime: isPresentOrLate ? record.checkInTime || observedAt || new Date() : null,
             markedByUserId: tenantContext.actorUserId,
             remarks: dto.reason?.trim() || record.remarks,
+            ...(observedAt ? { isOfflineSync: true, deviceObservedTime: observedAt } : {}),
           },
         });
 
@@ -821,6 +876,8 @@ export class AttendanceService {
           });
         }
 
+        await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
+
         const token = crypto.randomBytes(24).toString('hex');
         const expiresInSeconds = dto.expiresInSeconds || 60;
         const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
@@ -879,6 +936,8 @@ export class AttendanceService {
             message: 'Attendance session is closed',
           });
         }
+
+        await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
 
         if (!session.qrCodeSecret || !session.qrCodeExpiresAt) {
           throw new BadRequestException({
@@ -1722,12 +1781,22 @@ export class AttendanceService {
           });
         }
 
-        if (session.status === 'CLOSED') {
+        // Scans saved offline during the session are accepted for a few hours after it, even once the session
+        // closed by itself; a session closed by staff takes nothing more (owner decision 2026-11-29).
+        if (closedByStaff(session)) {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
             message: 'Cannot sync attendance to a closed session',
           });
         }
+
+        const syncWindow = attendanceWindow(
+          session.sessionDate,
+          session.startTime,
+          session.endTime,
+          tenant?.timezone,
+        );
+        assertOfflineSyncAccepted(syncWindow, null);
 
         const graceMinutes = tenant?.latenessGraceMinutes ?? 15;
         const timezone = tenant?.timezone ?? 'Africa/Cairo';
@@ -1811,6 +1880,17 @@ export class AttendanceService {
 
             const deviceObservedTime = new Date(item.deviceObservedTime);
             const serverCheckInTime = new Date();
+
+            if (!observedInWindow(syncWindow, deviceObservedTime, serverCheckInTime)) {
+              failedCount++;
+              results.push({
+                operationId: item.operationId,
+                success: false,
+                error: 'المسح ده ماتعملش في وقت الحصة (This scan was not taken during the session)',
+                player: { id: player.id, name: `${player.firstName} ${player.lastName}` },
+              });
+              continue;
+            }
 
             const { isLate, latenessMinutes } = this.computeLateness(
               session.sessionDate,

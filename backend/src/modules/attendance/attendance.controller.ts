@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { AttendanceService } from './attendance.service';
+import { AttendanceTodayService } from './attendance-today.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -30,6 +31,7 @@ import {
   ScanPlayerQrRequestSchema,
   OfflineAttendanceBatchSyncRequestSchema,
   SessionQuerySchema,
+  StartTimetableSessionRequestSchema,
   UuidParamSchema,
   type AttendanceCorrection,
   type AttendanceMutation,
@@ -45,7 +47,30 @@ import {
 @Controller('attendance')
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard, CsrfGuard)
 export class AttendanceController {
-  constructor(@Inject(AttendanceService) private readonly attendanceService: AttendanceService) {}
+  constructor(
+    @Inject(AttendanceService) private readonly attendanceService: AttendanceService,
+    @Inject(AttendanceTodayService) private readonly todayService: AttendanceTodayService,
+  ) {}
+
+  /** Today's sessions (timetable + created by hand) with their attendance window (owner decision 2026-11-28). */
+  @Get('today')
+  @RequirePermissions(Permission.ATTENDANCE_READ)
+  async listToday(@Req() req: Request) {
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.todayService.listToday(tenantContext);
+  }
+
+  /** Opens the attendance of a timetable session of today while its window is open. */
+  @Post('sessions/start')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  @HttpCode(HttpStatus.OK)
+  async startTimetableSession(@Body() body: unknown, @Req() req: Request) {
+    const dto = StartTimetableSessionRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.todayService.startTimetableSession(tenantContext, dto);
+  }
 
   @Post('sessions')
   @RequirePermissions(Permission.ATTENDANCE_MARK)

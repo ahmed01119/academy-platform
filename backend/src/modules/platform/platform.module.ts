@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PlatformController } from './platform.controller';
 import { PlatformService } from './platform.service';
 import { PlatformMetricsService } from './platform-metrics.service';
+import { PlatformDashboardService } from './platform-dashboard.service';
 import { DatabaseModule } from '../database/database.module';
 import { AuditModule } from '../audit/audit.module';
 import { HealthModule } from '../health/health.module';
@@ -13,7 +14,12 @@ import { AuthModule } from '../auth/auth.module';
 @Module({
   imports: [DatabaseModule, AuditModule, HealthModule, NotificationsModule, AuthModule],
   controllers: [PlatformController, ApplicationReplyController],
-  providers: [PlatformService, PlatformMetricsService, ApplicationReplyService],
+  providers: [
+    PlatformService,
+    PlatformMetricsService,
+    PlatformDashboardService,
+    ApplicationReplyService,
+  ],
   exports: [PlatformService, PlatformMetricsService],
 })
 export class PlatformModule {}

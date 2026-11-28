@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
+import type { AcademyReport } from '@academy/shared';
 import { GmailApiSender } from './gmail-api';
 
 /** Where e-mail goes: an HTTPS API (Gmail, Resend, Brevo), an SMTP server, or the in-memory dev log. */
@@ -1550,6 +1551,93 @@ You must change the password at your first sign-in.`;
       text,
       actionUrl: options.renewalUrl,
     });
+  }
+
+  /**
+   * Weekly academy report (owner decision 2026-11-28): sent to each owner on Friday at 22:00 academy time with the
+   * week's sessions and attendance per branch, compared with the week before.
+   */
+  async sendWeeklyAcademyReport(options: {
+    to: string;
+    ownerName: string;
+    academyName: string;
+    report: AcademyReport;
+    locale?: 'ar' | 'en';
+  }): Promise<SendEmailResult> {
+    const locale = options.locale ?? this.emailLocale;
+    const isAr = locale === 'ar';
+    const { report } = options;
+    const url = `${this.appPublicUrl.replace(/\/+$/, '')}/reports?period=week&date=${report.to}`;
+    const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
+    const change = (cur: number, prev: number) => {
+      const d = cur - prev;
+      if (d === 0) return isAr ? 'زي الأسبوع اللي فات' : 'same as last week';
+      return isAr
+        ? `${d > 0 ? '+' : ''}${d} عن الأسبوع اللي فات`
+        : `${d > 0 ? '+' : ''}${d} vs last week`;
+    };
+    const rateChange = (cur: number | null, prev: number | null) =>
+      cur === null || prev === null
+        ? ''
+        : ` (${change(Math.round(cur), Math.round(prev)).replace(/(-?\d+)/, '$1%')})`;
+    const cell = 'padding:8px;border-bottom:1px solid #e2e8f0;text-align:start;';
+    const rows = report.branches
+      .map(
+        (b) => `<tr>
+          <td style="${cell}"><strong>${escapeHtml(b.branchName)}</strong></td>
+          <td style="${cell}">${b.current.sessionsHeld} / ${b.current.plannedSessions}</td>
+          <td style="${cell}">${pct(b.current.attendanceRate)}</td>
+          <td style="${cell}">${b.current.activePlayers} (+${b.current.newPlayers})</td>
+        </tr>`,
+      )
+      .join('');
+    const a = report.academy;
+    const summary = isAr
+      ? `<ul style="padding-inline-start:18px;margin:12px 0;">
+           <li>الحصص اللي اتسجل فيها حضور: <strong>${a.current.sessionsHeld}</strong> من ${a.current.plannedSessions} في الجدول (${change(a.current.sessionsHeld, a.previous.sessionsHeld)})</li>
+           <li>الحصص الملغية: <strong>${a.current.cancelledSessions}</strong></li>
+           <li>نسبة الحضور: <strong>${pct(a.current.attendanceRate)}</strong>${rateChange(a.current.attendanceRate, a.previous.attendanceRate)}</li>
+           <li>اللاعبين النشطين: <strong>${a.current.activePlayers}</strong>، منهم ${a.current.newPlayers} جداد (${change(a.current.activePlayers, a.previous.activePlayers)})</li>
+         </ul>`
+      : `<ul style="padding-inline-start:18px;margin:12px 0;">
+           <li>Sessions with attendance: <strong>${a.current.sessionsHeld}</strong> of ${a.current.plannedSessions} planned (${change(a.current.sessionsHeld, a.previous.sessionsHeld)})</li>
+           <li>Cancelled sessions: <strong>${a.current.cancelledSessions}</strong></li>
+           <li>Attendance: <strong>${pct(a.current.attendanceRate)}</strong>${rateChange(a.current.attendanceRate, a.previous.attendanceRate)}</li>
+           <li>Active players: <strong>${a.current.activePlayers}</strong>, ${a.current.newPlayers} new (${change(a.current.activePlayers, a.previous.activePlayers)})</li>
+         </ul>`;
+    const table = `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
+        <tr style="background:#f1f5f9;">
+          <th style="${cell}">${isAr ? 'الفرع' : 'Branch'}</th>
+          <th style="${cell}">${isAr ? 'الحصص' : 'Sessions'}</th>
+          <th style="${cell}">${isAr ? 'الحضور' : 'Attendance'}</th>
+          <th style="${cell}">${isAr ? 'اللاعبين' : 'Players'}</th>
+        </tr>${rows}</table>`;
+
+    const safeAcademy = escapeHtml(options.academyName);
+    const subject = isAr
+      ? `تقرير الأسبوع — ${options.academyName} (${report.from} إلى ${report.to})`
+      : `Weekly report — ${options.academyName} (${report.from} to ${report.to})`;
+    const html = this.renderBaseTemplate({
+      locale,
+      preheader: isAr
+        ? `ملخص حصص وحضور ${options.academyName} الأسبوع ده.`
+        : `This week's sessions and attendance at ${options.academyName}.`,
+      title: isAr ? `تقرير الأسبوع: ${safeAcademy}` : `Weekly report: ${safeAcademy}`,
+      greeting: isAr
+        ? `مرحباً ${escapeHtml(options.ownerName)}،`
+        : `Hello ${escapeHtml(options.ownerName)},`,
+      bodyHtml: `<p>${
+        isAr
+          ? `ده ملخص الأسبوع من ${report.from} لحد ${report.to}:`
+          : `Here is the week from ${report.from} to ${report.to}:`
+      }</p>${summary}${report.branches.length > 0 ? table : ''}`,
+      actionButton: { label: isAr ? 'افتح التقرير كامل' : 'Open the full report', url },
+    });
+    const text = isAr
+      ? `تقرير الأسبوع لـ ${options.academyName} (${report.from} إلى ${report.to}): ${a.current.sessionsHeld} حصة، حضور ${pct(a.current.attendanceRate)}، ${a.current.activePlayers} لاعب نشط. التقرير كامل: ${url}`
+      : `Weekly report for ${options.academyName} (${report.from} to ${report.to}): ${a.current.sessionsHeld} sessions, attendance ${pct(a.current.attendanceRate)}, ${a.current.activePlayers} active players. Full report: ${url}`;
+
+    return this.sendEmailDetailed({ to: options.to, subject, html, text, actionUrl: url });
   }
 
   /**

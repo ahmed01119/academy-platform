@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { PlatformService } from './platform.service';
+import { PlatformDashboardService } from './platform-dashboard.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PlatformSuperAdminGuard } from '../auth/guards/platform-super-admin.guard';
 import { CsrfGuard } from '../auth/guards/csrf.guard';
@@ -46,7 +47,16 @@ import { PlatformOwnerGuard } from '../auth/guards/platform-owner.guard';
 @Controller('platform')
 @UseGuards(JwtAuthGuard, PlatformSuperAdminGuard, CsrfGuard)
 export class PlatformController {
-  constructor(@Inject(PlatformService) private readonly platformService: PlatformService) {}
+  constructor(
+    @Inject(PlatformService) private readonly platformService: PlatformService,
+    @Inject(PlatformDashboardService) private readonly dashboardService: PlatformDashboardService,
+  ) {}
+
+  /** Every academy, person and request at a glance (owner decision 2026-11-28). */
+  @Get('dashboard')
+  async getDashboard(@CurrentUser('id') actorUserId: string) {
+    return this.dashboardService.getDashboard(actorUserId);
+  }
 
   @Get('metrics')
   async getMetrics(@CurrentUser('id') actorUserId: string) {

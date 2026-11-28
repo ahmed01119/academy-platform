@@ -39,6 +39,8 @@ export const AttendanceMutationSchema = z.object({
   idempotencyKey: z.string().uuid(),
   expectedVersion: z.number().int().nonnegative().optional(),
   reason: z.string().trim().min(3).max(500).optional(),
+  /** Set when the mark was saved offline: when it was taken on the device (owner decision 2026-11-29). */
+  deviceObservedTime: z.string().datetime().optional(),
 });
 
 export type AttendanceMutation = z.infer<typeof AttendanceMutationSchema>;
@@ -172,9 +174,47 @@ export const SessionSummarySchema = z.object({
   hasActiveQr: z.boolean(),
   closedAt: z.string().nullable().optional(),
   createdAt: z.string(),
+  /** Attendance window (owner decision 2026-11-28): 15 minutes before the start until the end. */
+  attendanceOpensAt: z.string().optional(),
+  attendanceClosesAt: z.string().optional(),
+  attendanceWindow: z.enum(['UPCOMING', 'OPEN', 'ENDED']).optional(),
 });
 
 export type SessionSummary = z.infer<typeof SessionSummarySchema>;
+
+/** A session of today, from a group's weekly timetable or created by hand (GET /attendance/today). */
+export const TodaySessionSchema = z.object({
+  /** Stable key: the attendance session id when it exists, else `groupId|date|startTime`. */
+  key: z.string(),
+  sessionId: z.string().uuid().nullable(),
+  source: z.enum(['TIMETABLE', 'MANUAL']),
+  groupId: z.string().uuid().nullable(),
+  groupName: z.string(),
+  branchId: z.string().uuid(),
+  branchName: z.string(),
+  date: z.string(),
+  startTime: z.string(),
+  endTime: z.string(),
+  location: z.string().nullable(),
+  /** EXTRA / RESCHEDULED when the timetable changed this occurrence. */
+  timetableStatus: z.enum(['SCHEDULED', 'RESCHEDULED', 'EXTRA']).nullable(),
+  attendanceOpensAt: z.string(),
+  attendanceClosesAt: z.string(),
+  attendanceWindow: z.enum(['UPCOMING', 'OPEN', 'ENDED']),
+  totalExpected: z.number(),
+  totalMarked: z.number(),
+});
+
+export type TodaySession = z.infer<typeof TodaySessionSchema>;
+
+/** Opens (or reuses) the attendance session of a timetable occurrence while its window is open. */
+export const StartTimetableSessionRequestSchema = z.object({
+  groupId: z.string().uuid(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+});
+
+export type StartTimetableSessionRequest = z.infer<typeof StartTimetableSessionRequestSchema>;
 
 export const SessionDetailsSchema = SessionSummarySchema.extend({
   roster: z.array(AttendanceRosterItemSchema),

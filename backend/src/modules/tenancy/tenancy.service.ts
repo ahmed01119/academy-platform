@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { platformViewMembership } from './platform-view';
 import type { Prisma } from '@prisma/client';
 import { TokenService } from '../auth/token.service';
 import { PasswordService } from '../auth/password.service';
@@ -112,6 +113,24 @@ export class TenancyService {
     );
 
     if (!membership) {
+      // Platform owner / admins open any academy from the platform (owner decision 2026-11-28).
+      const staff = await this.prisma.withAuthLookupTransaction({ actorUserId: userId }, (tx) =>
+        tx.user.findUnique({
+          where: { id: userId },
+          select: { id: true, isPlatformSuperAdmin: true, isPlatformOwner: true },
+        }),
+      );
+      const view = staff ? await platformViewMembership(this.prisma, staff, targetTenantId) : null;
+      if (view) {
+        await this.auditService.logEvent({
+          tenantId: targetTenantId,
+          actorUserId: userId,
+          action: 'PLATFORM_ACADEMY_OPENED',
+          resourceType: 'Tenant',
+          resourceId: targetTenantId,
+        });
+        return view;
+      }
       throw new ForbiddenException({
         code: ErrorCode.FORBIDDEN,
         message: 'You do not have an active membership in the selected academy',

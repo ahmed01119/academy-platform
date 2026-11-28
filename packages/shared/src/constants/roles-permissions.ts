@@ -182,6 +182,30 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
   [TenantRole.VIEWER]: [],
 };
 
+/**
+ * Platform owner and platform admins inside an academy they open from the platform (owner decision 2026-11-28): they
+ * see everything and manage the academy's data like its owner, but never take attendance (no marking, no closing a
+ * session's sheet) and handle no money (they may correct attendance afterwards, with a reason). They act with the
+ * academy-wide MANAGER scope; the API checks this list instead of the role's.
+ */
+const PLATFORM_STAFF_EXCLUDED: readonly Permission[] = [
+  Permission.ATTENDANCE_MARK,
+  Permission.ATTENDANCE_CLOSE,
+  Permission.PAYMENTS_CREATE,
+  Permission.PAYMENTS_REFUND,
+  Permission.SESSION_EXPENSES_CREATE,
+  Permission.SESSION_EXPENSES_APPROVE,
+  Permission.SESSION_CASHIER_CLOSE,
+  Permission.EVALUATIONS_CREATE,
+];
+
+export const PLATFORM_STAFF_ACADEMY_PERMISSIONS: readonly Permission[] = ROLE_PERMISSIONS[
+  TenantRole.OWNER
+].filter((p) => !PLATFORM_STAFF_EXCLUDED.includes(p));
+
+/** The academy role platform staff act with (academy-wide, not branch-bound). */
+export const PLATFORM_STAFF_ACADEMY_ROLE = TenantRole.MANAGER;
+
 export function hasPermission(role: TenantRole, permission: Permission): boolean {
   const permissions = ROLE_PERMISSIONS[role] ?? [];
   return permissions.includes(permission);

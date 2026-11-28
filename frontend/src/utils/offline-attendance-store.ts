@@ -5,6 +5,7 @@ import type {
   SessionDetails,
 } from '@academy/shared';
 import { apiClient } from '../api/client';
+import { ApiError } from '../lib/http/api-error';
 
 const DB_NAME = 'academy_offline_attendance';
 const DB_VERSION = 2;
@@ -33,7 +34,10 @@ export interface PendingOfflineMark {
 
 export interface MarkSyncResult {
   synced: number;
+  /** Not sent (network or server trouble): kept and retried. */
   failed: number;
+  /** Refused for good (taken outside the session, or sent too late): removed from the device. */
+  rejected: number;
 }
 
 class OfflineAttendanceStore {
@@ -264,6 +268,7 @@ class OfflineAttendanceStore {
     const marks = await this.getPendingMarks(sessionId);
     let synced = 0;
     let failed = 0;
+    let rejected = 0;
     for (const mark of marks) {
       try {
         await apiClient.attendance.recordAttendance({
@@ -271,14 +276,22 @@ class OfflineAttendanceStore {
           playerId: mark.playerId,
           status: mark.status,
           idempotencyKey: mark.idempotencyKey,
+          deviceObservedTime: mark.markedAt,
         });
         await this.removeMark(mark.key);
         synced++;
-      } catch {
-        failed++;
+      } catch (err) {
+        // Refused for good (the session ended more than the allowed hours ago, or staff closed it): retrying cannot
+        // help, so the mark is dropped and reported (owner decision 2026-11-29).
+        if (err instanceof ApiError && err.statusCode === 400) {
+          await this.removeMark(mark.key);
+          rejected++;
+        } else {
+          failed++;
+        }
       }
     }
-    return { synced, failed };
+    return { synced, failed, rejected };
   }
 
   /**

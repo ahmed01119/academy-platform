@@ -127,6 +127,9 @@ jobs:
           -f packages/database/tests/k6-join-request-boundaries.sql
           -f packages/database/tests/account-links-boundaries.sql
           -f packages/database/tests/provisioned-accounts-boundaries.sql
+          -f packages/database/tests/platform-staff-boundaries.sql
+          -f packages/database/tests/portal-enrollment-boundaries.sql
+          -f packages/database/tests/weekly-report-boundaries.sql
 
       - name: Format check
         run: pnpm format:check

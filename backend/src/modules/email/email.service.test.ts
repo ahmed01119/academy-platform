@@ -444,6 +444,70 @@ describe('EmailService', () => {
       emailService = new EmailService(configService);
     });
 
+    it('weekly academy report: totals, branch table, comparison and a link to the full report', async () => {
+      const metrics = (o: Record<string, number | null>) => ({
+        activePlayers: 0,
+        newPlayers: 0,
+        plannedSessions: 0,
+        cancelledSessions: 0,
+        sessionsHeld: 0,
+        present: 0,
+        late: 0,
+        absent: 0,
+        excused: 0,
+        unmarked: 0,
+        attendanceRate: null,
+        ...o,
+      });
+      await emailService.sendWeeklyAcademyReport({
+        to: 'owner@academy.com',
+        ownerName: 'كابتن مصطفى',
+        academyName: 'أكاديمية النجوم',
+        locale: 'ar',
+        report: {
+          period: 'week',
+          from: '2026-12-05',
+          to: '2026-12-11',
+          previousFrom: '2026-11-28',
+          previousTo: '2026-12-04',
+          academy: {
+            activeGroups: 2,
+            current: metrics({
+              sessionsHeld: 6,
+              plannedSessions: 7,
+              cancelledSessions: 1,
+              attendanceRate: 85,
+              activePlayers: 40,
+              newPlayers: 3,
+            }),
+            previous: metrics({ sessionsHeld: 4, attendanceRate: 80, activePlayers: 37 }),
+          },
+          branches: [
+            {
+              branchId: 'b1',
+              branchName: 'فرع <التجمع>',
+              activeGroups: 2,
+              current: metrics({
+                sessionsHeld: 6,
+                plannedSessions: 7,
+                attendanceRate: 85,
+                activePlayers: 40,
+                newPlayers: 3,
+              }),
+              previous: metrics({}),
+              groups: [],
+            },
+          ],
+        },
+      });
+      const mail = emailService.getSentEmails()[0]!;
+      expect(mail.subject).toContain('تقرير الأسبوع');
+      expect(mail.html).toContain('+2 عن الأسبوع اللي فات');
+      expect(mail.html).toContain('85%');
+      expect(mail.html).toContain('فرع &lt;التجمع&gt;');
+      expect(mail.html).toContain('/reports?period=week&amp;date=2026-12-11');
+    });
+
     it('1. sendAcademyApplicationReceived renders properly in Arabic and English', async () => {
       await emailService.sendAcademyApplicationReceived(
         'owner@academy.com',

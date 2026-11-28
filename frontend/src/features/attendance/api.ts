@@ -22,6 +22,8 @@ import type {
   ScanPlayerQrResponse,
   OfflineAttendanceBatchSyncRequest,
   OfflineAttendanceBatchSyncResponse,
+  StartTimetableSessionRequest,
+  TodaySession,
 } from '@academy/shared';
 import { request } from '@/lib/http/request';
 
@@ -53,6 +55,21 @@ export const attendanceApi = {
     return request(`/attendance/sessions/${id}`, {
       method: 'GET',
       skipCache: opts.fresh,
+    });
+  },
+
+  /** Today's sessions (timetable + created by hand) with their attendance window. */
+  async today(): Promise<{ date: string; items: TodaySession[] }> {
+    return request('/attendance/today', { method: 'GET', skipCache: true });
+  },
+
+  /** Opens (or reuses) the attendance session of a timetable session of today while its window is open. */
+  async startTimetableSession(
+    data: StartTimetableSessionRequest,
+  ): Promise<{ sessionId: string; created: boolean }> {
+    return request('/attendance/sessions/start', {
+      method: 'POST',
+      body: JSON.stringify(data),
     });
   },
 

@@ -1,6 +1,7 @@
 import {
   hasPermission,
   Permission,
+  PLATFORM_STAFF_ACADEMY_PERMISSIONS,
   type TenantMembershipSummary,
   type TenantRole,
   type UserSummary,
@@ -13,7 +14,8 @@ import {
  * Use it to decide what to SHOW (menu items, pages, buttons). It is never a security boundary: every request is
  * authorized again by the API (PermissionsGuard), so hiding something here only spares the user a 403.
  *
- *  - Platform super admins / owners: allowed (they reach academies through the platform console).
+ *  - Platform super admins / owners: PLATFORM_STAFF_ACADEMY_PERMISSIONS (everything except taking attendance and
+ *    handling money) unless they are a real member of the open academy.
  *  - Academy members: their role's permissions; a COACH also reviews join requests when the membership is delegated
  *    (`canReviewApplications`), exactly like PermissionsGuard.
  *  - Players, guardians, signed-out users: no academy permissions.
@@ -24,7 +26,13 @@ export function can(
   permission: Permission,
 ): boolean {
   if (!user) return false;
-  if (user.isPlatformSuperAdmin || user.isPlatformOwner) return true;
+  const isPlatformStaff = Boolean(user.isPlatformSuperAdmin || user.isPlatformOwner);
+  // Platform staff inside an academy they opened from the platform, or with no academy open: the platform-staff list
+  // (owner decision 2026-11-28: they manage everything but never take attendance or handle money). A real membership
+  // keeps its role.
+  if (isPlatformStaff && (!activeTenant || activeTenant.platformView)) {
+    return PLATFORM_STAFF_ACADEMY_PERMISSIONS.includes(permission);
+  }
   if (!activeTenant || activeTenant.status !== 'ACTIVE') return false;
   const role = activeTenant.role as TenantRole;
   if (

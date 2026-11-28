@@ -1074,6 +1074,110 @@ sign-in; an address that already has an account must be reported. Rules: BUSINES
   owner's phone: if the e-mail footer shows `localhost`, `APP_PUBLIC_URL` / `NEXT_PUBLIC_APP_URL` is not set on the API
   service, which is the likely cause of "the button does nothing on the phone".
 
+## 9t. Attendance window and timetable sessions (owner decisions 2026-11-28, batch stage 1 of 5)
+
+The owner asked that a coach sees a quick-attendance button when a session is on, that attendance opens only when the
+session starts (decided: 15 minutes before) and closes for good at its end (also for sessions created by hand), and that
+after the end only an admin or the owner corrects with a reason. Rules: BUSINESS_LOGIC §2.8.
+
+- **API**: `attendance-window.ts` (window in the academy's time zone, daylight saving and past-midnight sessions
+  handled; `closeEndedSessions` closes ended sessions before sessions are read). Every marking path checks the window
+  (new error codes `ATTENDANCE_NOT_OPEN_YET`, `ATTENDANCE_CLOSED`); the old "24 h in the future" rule is gone. Session
+  list/detail responses add `attendanceOpensAt`, `attendanceClosesAt`, `attendanceWindow`. New
+  `GET /attendance/today` and `POST /attendance/sessions/start` (`AttendanceTodayService`). No migration.
+- **Web**: coach workspace lists today's sessions first (open → upcoming → ended) with the quick-attendance button only
+  while open, "opens at HH:MM" before, "attendance closed" after; quick attendance and the session page lock their
+  controls outside the window and say why; the QR scanner link hides when locked.
+- **Verified**: unit tests (API 500, web 428); the auto-close SQL on PostgreSQL 16; end-to-end on an isolated stack
+  (throw-away database with demo data): today list, open/upcoming states, opening a timetable session (roster of 5,
+  reopening reuses it), early start refused, marking inside the window, an ended session closed on read and marking
+  refused; the coach screens at phone width (no sideways scroll, no page errors).
+- **Offline (owner decision 2026-11-29)**: attendance saved offline during the session (manual marks carry the time
+  they were taken; card scans already did) is accepted up to 6 hours after the session's end, even once the session
+  closed by itself; never what was taken outside the session, and nothing after staff closed the session. A mark
+  refused for good is removed from the phone and the coach is told; other failures are retried.
+- **Next stages of the batch**: platform staff scope (dashboard; edit inside a chosen academy; correct but never take
+  attendance), role views (coach/player/guardian), daily branch reports (page + daily e-mail), removing duplicate
+  pages/buttons.
+
+## 9u. Platform staff: dashboard and work inside academies (owner decision 2026-11-28, batch stage 2 of 5)
+
+The owner asked that the platform owner has a real dashboard of every academy, person and request, may manage inside
+any academy after choosing it, sees sessions and attendance and may correct it, but never takes attendance.
+Rules: BUSINESS_LOGIC §1.1.
+
+- **Database** (migration `20261129100000_platform_staff_in_academies`, additive): `is_active_platform_staff(uuid)`
+  (definer, not executable by the runtime roles); `tenant_provision_account` and `link_join_request_account` also accept
+  an active platform owner/admin; SELECT policy for platform staff on `player_registration_requests`. New suite
+  `packages/database/tests/platform-staff-boundaries.sql` (8 checks, in CI); security catalog updated.
+- **API**: TenantGuard lets platform staff into an academy they are not a member of (`platformView` context, MANAGER
+  scope, `PLATFORM_STAFF_ACADEMY_PERMISSIONS`); PermissionsGuard checks that list. Login / refresh / `me` and
+  `POST /tenants/switch` return the opened academy as a `platformView` active tenant (audit `PLATFORM_ACADEMY_OPENED`).
+  Session money reads allowed for platform staff. New `GET /platform/dashboard` (`PlatformDashboardService`).
+- **Web**: platform dashboard replaces the old platform KPI cards (and their fixed "3 plans"); academy switcher lists
+  every academy for platform staff with "back to the platform"; `can()` uses the platform-staff list (no attendance
+  taking: scanner, quick attendance, "create session", "close session", "start instant session" hidden); session sheet
+  gains a **correction dialog** (status + reason) for whoever holds `attendance.correct` once marking is closed (there
+  was no correction screen before); "collect fee" and expense approval now follow the permissions (they showed to
+  every role). Arabic separators use "،" (the middle dot looked like the Arabic zero next to digits).
+- **Verified**: unit tests (API 510, web 431); CI database sequence on a fresh PostgreSQL 16 (193 boundary checks);
+  end-to-end on an isolated stack as the platform owner: dashboard lists the 3 academies; inside an academy reads
+  players and sessions, corrects attendance, creates a coach account; taking attendance, creating a sheet and
+  collecting money refused (403); menu without scanner; sheet shows "correct" and no marking or fee buttons; quick
+  attendance redirects; no page errors.
+- **Suspended academies**: platform staff can still open them (to fix them); their members stay locked out (K3).
+
+## 9v. What each role sees (owner decision 2026-11-28, batch stage 3 of 5)
+
+The owner asked that a coach sees their academies, exact branch, groups and session times; a player sees their
+academy, group, branch, sessions and evaluations; a guardian sees their children and can ask to add one.
+
+- **Database** (migration `20261129110000_portal_enrollment_branch`, additive): a player / guardian reads the child's
+  enrollments and the branch of an active enrollment (the branch used to come only through a training group). New suite
+  `packages/database/tests/portal-enrollment-boundaries.sql` (4 checks, in CI).
+- **API**: portal profile and guardian children add `groups` (every active group with its branch and head coach);
+  `branchName` falls back to the active enrollment's branch.
+- **Web**: player page shows academy / branch / group (+ coach) tiles; the player and guardian pages no longer invent
+  "الفرع الرئيسي" / "فريق البراعم" when data is missing (they say "not set yet" / "not in a group yet"); guardian's
+  button reads "إضافة طفل جديد"; coach workspace adds "my academies and branches" (switch between academies) and "my
+  week" (the groups' timetable for 7 days with cancelled / moved / extra marked), shows "join requests" only when
+  delegated, and drops the header "sessions schedule" button that duplicated the section link.
+- **Verified**: unit tests (API 512, web 433); CI database sequence on a fresh PostgreSQL 16 (197 checks); end-to-end
+  at phone width on an isolated stack as a coach of two academies, a player and a guardian (16 checks, no sideways
+  scroll, no page errors).
+
+## 9w. Branch reports and the weekly e-mail (owner decision 2026-11-28, batch stage 4 of 5)
+
+The owner asked for reports per branch with groups, sessions and attendance and whether the academy is growing or
+shrinking, on a page and by e-mail; the e-mail is **weekly, Friday at 22:00 academy time** (the day was chosen by us:
+end of the Egyptian week, covering Saturday to Friday; the owner can change it).
+
+- **Database** (migration `20261129120000_weekly_academy_report`, additive): table `academy_report_deliveries`
+  (RLS forced, no policies, no grants) and definer functions `weekly_report_recipients()` and
+  `claim_weekly_report(uuid, date)` (once per academy and week). New suite
+  `packages/database/tests/weekly-report-boundaries.sql` (5 checks, in CI).
+- **API**: `GET /reports/academy?period=day|week|month&date=&branchId=` (`reports.read`: owner, admin, platform
+  staff): per branch and per group — active / new players, sessions planned by the timetable, cancelled and held,
+  present / late / absent / excused, attendance rate — for the period and the one before it (`academy-report.ts`, a
+  pure function). `WeeklyReportJob` checks every 10 minutes and e-mails the week to every active owner on Friday 22:00
+  academy time (`sendWeeklyAcademyReport`); off in tests and with `WEEKLY_REPORTS=off`.
+- **Web**: new `/reports` page (day / week / month, date, branch; every figure with its change, green when better);
+  the menu's single "Reports" entry and the dashboard tile open it; per-player attendance details stay at
+  `/attendance/reports`, linked from it.
+- **Verified**: unit tests; CI database sequence (202 checks, no schema drift); end-to-end on an isolated stack: the
+  three periods per branch, the page, admin reads reports, a coach gets 403.
+
+## 9x. One page and one button per task (owner decision 2026-11-28, batch stage 5 of 5)
+
+- Attendance is taken on the quick-attendance screen only; the session sheet shows, corrects and reconciles (its
+  marking buttons and "mark all" are replaced by a "take attendance" link while the window is open).
+- The old `/attendance` hub (links that are already in the menu, linked from nowhere) redirects to `/sessions`.
+- The landing header no longer carries a second app menu and academy switcher (the sidebar is the app's only menu).
+- One "Reports" menu entry instead of "attendance reports" + the new page.
+- Coach workspace header lost the "sessions schedule" button that repeated the section link (stage 3).
+- Fixed on the way: the Settings "add staff" card and coach delegation showed to the owner only although admins hold
+  `staff.manage`; its text still described invitation links.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
