@@ -18,3 +18,4 @@ export * from './schemas/portal';
 export * from './schemas/billing';
 export * from './schemas/notifications';
 export * from './schemas/payments';
+export * from './schemas/reports';

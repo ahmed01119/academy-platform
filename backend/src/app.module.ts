@@ -6,6 +6,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { HealthModule } from './modules/health/health.module';
 import { BranchesModule } from './modules/branches/branches.module';
 import { PlayersModule } from './modules/players/players.module';
@@ -34,6 +35,7 @@ import { EmailModule } from './modules/email/email.module';
     AuthModule,
     TenancyModule,
     AttendanceModule,
+    ReportsModule,
     HealthModule,
     BranchesModule,
     PlayersModule,
