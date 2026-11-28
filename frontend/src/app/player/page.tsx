@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { PaymentDues } from '@/components/payments/PaymentDues';
 import { useAuth } from '@/contexts/auth-context';
 import { MyJoinRequests } from '@/features/portal/components/MyJoinRequests';
+import { MembershipSummary } from '@/features/portal/components/MembershipSummary';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
 import { translateDataString } from '@/utils/data-translator';
@@ -246,14 +247,12 @@ export default function PlayerPortalPage() {
 
   const { profile, upcomingSessions, attendanceSummary, recentEvaluations } = data;
 
-  const branchDisplay =
-    locale === 'en'
-      ? translateDataString(profile.branchName, 'en') || 'Main Branch'
-      : profile.branchName || 'الفرع الرئيسي';
-  const groupDisplay =
-    locale === 'en'
-      ? translateDataString(profile.groupName, 'en') || 'Junior Squad'
-      : profile.groupName || 'فريق البراعم';
+  // No invented names: when the player has no branch or group yet the screen says so (owner decision 2026-11-28).
+  const branchDisplay = profile.branchName
+    ? locale === 'en'
+      ? translateDataString(profile.branchName, 'en')
+      : profile.branchName
+    : '';
 
   return (
     <AppShell>
@@ -268,7 +267,7 @@ export default function PlayerPortalPage() {
               ? `أهلاً بك، ${profile.firstName} ${profile.lastName} 🏅`
               : `Welcome, ${profile.firstName} ${profile.lastName} 🏅`
           }
-          description={`${profile.tenantName} • ${branchDisplay} • ${groupDisplay}${profile.headCoachName ? ` • ${ar ? 'المدرب:' : 'Coach:'} ${profile.headCoachName}` : ''}`}
+          description={profile.tenantName}
           actions={
             qrCard ? (
               <button
@@ -282,6 +281,16 @@ export default function PlayerPortalPage() {
               </button>
             ) : undefined
           }
+        />
+
+        {/* Academy, branch, every group and its coach (owner decision 2026-11-28) */}
+        <MembershipSummary
+          academyName={profile.tenantName}
+          branchName={profile.branchName}
+          groups={profile.groups}
+          groupName={profile.groupName}
+          headCoachName={profile.headCoachName}
+          locale={locale}
         />
 
         {/* Online payment of the player's own subscription balance (hidden when nothing is due) */}
@@ -306,7 +315,7 @@ export default function PlayerPortalPage() {
                 </span>
               </div>
               <p className="text-xs text-(--text-muted)">
-                {groupDisplay} • {ar ? 'تاريخ الميلاد: ' : 'Date of Birth: '}
+                {ar ? 'تاريخ الميلاد: ' : 'Date of Birth: '}
                 {profile.dateOfBirth
                   ? new Date(profile.dateOfBirth).toLocaleDateString(ar ? 'ar-EG' : 'en-US')
                   : ar

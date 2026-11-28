@@ -81,7 +81,11 @@ export function MyJoinRequests({ ar, requesterType }: MyJoinRequestsProps) {
           <ClipboardList className="h-4 w-4 text-[var(--accent-primary)]" />
           {ar ? 'طلبات الانضمام' : 'Join Requests'}
         </h2>
-        <NewRequestButton ar={ar} onClick={() => setIsFormOpen(true)} />
+        <NewRequestButton
+          ar={ar}
+          onClick={() => setIsFormOpen(true)}
+          requesterType={requesterType}
+        />
       </div>
 
       {isLoading ? (
@@ -115,7 +119,8 @@ export function MyJoinRequests({ ar, requesterType }: MyJoinRequestsProps) {
                     {request.playerName}
                   </p>
                   <p className="truncate text-[11px] text-(--text-muted)">
-                    {request.tenantName ?? (ar ? 'أكاديمية' : 'Academy')} ·{' '}
+                    {request.tenantName ?? (ar ? 'أكاديمية' : 'Academy')}
+                    {ar ? '، ' : ' · '}
                     {new Date(request.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
                   </p>
                   {request.reviewNotes && (
@@ -143,7 +148,15 @@ export function MyJoinRequests({ ar, requesterType }: MyJoinRequestsProps) {
   );
 }
 
-function NewRequestButton({ ar, onClick }: { ar: boolean; onClick: () => void }) {
+function NewRequestButton({
+  ar,
+  onClick,
+  requesterType,
+}: {
+  ar: boolean;
+  onClick: () => void;
+  requesterType: JoinRequesterType;
+}) {
   return (
     <button
       type="button"
@@ -151,7 +164,13 @@ function NewRequestButton({ ar, onClick }: { ar: boolean; onClick: () => void })
       className="inline-flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-2 text-xs font-semibold text-(--text-main) hover:border-(--accent-primary)/50 transition-colors cursor-pointer"
     >
       <PlusCircle className="h-4 w-4 text-[var(--accent-primary)]" />
-      {ar ? 'طلب انضمام جديد' : 'New join request'}
+      {requesterType === 'GUARDIAN'
+        ? ar
+          ? 'إضافة طفل جديد'
+          : 'Add a child'
+        : ar
+          ? 'طلب انضمام جديد'
+          : 'New join request'}
     </button>
   );
 }

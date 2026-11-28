@@ -21,6 +21,9 @@ import {
 } from 'lucide-react';
 import type { TodaySession, TrainingGroupSummary } from '@academy/shared';
 import { TodaySessionsList } from '@/features/attendance/components/TodaySessionsList';
+import { CoachWeekSchedule } from '@/features/coach/components/CoachWeekSchedule';
+import { Permission } from '@academy/shared';
+import { can } from '@/lib/auth/permissions';
 
 interface CoachCacheData {
   todaySessions: TodaySession[];
@@ -44,7 +47,9 @@ function withCoachTitle(name: string | undefined): string {
 }
 
 export default function CoachWorkspacePage() {
-  const { user, activeTenant, isLoading: authLoading } = useAuth();
+  const { user, activeTenant, memberships, switchTenant, isLoading: authLoading } = useAuth();
+  const canReviewRequests = can(user, activeTenant, Permission.PLAYER_APPLICATION_REVIEW);
+  const coachAcademies = memberships.filter((m) => m.role === 'COACH');
   const { locale, isRtl } = useLocale();
 
   // v2: today's sessions carry their attendance window (owner decision 2026-11-28).
@@ -148,20 +153,15 @@ export default function CoachWorkspacePage() {
                 <Award className="h-4 w-4" />
                 <span>{locale === 'ar' ? 'تقييمات اللاعبين' : 'Player Evaluations'}</span>
               </Link>
-              <Link
-                href="/players?tab=applications"
-                className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all"
-              >
-                <UserPlus className="h-4 w-4 text-[var(--accent-primary)]" />
-                <span>{locale === 'ar' ? 'طلبات الانضمام' : 'Join Requests'}</span>
-              </Link>
-              <Link
-                href="/sessions"
-                className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all"
-              >
-                <CalendarCheck className="h-4 w-4 text-[var(--accent-primary)]" />
-                <span>{locale === 'ar' ? 'جدول الحصص' : 'Sessions Schedule'}</span>
-              </Link>
+              {canReviewRequests && (
+                <Link
+                  href="/players?tab=applications"
+                  className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all"
+                >
+                  <UserPlus className="h-4 w-4 text-[var(--accent-primary)]" />
+                  <span>{locale === 'ar' ? 'طلبات الانضمام' : 'Join Requests'}</span>
+                </Link>
+              )}
             </div>
           }
         />
@@ -190,6 +190,55 @@ export default function CoachWorkspacePage() {
             onChanged={() => void loadCoachData()}
           />
         </div>
+
+        {/* Where the coach works: academies and branches (owner decision 2026-11-28) */}
+        {coachAcademies.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-lg font-bold text-(--text-main)">
+              {locale === 'ar' ? 'أكاديمياتي وفروعي' : 'My academies and branches'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {coachAcademies.map((m) => {
+                const isCurrent = m.tenantId === activeTenant?.tenantId;
+                return (
+                  <div
+                    key={m.tenantId}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-4 ${
+                      isCurrent
+                        ? 'border-(--accent-primary) bg-(--accent-primary)/5'
+                        : 'border-(--border-subtle) bg-(--bg-surface)'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold text-(--text-main)">
+                        {m.tenantName}
+                      </div>
+                      <div className="text-[11px] text-(--text-muted)">
+                        {m.branchName ||
+                          (locale === 'ar' ? 'الفرع لسه مش متحدد' : 'Branch not set')}
+                      </div>
+                    </div>
+                    {isCurrent ? (
+                      <span className="text-[11px] font-bold text-(--accent-primary)">
+                        {locale === 'ar' ? 'شغال فيها دلوقتي' : 'Current'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void switchTenant(m.tenantId)}
+                        className="rounded-lg border border-(--border-subtle) px-3 py-1.5 text-xs font-semibold text-(--text-main) hover:border-(--accent-primary)"
+                      >
+                        {locale === 'ar' ? 'افتحها' : 'Open'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <CoachWeekSchedule groups={assignedGroups} locale={locale} />
 
         {/* Quick Stat Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
