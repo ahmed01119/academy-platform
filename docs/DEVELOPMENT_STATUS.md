@@ -1146,6 +1146,38 @@ academy, group, branch, sessions and evaluations; a guardian sees their children
   at phone width on an isolated stack as a coach of two academies, a player and a guardian (16 checks, no sideways
   scroll, no page errors).
 
+## 9w. Branch reports and the weekly e-mail (owner decision 2026-11-28, batch stage 4 of 5)
+
+The owner asked for reports per branch with groups, sessions and attendance and whether the academy is growing or
+shrinking, on a page and by e-mail; the e-mail is **weekly, Friday at 22:00 academy time** (the day was chosen by us:
+end of the Egyptian week, covering Saturday to Friday; the owner can change it).
+
+- **Database** (migration `20261129120000_weekly_academy_report`, additive): table `academy_report_deliveries`
+  (RLS forced, no policies, no grants) and definer functions `weekly_report_recipients()` and
+  `claim_weekly_report(uuid, date)` (once per academy and week). New suite
+  `packages/database/tests/weekly-report-boundaries.sql` (5 checks, in CI).
+- **API**: `GET /reports/academy?period=day|week|month&date=&branchId=` (`reports.read`: owner, admin, platform
+  staff): per branch and per group — active / new players, sessions planned by the timetable, cancelled and held,
+  present / late / absent / excused, attendance rate — for the period and the one before it (`academy-report.ts`, a
+  pure function). `WeeklyReportJob` checks every 10 minutes and e-mails the week to every active owner on Friday 22:00
+  academy time (`sendWeeklyAcademyReport`); off in tests and with `WEEKLY_REPORTS=off`.
+- **Web**: new `/reports` page (day / week / month, date, branch; every figure with its change, green when better);
+  the menu's single "Reports" entry and the dashboard tile open it; per-player attendance details stay at
+  `/attendance/reports`, linked from it.
+- **Verified**: unit tests; CI database sequence (202 checks, no schema drift); end-to-end on an isolated stack: the
+  three periods per branch, the page, admin reads reports, a coach gets 403.
+
+## 9x. One page and one button per task (owner decision 2026-11-28, batch stage 5 of 5)
+
+- Attendance is taken on the quick-attendance screen only; the session sheet shows, corrects and reconciles (its
+  marking buttons and "mark all" are replaced by a "take attendance" link while the window is open).
+- The old `/attendance` hub (links that are already in the menu, linked from nowhere) redirects to `/sessions`.
+- The landing header no longer carries a second app menu and academy switcher (the sidebar is the app's only menu).
+- One "Reports" menu entry instead of "attendance reports" + the new page.
+- Coach workspace header lost the "sessions schedule" button that repeated the section link (stage 3).
+- Fixed on the way: the Settings "add staff" card and coach delegation showed to the owner only although admins hold
+  `staff.manage`; its text still described invitation links.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
