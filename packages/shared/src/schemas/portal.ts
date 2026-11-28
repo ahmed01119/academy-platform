@@ -36,6 +36,16 @@ export const DecideGuardianLinkSchema = z.object({
 });
 export type DecideGuardianLinkRequest = z.infer<typeof DecideGuardianLinkSchema>;
 
+/** A training group of the player (owner decision 2026-11-28: show every group, its branch and head coach). */
+export const PortalGroupSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  branchName: z.string().optional(),
+  headCoachName: z.string().optional(),
+});
+
+export type PortalGroup = z.infer<typeof PortalGroupSchema>;
+
 export const PlayerPortalProfileSchema = z.object({
   playerId: z.string().uuid(),
   tenantId: z.string().uuid(),
@@ -49,6 +59,8 @@ export const PlayerPortalProfileSchema = z.object({
   branchName: z.string().optional(),
   groupName: z.string().optional(),
   headCoachName: z.string().optional(),
+  /** Every active group; branchName above falls back to the active enrollment's branch. */
+  groups: z.array(PortalGroupSchema).optional(),
   status: z.string(),
   totalSessionsAttended: z.number(),
   attendanceRate: z.number(),
@@ -83,6 +95,7 @@ export const GuardianChildSummarySchema = z.object({
   relationship: z.string(),
   branchName: z.string().optional(),
   groupName: z.string().optional(),
+  groups: z.array(PortalGroupSchema).optional(),
   photoUrl: z.string().nullable().optional(),
   dateOfBirth: z.string(),
   attendanceRate: z.number(),

@@ -176,6 +176,12 @@ export class PortalService {
               },
             },
           },
+          enrollments: {
+            where: { status: 'ACTIVE' },
+            orderBy: { startDate: 'desc' },
+            take: 1,
+            include: { branch: { select: { name: true } } },
+          },
         },
       });
 
@@ -223,9 +229,15 @@ export class PortalService {
         gender: player.gender,
         dateOfBirth: player.dateOfBirth.toISOString().split('T')[0]!,
         photoUrl: player.photoUrl,
-        branchName: primaryGroup?.branch?.name,
+        branchName: primaryGroup?.branch?.name ?? player.enrollments[0]?.branch?.name,
         groupName: primaryGroup?.name,
         headCoachName: headCoach?.name,
+        groups: player.groupMemberships.map((gm) => ({
+          id: gm.groupId,
+          name: gm.group?.name ?? '',
+          branchName: gm.group?.branch?.name,
+          headCoachName: gm.group?.coaches[0]?.coachUser?.name,
+        })),
         status: player.status,
         totalSessionsAttended: presentCount + lateCount,
         attendanceRate,
@@ -280,9 +292,21 @@ export class PortalService {
                 where: { status: 'ACTIVE' },
                 include: {
                   group: {
-                    include: { branch: { select: { name: true } } },
+                    include: {
+                      branch: { select: { name: true } },
+                      coaches: {
+                        where: { isHeadCoach: true },
+                        include: { coachUser: { select: { name: true } } },
+                      },
+                    },
                   },
                 },
+              },
+              enrollments: {
+                where: { status: 'ACTIVE' },
+                orderBy: { startDate: 'desc' },
+                take: 1,
+                include: { branch: { select: { name: true } } },
               },
               evaluations: PORTAL_EVALUATIONS_QUERY,
             },
@@ -340,8 +364,14 @@ export class PortalService {
           firstName: p.firstName,
           lastName: p.lastName,
           relationship: g.relationship,
-          branchName: primaryGroup?.branch?.name,
+          branchName: primaryGroup?.branch?.name ?? p.enrollments[0]?.branch?.name,
           groupName: primaryGroup?.name,
+          groups: p.groupMemberships.map((gm) => ({
+            id: gm.groupId,
+            name: gm.group?.name ?? '',
+            branchName: gm.group?.branch?.name,
+            headCoachName: gm.group?.coaches[0]?.coachUser?.name,
+          })),
           photoUrl: p.photoUrl,
           dateOfBirth: p.dateOfBirth.toISOString().split('T')[0]!,
           attendanceRate,
