@@ -321,6 +321,8 @@ Whoever creates an account for someone else types (or generates) its first passw
   offline sync); before → `ATTENDANCE_NOT_OPEN_YET`, after → `ATTENDANCE_CLOSED`. A session whose end has passed is
   closed automatically (the next read of the academy's sessions closes it) and is never reopened; afterwards only
   corrections (`attendance.correct`, with a reason) change a record. Applies to sessions created by hand too.
+  **Offline exception (2026-11-29)**: attendance taken on a phone without connection during the session is accepted
+  up to **6 hours** after the end (its device time must fall inside the window), unless staff closed the session.
 - **Timetable sessions**: a group's weekly timetable (with its one-off changes) gives today's sessions
   (`GET /attendance/today`, merged with the sessions created by hand). The attendance sheet of a timetable session is
   created the first time someone opens it inside its window (`POST /attendance/sessions/start`, group's active

@@ -918,6 +918,72 @@ describe('AttendanceService', () => {
       expect(mockPrisma.attendanceRecord.update).not.toHaveBeenCalled();
     });
 
+    it('accepts a mark saved offline during the session after it closed by itself (2026-11-29)', async () => {
+      vi.setSystemTime(new Date('2026-10-22T10:00:00Z')); // 13:00 Cairo, 1.5 h after the end
+      mockPrisma.attendanceSession.findUnique.mockResolvedValue({
+        id: 'session-offline',
+        tenantId: tenantContext.tenantId,
+        branchId: tenantContext.branchId,
+        coachUserId: 'coach-1',
+        groupId: null,
+        ...OPEN_SESSION_TIMES,
+        status: 'CLOSED',
+        closedByUserId: null,
+      });
+      mockPrisma.attendanceRecord.findUnique.mockResolvedValue({
+        id: 'rec-off',
+        status: 'UNMARKED',
+        version: 1,
+        checkInTime: null,
+      });
+      mockPrisma.attendanceRecord.update.mockResolvedValue({
+        id: 'rec-off',
+        sessionId: 'session-offline',
+        playerId: 'player-1',
+        status: 'PRESENT',
+        version: 2,
+      });
+      mockPrisma.player.findUnique.mockResolvedValue({
+        firstName: 'A',
+        lastName: 'B',
+        photoUrl: null,
+      });
+
+      await service.recordAttendance(tenantContext, {
+        sessionId: 'session-offline',
+        playerId: 'player-1',
+        status: 'PRESENT',
+        idempotencyKey: 'idem-offline',
+        deviceObservedTime: '2026-10-22T07:20:00Z',
+      });
+      expect(mockPrisma.attendanceRecord.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ isOfflineSync: true, status: 'PRESENT' }),
+        }),
+      );
+    });
+
+    it('refuses an offline mark on a session closed by staff', async () => {
+      vi.setSystemTime(new Date('2026-10-22T10:00:00Z'));
+      mockPrisma.attendanceSession.findUnique.mockResolvedValue({
+        id: 'session-offline',
+        tenantId: tenantContext.tenantId,
+        branchId: tenantContext.branchId,
+        ...OPEN_SESSION_TIMES,
+        status: 'CLOSED',
+        closedByUserId: 'manager-1',
+      });
+      await expect(
+        service.recordAttendance(tenantContext, {
+          sessionId: 'session-offline',
+          playerId: 'player-1',
+          status: 'PRESENT',
+          idempotencyKey: 'idem-offline-2',
+          deviceObservedTime: '2026-10-22T07:20:00Z',
+        }),
+      ).rejects.toThrow('closed session');
+    });
+
     it('opens 15 minutes before the start', async () => {
       vi.setSystemTime(new Date('2026-10-22T06:45:00Z'));
       mockPrisma.attendanceSession.findUnique.mockResolvedValue({

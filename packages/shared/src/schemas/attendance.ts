@@ -39,6 +39,8 @@ export const AttendanceMutationSchema = z.object({
   idempotencyKey: z.string().uuid(),
   expectedVersion: z.number().int().nonnegative().optional(),
   reason: z.string().trim().min(3).max(500).optional(),
+  /** Set when the mark was saved offline: when it was taken on the device (owner decision 2026-11-29). */
+  deviceObservedTime: z.string().datetime().optional(),
 });
 
 export type AttendanceMutation = z.infer<typeof AttendanceMutationSchema>;

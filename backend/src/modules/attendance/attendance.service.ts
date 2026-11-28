@@ -36,7 +36,10 @@ import {
 import { AttendanceRosterService } from './attendance-roster.service';
 import {
   assertAttendanceWindowOpen,
+  assertOfflineSyncAccepted,
   attendanceWindow,
+  closedByStaff,
+  observedInWindow,
   attendanceWindowState,
   closeEndedSessions,
 } from './attendance-window';
@@ -418,6 +421,7 @@ export class AttendanceService {
       endTime: string;
     },
     _targetPlayerIds: string[],
+    offlineObservedAt: Date | null = null,
   ): Promise<void> {
     // 1. Coaches mark attendance only for sessions they are assigned to: the session's coach or a coach of its group
     //    (permission matrix, owner decision 2026-11-16; before that coaches could not mark attendance at all).
@@ -444,8 +448,9 @@ export class AttendanceService {
       }
     }
 
-    // 2. Attendance is taken only inside the session's window (owner decision 2026-11-28).
-    await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
+    // 2. Attendance is taken only inside the session's window (owner decision 2026-11-28); a mark saved offline
+    //    during the session may still arrive for a few hours after it (2026-11-29).
+    await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session, offlineObservedAt);
   }
 
   /**
@@ -457,6 +462,7 @@ export class AttendanceService {
     tx: any,
     tenantId: string,
     session: { sessionDate: Date; startTime: string; endTime: string },
+    offlineObservedAt: Date | null = null,
   ): Promise<void> {
     const tenant = await tx.tenant.findUnique({
       where: { id: tenantId },
@@ -468,7 +474,8 @@ export class AttendanceService {
       session.endTime,
       tenant?.timezone,
     );
-    assertAttendanceWindowOpen(window);
+    if (offlineObservedAt) assertOfflineSyncAccepted(window, offlineObservedAt);
+    else assertAttendanceWindowOpen(window);
   }
 
   /**
@@ -519,7 +526,10 @@ export class AttendanceService {
           });
         }
 
-        if (session.status === 'CLOSED') {
+        // A mark saved offline during the session may arrive after the session closed by itself (owner decision
+        // 2026-11-29); it carries the time it was taken on the device.
+        const observedAt = dto.deviceObservedTime ? new Date(dto.deviceObservedTime) : null;
+        if (observedAt ? closedByStaff(session) : session.status === 'CLOSED') {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
             message:
@@ -527,7 +537,13 @@ export class AttendanceService {
           });
         }
 
-        await this.validateCoachSessionAccess(tx, tenantContext, session, [dto.playerId]);
+        await this.validateCoachSessionAccess(
+          tx,
+          tenantContext,
+          session,
+          [dto.playerId],
+          observedAt,
+        );
 
         // Verify player has active enrollment in the session branch (prevents stale access after transfers)
         const activeEnrollment = await tx.playerEnrollment.findFirst({
@@ -602,9 +618,10 @@ export class AttendanceService {
           data: {
             status: dto.status,
             version: record.version + 1,
-            checkInTime: isPresentOrLate ? record.checkInTime || new Date() : null,
+            checkInTime: isPresentOrLate ? record.checkInTime || observedAt || new Date() : null,
             markedByUserId: tenantContext.actorUserId,
             remarks: dto.reason?.trim() || record.remarks,
+            ...(observedAt ? { isOfflineSync: true, deviceObservedTime: observedAt } : {}),
           },
         });
 
@@ -1764,14 +1781,22 @@ export class AttendanceService {
           });
         }
 
-        if (session.status === 'CLOSED') {
+        // Scans saved offline during the session are accepted for a few hours after it, even once the session
+        // closed by itself; a session closed by staff takes nothing more (owner decision 2026-11-29).
+        if (closedByStaff(session)) {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
             message: 'Cannot sync attendance to a closed session',
           });
         }
 
-        await this.assertSessionWindowOpen(tx, tenantContext.tenantId, session);
+        const syncWindow = attendanceWindow(
+          session.sessionDate,
+          session.startTime,
+          session.endTime,
+          tenant?.timezone,
+        );
+        assertOfflineSyncAccepted(syncWindow, null);
 
         const graceMinutes = tenant?.latenessGraceMinutes ?? 15;
         const timezone = tenant?.timezone ?? 'Africa/Cairo';
@@ -1855,6 +1880,17 @@ export class AttendanceService {
 
             const deviceObservedTime = new Date(item.deviceObservedTime);
             const serverCheckInTime = new Date();
+
+            if (!observedInWindow(syncWindow, deviceObservedTime, serverCheckInTime)) {
+              failedCount++;
+              results.push({
+                operationId: item.operationId,
+                success: false,
+                error: 'المسح ده ماتعملش في وقت الحصة (This scan was not taken during the session)',
+                player: { id: player.id, name: `${player.firstName} ${player.lastName}` },
+              });
+              continue;
+            }
 
             const { isLate, latenessMinutes } = this.computeLateness(
               session.sessionDate,

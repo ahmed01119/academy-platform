@@ -144,7 +144,14 @@ function QuickAttendanceContent() {
   // Marks saved while offline are sent as soon as the connection returns (and when the page opens online).
   const syncOfflineMarks = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    const { synced, failed } = await offlineStore.syncPendingMarks();
+    const { synced, failed, rejected } = await offlineStore.syncPendingMarks();
+    if (rejected > 0) {
+      toast.error(
+        locale === 'ar'
+          ? `${rejected} من التسجيلات المحفوظة على الجهاز اترفضت: وصلت بعد ما الحصة خلصت بأكتر من 6 ساعات أو الحصة اتقفلت.`
+          : `${rejected} offline marks were refused: they arrived more than 6 hours after the session or it was closed.`,
+      );
+    }
     if (synced > 0) {
       toast.success(
         locale === 'ar'

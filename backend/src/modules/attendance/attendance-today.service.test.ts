@@ -13,12 +13,18 @@ const COACH = '00000000-0000-4000-8000-000000000241';
 const NOW = new Date('2026-12-10T15:30:00Z');
 const TODAY = new Date('2026-12-10T00:00:00Z');
 
-const manager: TenantContext = { tenantId: TENANT, actorUserId: 'manager-1', role: 'MANAGER' };
+const manager: TenantContext = {
+  tenantId: TENANT,
+  actorUserId: 'manager-1',
+  role: 'MANAGER',
+  locale: 'ar',
+};
 const coach: TenantContext = {
   tenantId: TENANT,
   branchId: BRANCH,
   actorUserId: COACH,
   role: 'COACH',
+  locale: 'ar',
 };
 
 function group(overrides: Record<string, unknown> = {}) {

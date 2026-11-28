@@ -109,6 +109,61 @@ export function assertAttendanceWindowOpen(window: AttendanceWindow, now: Date =
 }
 
 /**
+ * Attendance taken offline during a session may reach the API up to this long after the session ended (owner
+ * decision 2026-11-29), even though the session closed by itself meanwhile.
+ */
+export const OFFLINE_SYNC_GRACE_HOURS = 6;
+
+/** True when a device's observation time falls inside the window and is not in the future (2 minutes of clock skew). */
+export function observedInWindow(
+  window: AttendanceWindow,
+  observedAt: Date,
+  now: Date = new Date(),
+): boolean {
+  const t = observedAt.getTime();
+  return (
+    Number.isFinite(t) &&
+    t >= window.opensAt.getTime() &&
+    t < window.closesAt.getTime() &&
+    t <= now.getTime() + 2 * 60 * 1000
+  );
+}
+
+/**
+ * Offline attendance is accepted while the window is open and for OFFLINE_SYNC_GRACE_HOURS after it, but only for
+ * what was observed during the session. Throws otherwise.
+ */
+export function assertOfflineSyncAccepted(
+  window: AttendanceWindow,
+  observedAt: Date | null,
+  now: Date = new Date(),
+): void {
+  const state = attendanceWindowState(window, now);
+  if (state === 'UPCOMING') assertAttendanceWindowOpen(window, now);
+  const graceEnds = window.closesAt.getTime() + OFFLINE_SYNC_GRACE_HOURS * 60 * 60 * 1000;
+  if (now.getTime() >= graceEnds) {
+    throw new BadRequestException({
+      code: ErrorCode.ATTENDANCE_CLOSED,
+      message: `Offline attendance must reach the platform within ${OFFLINE_SYNC_GRACE_HOURS} hours of the session's end.`,
+    });
+  }
+  if (observedAt && !observedInWindow(window, observedAt, now)) {
+    throw new BadRequestException({
+      code: ErrorCode.ATTENDANCE_CLOSED,
+      message: 'This attendance was not taken during the session.',
+    });
+  }
+}
+
+/** A session closed by a person (not by its end) takes no more attendance, offline included. */
+export function closedByStaff(session: {
+  status: string;
+  closedByUserId?: string | null;
+}): boolean {
+  return session.status === 'CLOSED' && Boolean(session.closedByUserId);
+}
+
+/**
  * Closes the academy's sessions whose end has passed (they close by themselves, owner decision 2026-11-28). Runs in
  * the caller's tenant transaction before sessions are read, so every screen shows the real state. Returns how many
  * sessions it closed.

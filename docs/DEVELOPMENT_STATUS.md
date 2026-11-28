@@ -1092,9 +1092,10 @@ after the end only an admin or the owner corrects with a reason. Rules: BUSINESS
   (throw-away database with demo data): today list, open/upcoming states, opening a timetable session (roster of 5,
   reopening reuses it), early start refused, marking inside the window, an ended session closed on read and marking
   refused; the coach screens at phone width (no sideways scroll, no page errors).
-- **Open point**: attendance saved offline on the phone is sent when the connection returns; if that happens after the
-  session ended it is refused (the session is closed for good). Ask the owner whether offline marks taken during the
-  session may still be accepted for a few hours after it ends.
+- **Offline (owner decision 2026-11-29)**: attendance saved offline during the session (manual marks carry the time
+  they were taken; card scans already did) is accepted up to 6 hours after the session's end, even once the session
+  closed by itself; never what was taken outside the session, and nothing after staff closed the session. A mark
+  refused for good is removed from the phone and the coach is told; other failures are retried.
 - **Next stages of the batch**: platform staff scope (dashboard; edit inside a chosen academy; correct but never take
   attendance), role views (coach/player/guardian), daily branch reports (page + daily e-mail), removing duplicate
   pages/buttons.
