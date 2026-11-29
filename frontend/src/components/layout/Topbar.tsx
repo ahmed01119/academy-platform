@@ -321,7 +321,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
             </button>
 
             {isNotificationsOpen && (
-              <div className="absolute end-0 mt-2 w-80 sm:w-96 rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+              <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:end-4 sm:w-96 rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="flex items-center justify-between pb-2 border-b border-(--border-subtle)">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-xs text-(--text-main)">
@@ -345,7 +345,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
                   )}
                 </div>
 
-                <div className="mt-2 space-y-1.5 max-h-[350px] overflow-y-auto">
+                <div className="mt-2 space-y-1.5 max-h-[min(350px,calc(100dvh-11rem))] overflow-y-auto overscroll-contain">
                   {isLoadingNotifications ? (
                     <NotificationListSkeleton count={4} />
                   ) : notifications.length === 0 ? (

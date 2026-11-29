@@ -54,7 +54,7 @@ export function LocaleToggle({ compact = false }: LocaleToggleProps) {
             {locale === 'ar' ? 'العربية' : 'English'}
           </span>
         )}
-        <ChevronDown className="h-3 w-3 opacity-60" />
+        <ChevronDown className="hidden sm:block h-3 w-3 opacity-60" />
       </button>
 
       {isOpen && (

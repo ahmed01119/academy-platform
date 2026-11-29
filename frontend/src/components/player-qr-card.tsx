@@ -314,7 +314,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
 
       {/* Rotate Confirmation Modal */}
       {showRotateConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/80 p-4 backdrop-blur-sm overflow-y-auto overscroll-contain">
           <div className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-[#0d1f3c] p-6 shadow-2xl space-y-4 text-start">
             <div className="flex items-center gap-3 text-amber-400">
               <RotateCw className="h-6 w-6 shrink-0" />
@@ -352,7 +352,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
 
       {/* Revoke Card Modal */}
       {showRevokeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/80 p-4 backdrop-blur-sm overflow-y-auto overscroll-contain">
           <form
             onSubmit={handleRevoke}
             className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-[#0d1f3c] p-6 shadow-2xl space-y-4 text-start"

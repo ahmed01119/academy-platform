@@ -196,7 +196,7 @@ export function CoOwnerTab() {
 
       {/* Invite Form Modal */}
       {showInviteForm && isPlatformOwner && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 bg-black/60 backdrop-blur-sm overflow-y-auto overscroll-contain">
           <div className="w-full max-w-md rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-sm text-(--text-main) flex items-center gap-2">

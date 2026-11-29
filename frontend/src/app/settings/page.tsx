@@ -813,9 +813,9 @@ function SettingsContent() {
                         key={member.id}
                         className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--bg-surface-subtle)] transition-colors"
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex min-w-0 items-start gap-3">
                           <div
-                            className={`h-10 w-10 rounded-xl flex items-center justify-center font-bold text-xs ${
+                            className={`h-10 w-10 shrink-0 rounded-xl flex items-center justify-center font-bold text-xs ${
                               isCoach
                                 ? 'bg-blue-500/10 text-blue-400'
                                 : 'bg-emerald-500/10 text-emerald-400'
@@ -840,8 +840,8 @@ function SettingsContent() {
                                 {translateRole(member.role, locale)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-3 mt-1 text-xs text-[var(--text-muted)]">
-                              <span className="flex items-center gap-1 font-mono">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-1 text-xs text-[var(--text-muted)]">
+                              <span className="flex min-w-0 items-center gap-1 font-mono break-all">
                                 <Mail className="h-3 w-3" />
                                 {member.user?.email}
                               </span>
@@ -1197,7 +1197,7 @@ function SettingsContent() {
 
       {/* Invite Staff Modal */}
       {isInviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto overscroll-contain">
           <div className="w-full max-w-md rounded-2xl border border-[var(--border-app)] bg-[var(--bg-surface)] shadow-2xl animate-in zoom-in-95 duration-200 text-start">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-5 border-b border-[var(--border-subtle)]">

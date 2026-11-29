@@ -503,7 +503,7 @@ export default function GroupsPage() {
       {isCreateModalOpen && (
         <div
           id="modal-create-group"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/60 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain"
         >
           <div className="w-full max-w-lg rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-2xl relative space-y-5 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-(--border-subtle) pb-4">

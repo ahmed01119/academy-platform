@@ -1199,7 +1199,7 @@ export default function MobileAttendanceScannerPage() {
 
       {/* QUICK PAYMENT MODAL INSIDE SCANNER */}
       {isPaymentModalOpen && paymentPlayer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/70 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain">
           <div className="w-full max-w-md rounded-3xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-float relative space-y-4 animate-scale-up">
             <div className="flex items-center justify-between border-b border-(--border-subtle) pb-3">
               <div className="flex items-center gap-2">

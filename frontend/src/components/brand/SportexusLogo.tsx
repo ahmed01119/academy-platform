@@ -13,6 +13,8 @@ interface SportexusLogoProps {
   showTagline?: boolean;
   /** Arabic or English wordmark; follows the page language when left out (owner request 2026-11-29). */
   lang?: 'ar' | 'en';
+  /** Hides the subtitle on phones (narrow headers). */
+  compactOnMobile?: boolean;
 }
 
 /** The wordmark in each language: the same split (main colour + gradient) as Sport / exus. */
@@ -39,6 +41,7 @@ export function SportexusLogo({
   size = 'md',
   showTagline = false,
   lang,
+  compactOnMobile = false,
 }: SportexusLogoProps) {
   const { locale } = useLocale();
   const isAr = (lang ?? locale) === 'ar';
@@ -49,6 +52,8 @@ export function SportexusLogo({
     lg: { symbol: 'h-12 w-12', text: 'text-2xl sm:text-3xl', subtitle: 'text-xs' },
     xl: { symbol: 'h-16 w-16', text: 'text-3xl sm:text-4xl', subtitle: 'text-sm' },
   }[size];
+  // A narrow header (phone): a smaller wordmark next to the symbol.
+  const textSize = compactOnMobile && size === 'md' ? 'text-lg sm:text-2xl' : sizeClasses.text;
 
   const content = (
     <div
@@ -142,13 +147,13 @@ export function SportexusLogo({
                   : theme === 'dark'
                     ? 'text-white'
                     : 'text-(--text-main)'
-              } ${sizeClasses.text}`}
+              } ${textSize}`}
             >
               {words.main}
             </span>
             {/* The gradient runs in reading direction: cyan at the join, green at the end, in both languages. */}
             <span
-              className={`font-extrabold ${isAr ? 'font-[family-name:var(--font-plex-arabic)] bg-gradient-to-l' : 'bg-gradient-to-r'} from-[#00D6FF] via-[#10B981] to-[#22C55E] bg-clip-text text-transparent ${sizeClasses.text}`}
+              className={`font-extrabold ${isAr ? 'font-[family-name:var(--font-plex-arabic)] bg-gradient-to-l' : 'bg-gradient-to-r'} from-[#00D6FF] via-[#10B981] to-[#22C55E] bg-clip-text text-transparent ${textSize}`}
             >
               {words.accent}
             </span>
@@ -158,7 +163,7 @@ export function SportexusLogo({
           </div>
 
           <span
-            className={`font-bold text-(--text-muted) mt-1 ${
+            className={`${compactOnMobile ? 'hidden sm:block' : ''} font-bold text-(--text-muted) mt-1 ${
               isAr
                 ? 'font-[family-name:var(--font-plex-arabic)] tracking-normal'
                 : 'tracking-[0.22em] uppercase'

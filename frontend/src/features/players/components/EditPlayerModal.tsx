@@ -23,7 +23,7 @@ export function EditPlayerModal({ edit, canViewSensitive, isAr }: EditPlayerModa
   const { form, setField } = edit;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/60 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-player-title"

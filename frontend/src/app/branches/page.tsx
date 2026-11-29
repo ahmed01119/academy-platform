@@ -384,7 +384,7 @@ export default function BranchesPage() {
 
         {/* Modal: Add Branch */}
         {isCreateModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/70 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain">
             <div className="w-full max-w-lg rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between border-b border-(--border-subtle) pb-3 mb-4">
                 <h3 className="font-bold text-(--text-main) text-base flex items-center gap-2">
@@ -547,7 +547,7 @@ export default function BranchesPage() {
 
         {/* Modal: Edit Branch */}
         {isEditModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/70 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain">
             <div className="w-full max-w-lg rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between border-b border-(--border-subtle) pb-3 mb-4">
                 <h3 className="font-bold text-(--text-main) text-base flex items-center gap-2">

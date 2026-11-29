@@ -83,7 +83,7 @@ export function ThemeToggle({ compact = false }: ThemeToggleProps) {
       >
         {currentIcon}
         {!compact && <span className="hidden sm:inline-block font-medium">{currentLabel}</span>}
-        <ChevronDown className="h-3 w-3 opacity-60" />
+        <ChevronDown className="hidden sm:block h-3 w-3 opacity-60" />
       </button>
 
       {isOpen && (

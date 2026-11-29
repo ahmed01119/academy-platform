@@ -1276,6 +1276,21 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - An installed app keeps its old icon until it is re-added to the home screen (iOS) or the browser refreshes the
   manifest (Android).
 
+## 9zf. Responsive pass: phones and tablets (owner request 2026-11-29)
+
+- Audit: every page of every role (public, platform, academy owner, coach, player, guardian) at 360, 390, 768 and
+  1024 px, measuring page-level horizontal scroll, elements outside the screen, the notifications panel and every
+  header menu. After the fixes: no page scrolls sideways and every panel/menu stays on screen at all four widths.
+- Notifications: on phones the panel spans the screen under the top bar (list height fits the screen); from `sm` it
+  sits under the top bar at its end side instead of being anchored to the bell (it overflowed by 31 px on tablets).
+- Dialogs (33 overlays in 22 files, incl. the shared `Modal`/`PromptModal`): `items-start` + `[&>*]:my-auto` and
+  scrolling, so a form taller than the screen scrolls from its title to its save button (the top was cut off and some
+  overlays did not scroll at all). Checked at 360x640 for "add staff" and "new academy".
+- `input, select, textarea { min-width: 0 }` (globals.css): a field next to a button no longer pushes the button out
+  (account e-mail badge, scanner manual code).
+- Public header: compact logo (no subtitle, smaller wordmark) and no chevrons on phones; landing footer links wrap;
+  storage/governance action bars stack below `lg`; staff rows wrap long e-mails.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

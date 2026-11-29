@@ -179,7 +179,7 @@ export function GovernanceTab({
   return (
     <div className="space-y-6">
       {/* Governance Banner */}
-      <div className="p-5 rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="p-5 rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-xl bg-amber-500/10 text-amber-400">
             <Crown className="w-6 h-6" />
@@ -205,12 +205,12 @@ export function GovernanceTab({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
           {isCurrentPlatformOwner && (
             <button
               type="button"
               onClick={() => setIsSuperAdminModalOpen(true)}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white shadow-sm transition-all"
+              className="flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white shadow-sm transition-all"
             >
               <Shield className="w-3.5 h-3.5" />
               {locale === 'ar' ? 'دعوة مسؤول منصة Super Admin' : 'Invite Super Admin'}
@@ -220,7 +220,7 @@ export function GovernanceTab({
           <button
             type="button"
             onClick={() => setIsUserModalOpen(true)}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-sm transition-all"
+            className="flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-sm transition-all"
           >
             <UserPlus className="w-3.5 h-3.5" />
             {locale === 'ar' ? 'دعوة مستخدم للأكاديمية' : 'Invite Academy User'}
@@ -328,7 +328,7 @@ export function GovernanceTab({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto overscroll-contain"
           onClick={() => setIsSuperAdminModalOpen(false)}
         >
           <div
@@ -423,7 +423,7 @@ export function GovernanceTab({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto overscroll-contain"
           onClick={() => setIsUserModalOpen(false)}
         >
           <div
