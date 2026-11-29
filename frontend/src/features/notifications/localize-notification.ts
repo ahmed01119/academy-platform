@@ -11,6 +11,7 @@ const TITLES: Record<string, string> = {
   'Academy Application Update': 'تحديث على طلب الأكاديمية',
   'Additional Information Required': 'مطلوب معلومات إضافية',
   'Academy applicant replied': 'صاحب طلب الأكاديمية أرسل الرد',
+  'Academy application reviewed': 'تمت مراجعة طلب أكاديمية',
   'New Player Join Request': 'طلب انضمام لاعب جديد',
   'Join Request Approved': 'تم قبول طلب الانضمام',
   'Join Request Update': 'تحديث على طلب الانضمام',
@@ -40,6 +41,17 @@ const reason = (r?: string) => (r ? ` السبب: ${r}` : '');
 
 /** [pattern, Arabic text from the captured values] */
 const BODIES: Array<[RegExp, (m: string[]) => string]> = [
+  [
+    /^"(.+)" was (approved|rejected|sent back for more details) by (.+)\.$/,
+    (m) => {
+      const outcome: Record<string, string> = {
+        approved: 'اعتمد',
+        rejected: 'رفض',
+        'sent back for more details': 'طلب تفاصيل أكتر في',
+      };
+      return `${m[3]} ${outcome[m[2]!]} طلب «${m[1]}».`;
+    },
+  ],
   [
     /^"(.+)" submitted a registration application for review\.$/,
     (m) => `أكاديمية "${m[1]}" قدّمت طلب تسجيل للمراجعة.`,

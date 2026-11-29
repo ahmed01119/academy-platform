@@ -19,7 +19,10 @@ const openRow = {
 
 describe('ApplicationReplyService', () => {
   let prisma: { $queryRaw: ReturnType<typeof vi.fn>; user: { findMany: ReturnType<typeof vi.fn> } };
-  let notifications: { createNotification: ReturnType<typeof vi.fn> };
+  let notifications: {
+    createNotification: ReturnType<typeof vi.fn>;
+    notifyPlatformStaff: ReturnType<typeof vi.fn>;
+  };
   let service: ApplicationReplyService;
 
   beforeEach(() => {
@@ -27,7 +30,10 @@ describe('ApplicationReplyService', () => {
       $queryRaw: vi.fn(),
       user: { findMany: vi.fn().mockResolvedValue([{ id: 'admin-1' }, { id: 'admin-2' }]) },
     };
-    notifications = { createNotification: vi.fn().mockResolvedValue({ id: 'n' }) };
+    notifications = {
+      createNotification: vi.fn().mockResolvedValue({ id: 'n' }),
+      notifyPlatformStaff: vi.fn().mockResolvedValue(2),
+    };
     service = new ApplicationReplyService(
       prisma as unknown as PrismaService,
       notifications as unknown as NotificationsService,
@@ -96,9 +102,10 @@ describe('ApplicationReplyService', () => {
       'Giza',
       null,
     ]);
-    expect(notifications.createNotification).toHaveBeenCalledTimes(2);
-    expect(notifications.createNotification.mock.calls[0]?.[0]).toMatchObject({
-      userId: 'admin-1',
+    // Every platform admin and owner, at the same time (owner decision 2026-11-29).
+    expect(notifications.notifyPlatformStaff).toHaveBeenCalledTimes(1);
+    expect(notifications.notifyPlatformStaff.mock.calls[0]?.[0]).toMatchObject({
+      title: 'Academy applicant replied',
       type: 'ACADEMY_APPLICATION',
       href: '/platform?tab=applications',
     });
@@ -109,6 +116,6 @@ describe('ApplicationReplyService', () => {
     await expect(
       service.submit({ token: service.createToken(APP_ID, REVIEWED_AT), reply: 'Again.' }),
     ).rejects.toMatchObject({ response: { code: ErrorCode.TOKEN_EXPIRED } });
-    expect(notifications.createNotification).not.toHaveBeenCalled();
+    expect(notifications.notifyPlatformStaff).not.toHaveBeenCalled();
   });
 });

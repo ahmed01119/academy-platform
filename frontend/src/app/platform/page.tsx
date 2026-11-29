@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { APPLICATIONS_CHANGED_EVENT } from '@/features/realtime/realtime-events';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
@@ -64,7 +65,8 @@ import { translateStatus } from '@/utils/data-translator';
 import { PromptModal, type PromptModalConfig } from '../../components/ui/PromptModal';
 
 function PlatformSuperAdminContent() {
-  const { user } = useAuth();
+  const { user, switchTenant } = useAuth();
+  const router = useRouter();
   const { t, locale, formatCurrency } = useLocale();
   const { toast } = useToast();
   const requestConfirmation = useConfirm();
@@ -173,6 +175,28 @@ function PlatformSuperAdminContent() {
     }
   }, [isPlatformStaff, loadData]);
 
+  // A new, reviewed or answered application shows for every platform admin at once (owner decision 2026-11-29):
+  // the applications, the academies (an approval adds one) and the counters reload quietly.
+  useEffect(() => {
+    if (!isPlatformStaff) return;
+    const onChange = () => {
+      clearApiCache();
+      void Promise.all([
+        apiClient.platform.listAcademyApplications(undefined, { fresh: true }),
+        apiClient.platform.listAcademies(),
+        apiClient.platform.getMetrics(),
+      ])
+        .then(([apps, list, m]) => {
+          setApplications(apps);
+          setAcademies(list);
+          setMetrics(m);
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener(APPLICATIONS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(APPLICATIONS_CHANGED_EVENT, onChange);
+  }, [isPlatformStaff]);
+
   // Handle Suspend / Reactivate Academy with accessible Modal
   const handleToggleStatus = (academy: PlatformAcademyItem) => {
     const newStatus = academy.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
@@ -228,43 +252,20 @@ function PlatformSuperAdminContent() {
   };
 
   // Handle Support Access with accessible Modal
-  const handleSupportAccess = (academy: PlatformAcademyItem) => {
-    setPromptConfig({
-      isOpen: true,
-      title:
-        locale === 'ar' ? `طلب جلسة دعم فني: ${academy.name}` : `Support Access: ${academy.name}`,
-      description:
-        locale === 'ar'
-          ? 'جلسة الدعم مؤقتة ومسجلة في سجل الأمان المركزي لمساعدة إدارة الأكاديمية.'
-          : 'Temporary support session logged in the central security audit trail.',
-      inputLabel:
-        locale === 'ar' ? 'سبب طلب جلسة الدعم (10 أحرف على الأقل)' : 'Reason for support session',
-      defaultValue:
-        locale === 'ar'
-          ? 'معالجة تذكرة دعم فني بطلب من مالك الأكاديمية'
-          : 'Resolving support ticket requested by academy owner',
-      requireInput: true,
-      confirmText: locale === 'ar' ? 'بدء جلسة الدعم' : 'Initiate Session',
-      onConfirm: async (reason) => {
-        setActionLoading(academy.id);
-        try {
-          const res = await apiClient.platform.requestSupportAccess(academy.id, {
-            reason: reason || 'Resolving support ticket requested by academy owner',
-          });
-          toast.success(
-            locale === 'ar'
-              ? `تم تفعيل جلسة الدعم الفني بنجاح حتى: ${new Date(res.expiresAt).toLocaleTimeString()}`
-              : `Support session authorized until: ${new Date(res.expiresAt).toLocaleTimeString()}`,
-          );
-          await loadData();
-        } catch (err: unknown) {
-          toast.error((err as Error)?.message || 'Failed');
-        } finally {
-          setActionLoading(null);
-        }
-      },
-      onClose: () => setPromptConfig(null),
-    });
+  // Opens the academy to work inside it, as the academy switcher does (the switch is recorded in the audit log).
+  const handleOpenAcademy = async (academy: PlatformAcademyItem) => {
+    setActionLoading(academy.id);
+    try {
+      await switchTenant(academy.id);
+      router.push('/dashboard');
+    } catch (err: unknown) {
+      toast.error(
+        (err as Error)?.message ||
+          (locale === 'ar' ? 'معرفناش نفتح الأكاديمية' : 'Could not open the academy'),
+      );
+    } finally {
+      setActionLoading(null);
+    }
   };
 
   // Handle Change SaaS Plan for Academy
@@ -513,7 +514,7 @@ function PlatformSuperAdminContent() {
             isLoading={isLoading}
             actionLoading={actionLoading}
             onToggleStatus={handleToggleStatus}
-            onSupportAccess={handleSupportAccess}
+            onOpenAcademy={(academy) => void handleOpenAcademy(academy)}
             onEditPlan={(academy) => {
               setEditingAcademy(academy);
               setSelectedPlanCode(academy.planCode || 'PRO');

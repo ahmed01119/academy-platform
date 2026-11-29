@@ -1,6 +1,7 @@
 'use client';
 
 import { NotificationListSkeleton } from '@/components/ui/skeleton';
+import { NOTIFICATIONS_CHANGED_EVENT } from '@/features/realtime/realtime-events';
 import { localizeNotification } from '@/features/notifications/localize-notification';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -87,26 +88,32 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
     fetchCount();
     const interval = setInterval(fetchCount, 30000);
     const handleRefresh = () => fetchCount();
-    window.addEventListener('refresh-notifications', handleRefresh);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, handleRefresh);
     return () => {
       mounted = false;
       clearInterval(interval);
-      window.removeEventListener('refresh-notifications', handleRefresh);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, handleRefresh);
     };
   }, [user]);
 
-  // Fetch full notifications list when opened
+  // Fetch full notifications list when opened, and again on a live update while it stays open
   useEffect(() => {
     if (!isNotificationsOpen || !user) return;
-    setIsLoadingNotifications(true);
-    api.notifications
-      .list({ limit: 8 })
-      .then((res) => {
-        setNotifications(res.items);
-        setUnreadCount(res.unreadCount);
-      })
-      .catch(() => {})
-      .finally(() => setIsLoadingNotifications(false));
+    const loadList = (showLoading: boolean) => {
+      if (showLoading) setIsLoadingNotifications(true);
+      api.notifications
+        .list({ limit: 8 })
+        .then((res) => {
+          setNotifications(res.items);
+          setUnreadCount(res.unreadCount);
+        })
+        .catch(() => {})
+        .finally(() => setIsLoadingNotifications(false));
+    };
+    loadList(true);
+    const onChange = () => loadList(false);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
   }, [isNotificationsOpen, user]);
 
   const handleMarkAllRead = async () => {

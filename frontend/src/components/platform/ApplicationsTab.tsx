@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocale } from '@/contexts/locale-context';
 import apiClient from '@/api/client';
 import { useToast } from '../ui/Toast';
@@ -64,6 +64,21 @@ export function ApplicationsTab({
     const matchesStatus = statusFilter === 'ALL' || app.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  // Another platform admin reviewed the application open in the form (the list reloads live, owner decision
+  // 2026-11-29): close the form and say who did it, instead of deciding on an old copy.
+  useEffect(() => {
+    // While this admin's own decision is being saved, the change is theirs.
+    if (!reviewingApp || isSubmitting) return;
+    const latest = applications.find((a) => a.id === reviewingApp.id);
+    if (!latest || latest.updatedAt === reviewingApp.updatedAt) return;
+    setReviewingApp(null);
+    toast.info(
+      locale === 'ar'
+        ? `${latest.reviewedByName ?? 'مشرف تاني'} راجع طلب «${latest.academyName}» دلوقتي.`
+        : `${latest.reviewedByName ?? 'Another admin'} just reviewed "${latest.academyName}".`,
+    );
+  }, [applications, reviewingApp, isSubmitting, locale, toast]);
 
   const handleOpenReview = (app: AcademyApplicationItem) => {
     setReviewingApp(app);
@@ -277,6 +292,21 @@ export function ApplicationsTab({
                   </span>
                   {app.notes}
                 </div>
+              )}
+
+              {app.reviewedByName && app.reviewedAt && (
+                <p className="text-xs text-(--text-muted)">
+                  {locale === 'ar' ? 'راجعه: ' : 'Reviewed by: '}
+                  <bdi className="font-semibold text-(--text-main)">{app.reviewedByName}</bdi>
+                  {locale === 'ar' ? '، ' : ', '}
+                  <bdi>
+                    {new Date(app.reviewedAt).toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                      numberingSystem: 'latn',
+                    })}
+                  </bdi>
+                </p>
               )}
 
               {app.reviewNotes && (

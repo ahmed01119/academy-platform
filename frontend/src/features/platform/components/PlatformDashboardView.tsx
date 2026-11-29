@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { APPLICATIONS_CHANGED_EVENT } from '@/features/realtime/realtime-events';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -47,6 +48,10 @@ export function PlatformDashboardView({ locale }: PlatformDashboardViewProps) {
 
   useEffect(() => {
     void load();
+    // New or reviewed applications show here at once (owner decision 2026-11-29).
+    const onChange = () => void load();
+    window.addEventListener(APPLICATIONS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(APPLICATIONS_CHANGED_EVENT, onChange);
   }, [load]);
 
   const academies = useMemo(() => {

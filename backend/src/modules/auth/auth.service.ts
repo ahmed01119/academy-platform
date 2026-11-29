@@ -175,31 +175,14 @@ export class AuthService {
       throw err;
     }
 
-    // Notify Super Admins & Platform Owners
-    try {
-      const platformStaff = await this.prisma.user.findMany({
-        where: {
-          OR: [{ isPlatformSuperAdmin: true }, { isPlatformOwner: true }],
-          isSuspended: false,
-        },
-        select: { id: true },
-      });
-
-      for (const admin of platformStaff) {
-        await this.notificationsService.createNotification({
-          userId: admin.id,
-          senderUserId: result.user.id,
-          type: 'ACADEMY_APPLICATION',
-          title: 'New Academy Application',
-          body: `"${dto.academyName}" submitted a registration application for review.`,
-          href: '/platform?tab=applications',
-        });
-      }
-    } catch (e) {
-      this.logger.warn(
-        `Failed to notify platform admins of new application: ${(e as Error)?.message}`,
-      );
-    }
+    // Every platform admin and owner, at the same time (owner decision 2026-11-29).
+    await this.notificationsService.notifyPlatformStaff({
+      senderUserId: result.user.id,
+      type: 'ACADEMY_APPLICATION',
+      title: 'New Academy Application',
+      body: `"${dto.academyName}" submitted a registration application for review.`,
+      href: '/platform?tab=applications',
+    });
 
     // Send confirmation email to applicant
     try {

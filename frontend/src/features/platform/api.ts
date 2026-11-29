@@ -178,9 +178,12 @@ export const platformApi = {
     });
   },
 
-  async listAcademyApplications(status?: string): Promise<AcademyApplicationItem[]> {
+  async listAcademyApplications(
+    status?: string,
+    options?: { fresh?: boolean },
+  ): Promise<AcademyApplicationItem[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-    return request(`/platform/applications${qs}`, { method: 'GET' });
+    return request(`/platform/applications${qs}`, { method: 'GET', skipCache: options?.fresh });
   },
 
   async reviewAcademyApplication(

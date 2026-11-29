@@ -91,28 +91,14 @@ export class ApplicationReplyService {
   }
 
   private async notifyPlatformAdmins(request: ReplyRow): Promise<void> {
-    try {
-      const admins = await this.prisma.user.findMany({
-        where: {
-          OR: [{ isPlatformSuperAdmin: true }, { isPlatformOwner: true }],
-          isSuspended: false,
-        },
-        select: { id: true },
-      });
-      for (const admin of admins) {
-        await this.notifications.createNotification({
-          userId: admin.id,
-          senderUserId: request.applicant_user_id,
-          type: 'ACADEMY_APPLICATION',
-          title: 'Academy applicant replied',
-          body: `"${request.academy_name}" answered the requested details and is waiting for review again.`,
-          href: '/platform?tab=applications',
-        });
-      }
-    } catch (err) {
-      // The reply is stored; a failed notification must not undo it.
-      this.logger.warn(`Could not notify platform admins of a reply: ${(err as Error)?.message}`);
-    }
+    // The reply is stored; notifying never throws, so it cannot undo it.
+    await this.notifications.notifyPlatformStaff({
+      senderUserId: request.applicant_user_id,
+      type: 'ACADEMY_APPLICATION',
+      title: 'Academy applicant replied',
+      body: `"${request.academy_name}" answered the requested details and is waiting for review again.`,
+      href: '/platform?tab=applications',
+    });
   }
 
   /** Splits and checks a token. Throws 400 TOKEN_INVALID (forged, malformed) or TOKEN_EXPIRED. */

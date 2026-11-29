@@ -18,6 +18,7 @@ import { PortalModule } from './modules/portal/portal.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { RealtimeModule } from './modules/realtime/realtime.module';
 import { EmailModule } from './modules/email/email.module';
 
 /**
@@ -47,6 +48,7 @@ import { EmailModule } from './modules/email/email.module';
     FinanceModule,
     PaymentsModule,
     NotificationsModule,
+    RealtimeModule,
   ],
 })
 export class AppModule {}

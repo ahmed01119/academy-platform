@@ -1218,6 +1218,24 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
   an e-mail that already has an account is 409 `EMAIL_ALREADY_EXISTS`; either way nothing is left behind.
 - DB checks CA-01..05 in `tests/platform-create-academy.sql` (CI).
 
+## 9zb. Live updates for platform admins; "open academy" (owner decision 2026-11-29)
+
+- Live updates: `GET /v1/realtime/stream` (server-sent events, JWT) pushes "something changed" — `notification`
+  (a notification was created for this user) and `applications` (an academy application was submitted, reviewed or
+  answered) — never data; pages reload through the usual API. `RealtimeService` delivers through Redis pub/sub when
+  configured (every API instance), else on its instance. Streams end every 10 minutes and reopen (sign-in checked
+  again); a 25 s heartbeat keeps proxies open. The web proxy (`app/v1/[...path]/route.ts`) streams `text/event-stream`
+  answers instead of buffering them. `RealtimeUpdates` (root layout) keeps one stream per signed-in tab, renews an
+  expired sign-in before reopening, and reloads what was missed after a drop or when the tab comes back.
+- Notifications to platform staff go through `NotificationsService.notifyPlatformStaff`: each admin on their own (one
+  failure no longer skips the rest) — new application, applicant reply, and now a review ("X approved / rejected /
+  sent back ... by NAME", not sent to the reviewer). Applications show "reviewed by NAME, time"
+  (`reviewedByName`); a review form open on an application another admin just reviewed closes and says who did it.
+- The academies list's "support session" button (it only wrote an audit entry and gave no access) is replaced by
+  "open academy" (same as the academy switcher, audited as PLATFORM_ACADEMY_OPENED). The support-access endpoint is
+  kept unchanged for API compatibility.
+- Verify on Railway after deploy: the stream passes Railway's edge (local test: another admin saw a review in 0.9 s).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

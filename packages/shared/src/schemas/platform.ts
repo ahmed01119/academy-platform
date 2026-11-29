@@ -262,6 +262,8 @@ export const AcademyApplicationItemSchema = z.object({
   status: ApplicationStatusSchema,
   reviewNotes: z.string().nullable().optional(),
   reviewedByUserId: z.string().uuid().nullable().optional(),
+  /** Who reviewed it last (owner decision 2026-11-29: every platform admin sees who handled a request). */
+  reviewedByName: z.string().nullable().optional(),
   reviewedAt: z.string().or(z.date()).nullable().optional(),
   provisionedTenantId: z.string().uuid().nullable().optional(),
   /** The applicant's latest answer to a "more details" request, sent from the e-mailed reply link. */

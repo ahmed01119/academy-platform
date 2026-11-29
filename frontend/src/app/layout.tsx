@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import { DEFAULT_LOCALE, LOCALE_DIRECTION, type SupportedLocale } from '@academy/shared';
 import { AuthProvider } from '@/contexts/auth-context';
+import { RealtimeUpdates } from '@/features/realtime/RealtimeUpdates';
 import { ThemeProvider } from '@/contexts/theme-context';
 import { LocaleProvider } from '@/contexts/locale-context';
 import {
@@ -87,6 +88,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <ThemeProvider>
           <LocaleProvider initialLocale={locale}>
             <AuthProvider>
+              <RealtimeUpdates />
               <ToastProvider>
                 <ConfirmProvider>{children}</ConfirmProvider>
                 <ServiceWorkerRegistrar />

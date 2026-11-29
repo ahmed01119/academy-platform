@@ -1,4 +1,5 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { RealtimeService } from '../realtime/realtime.service';
 import { PrismaService } from '../database/prisma.service';
 import { singleRow } from '../../common/db-function-error';
 import type { NotificationType } from '@academy/shared';
@@ -32,7 +33,11 @@ export interface ListNotificationsOptions {
  */
 @Injectable()
 export class NotificationsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(NotificationsService.name);
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(RealtimeService) private readonly realtime?: RealtimeService,
+  ) {}
 
   async listUserNotifications(
     userId: string,
@@ -107,6 +112,45 @@ export class NotificationsService {
    * (and the tenant, for tenant notifications); the function then verifies that the sender may notify the recipient
    * and validates type, text and link. Returns the new notification's id.
    */
+  /**
+   * Notifies every active platform admin and owner, each on their own (one failure never skips the others), and
+   * tells all their open pages that the academy applications changed (owner decision 2026-11-29: everyone sees a new
+   * or reviewed application at the same time). `exceptUserId` gets no notification (the reviewer) but their pages
+   * still refresh. Never throws; returns how many notifications were created.
+   */
+  async notifyPlatformStaff(
+    dto: Omit<CreateNotificationDto, 'userId' | 'tenantId'> & { exceptUserId?: string },
+  ): Promise<number> {
+    let staff: Array<{ id: string }> = [];
+    try {
+      staff = await this.prisma.user.findMany({
+        where: {
+          OR: [{ isPlatformSuperAdmin: true }, { isPlatformOwner: true }],
+          isSuspended: false,
+        },
+        select: { id: true },
+      });
+    } catch (err) {
+      this.logger.warn(`Could not list platform staff to notify: ${(err as Error)?.message}`);
+    }
+    const { exceptUserId, ...notification } = dto;
+    let created = 0;
+    for (const member of staff) {
+      if (member.id === exceptUserId) continue;
+      try {
+        await this.createNotification({ ...notification, userId: member.id });
+        created++;
+      } catch (err) {
+        this.logger.warn(`Could not notify platform user ${member.id}: ${(err as Error)?.message}`);
+      }
+    }
+    this.realtime?.publish(
+      [...staff.map((m) => m.id), ...(exceptUserId ? [exceptUserId] : [])],
+      'applications',
+    );
+    return created;
+  }
+
   async createNotification(dto: CreateNotificationDto): Promise<{ id: string }> {
     const insert = async (
       tx: Parameters<Parameters<PrismaService['withAuthLookupTransaction']>[1]>[0],
@@ -119,11 +163,14 @@ export class NotificationsService {
       return { id: singleRow(rows).id };
     };
 
-    return dto.tenantId
+    const created = await (dto.tenantId
       ? this.prisma.withTenantTransaction(
           { tenantId: dto.tenantId, actorUserId: dto.senderUserId },
           insert,
         )
-      : this.prisma.withAuthLookupTransaction({ actorUserId: dto.senderUserId }, insert);
+      : this.prisma.withAuthLookupTransaction({ actorUserId: dto.senderUserId }, insert));
+    // Committed: the recipient's open pages refresh their bell now (owner decision 2026-11-29).
+    this.realtime?.publish([dto.userId], 'notification');
+    return created;
   }
 }

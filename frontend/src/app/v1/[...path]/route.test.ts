@@ -186,3 +186,19 @@ describe('V1 API Proxy Runtime Route Handler', () => {
     });
   });
 });
+
+describe('live updates through the proxy (owner decision 2026-11-29)', () => {
+  it('streams server-sent events instead of buffering them', async () => {
+    const { isEventStream, REALTIME_STREAM_PATH } = await import('./route');
+    const res = (type: string, ok = true) => ({
+      ok,
+      headers: new Headers({ 'content-type': type }),
+    });
+    expect(REALTIME_STREAM_PATH).toBe('realtime/stream');
+    expect(isEventStream(res('text/event-stream'))).toBe(true);
+    expect(isEventStream(res('text/event-stream; charset=utf-8'))).toBe(true);
+    expect(isEventStream(res('application/json; charset=utf-8'))).toBe(false);
+    // A refused stream (401 JSON) is passed on whole, as any other answer.
+    expect(isEventStream(res('text/event-stream', false))).toBe(false);
+  });
+});

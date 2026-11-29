@@ -65,3 +65,26 @@ describe('localizeNotification', () => {
     });
   });
 });
+
+describe('reviewed application notice (owner decision 2026-11-29)', () => {
+  it('says in Arabic who reviewed which application', () => {
+    expect(
+      localizeNotification(
+        {
+          title: 'Academy application reviewed',
+          body: '"Elite Padel Club" was approved by Ms AM.',
+        },
+        'ar',
+      ),
+    ).toEqual({ title: 'تمت مراجعة طلب أكاديمية', body: 'Ms AM اعتمد طلب «Elite Padel Club».' });
+    expect(
+      localizeNotification(
+        {
+          title: 'Academy application reviewed',
+          body: '"X" was sent back for more details by Mona.',
+        },
+        'ar',
+      ).body,
+    ).toBe('Mona طلب تفاصيل أكتر في طلب «X».');
+  });
+});

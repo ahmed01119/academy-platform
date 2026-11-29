@@ -8,14 +8,15 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import type { PlatformAcademyItem } from '@academy/shared';
-import { Building2, KeyRound, ShieldAlert, Layers, Plus } from 'lucide-react';
+import { Building2, LogIn, ShieldAlert, Layers, Plus } from 'lucide-react';
 
 export interface PlatformAcademiesTabProps {
   academies: PlatformAcademyItem[];
   isLoading: boolean;
   actionLoading: string | null;
   onToggleStatus: (academy: PlatformAcademyItem) => void;
-  onSupportAccess: (academy: PlatformAcademyItem) => void;
+  /** Works inside the academy (owner decision 2026-11-29; replaces the record-only support session). */
+  onOpenAcademy: (academy: PlatformAcademyItem) => void;
   onEditPlan: (academy: PlatformAcademyItem) => void;
   /** Opens the new-academy form (owner decision 2026-11-29). */
   onCreateAcademy: () => void;
@@ -26,7 +27,7 @@ export function PlatformAcademiesTab({
   isLoading,
   actionLoading,
   onToggleStatus,
-  onSupportAccess,
+  onOpenAcademy,
   onEditPlan,
   onCreateAcademy,
 }: PlatformAcademiesTabProps) {
@@ -109,11 +110,11 @@ export function PlatformAcademiesTab({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => onSupportAccess(item)}
+            onClick={() => onOpenAcademy(item)}
             disabled={actionLoading === item.id}
-            startIcon={<KeyRound className="w-3.5 h-3.5" />}
+            startIcon={<LogIn className="w-3.5 h-3.5" />}
           >
-            {isAr ? 'دخول الدعم' : 'Support Access'}
+            {isAr ? 'فتح الأكاديمية' : 'Open academy'}
           </Button>
 
           <Button

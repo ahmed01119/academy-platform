@@ -15,11 +15,12 @@ export const notificationsApi = {
     if (params?.limit) query.set('limit', String(params.limit));
     if (params?.offset) query.set('offset', String(params.offset));
     const qs = query.toString() ? `?${query.toString()}` : '';
-    return request(`/notifications${qs}`, { method: 'GET' });
+    return request(`/notifications${qs}`, { method: 'GET', skipCache: true });
   },
 
   async getUnreadCount(): Promise<{ unreadCount: number }> {
-    return request('/notifications/unread-count', { method: 'GET' });
+    // Never from the short GET cache: live updates ask for the new count right away.
+    return request('/notifications/unread-count', { method: 'GET', skipCache: true });
   },
 
   async markRead(id: string): Promise<AppNotificationItem> {

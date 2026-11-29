@@ -79,6 +79,13 @@ const PLATFORM_FUNCTION_MESSAGES = {
 type PlatformFunctionError = keyof typeof PLATFORM_FUNCTION_MESSAGES;
 const PLATFORM_FUNCTION_ERRORS = Object.keys(PLATFORM_FUNCTION_MESSAGES) as PlatformFunctionError[];
 
+/** How a review reads in the other platform admins' notification (translated on screen). */
+const REVIEW_OUTCOME_TEXT: Record<ReviewAcademyApplicationRequest['status'], string> = {
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  MORE_INFO_REQUESTED: 'sent back for more details',
+};
+
 /** A created account and whether its sign-in details reached the person's inbox. */
 export interface ProvisionedAccountResponse {
   success: boolean;
@@ -1533,6 +1540,7 @@ export class PlatformService {
         orderBy: { createdAt: 'desc' },
         include: {
           applicant: { select: { name: true } },
+          reviewedBy: { select: { name: true } },
         },
       });
 
@@ -1550,6 +1558,7 @@ export class PlatformService {
         status: app.status as ApplicationStatus,
         reviewNotes: app.reviewNotes,
         reviewedByUserId: app.reviewedByUserId,
+        reviewedByName: app.reviewedBy?.name ?? null,
         reviewedAt: app.reviewedAt?.toISOString() ?? null,
         provisionedTenantId: app.provisionedTenantId,
         applicantReply: app.applicantReply,
@@ -1614,7 +1623,10 @@ export class PlatformService {
         dto.status === 'APPROVED'
           ? await tx.academyApplication.findUniqueOrThrow({
               where: { id: applicationId },
-              include: { applicant: { select: { name: true } } },
+              include: {
+                applicant: { select: { name: true } },
+                reviewedBy: { select: { name: true } },
+              },
             })
           : await tx.academyApplication.update({
               where: { id: applicationId },
@@ -1624,7 +1636,10 @@ export class PlatformService {
                 reviewedByUserId: actorUserId,
                 reviewedAt: new Date(),
               },
-              include: { applicant: { select: { name: true } } },
+              include: {
+                applicant: { select: { name: true } },
+                reviewedBy: { select: { name: true } },
+              },
             });
 
       await this.auditService.logEvent({
@@ -1654,6 +1669,7 @@ export class PlatformService {
           status: updated.status as ApplicationStatus,
           reviewNotes: updated.reviewNotes,
           reviewedByUserId: updated.reviewedByUserId,
+          reviewedByName: updated.reviewedBy?.name ?? null,
           reviewedAt: updated.reviewedAt?.toISOString() ?? null,
           provisionedTenantId: updated.provisionedTenantId,
           applicantReply: updated.applicantReply,
@@ -1780,6 +1796,17 @@ export class PlatformService {
         `Failed to dispatch application notification: ${notifErr?.message ?? notifErr}`,
       );
     }
+
+    // The other platform admins learn who handled it, and every open list refreshes (owner decision 2026-11-29).
+    const outcome = REVIEW_OUTCOME_TEXT[dto.status];
+    await this.notificationsService.notifyPlatformStaff({
+      senderUserId: actorUserId,
+      exceptUserId: actorUserId,
+      type: 'ACADEMY_APPLICATION',
+      title: 'Academy application reviewed',
+      body: `"${result.academyName}" was ${outcome} by ${result.item.reviewedByName ?? 'a platform admin'}.`,
+      href: '/platform?tab=applications',
+    });
 
     return result.item;
   }

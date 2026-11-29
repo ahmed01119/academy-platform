@@ -56,7 +56,7 @@ describe('PlatformService', () => {
   let mockPrisma: { withPlatformAdminTransaction: MockFn; $executeRaw: MockFn };
   let mockAudit: { logEvent: MockFn; recordEvent: MockFn };
   let mockHealth: { getPlatformHealth: MockFn };
-  let mockNotifications: { createNotification: MockFn };
+  let mockNotifications: { createNotification: MockFn; notifyPlatformStaff: MockFn };
   let mockEmail: {
     sendPlatformAdminInvite: MockFn;
     sendAcademyApproved: MockFn;
@@ -141,6 +141,7 @@ describe('PlatformService', () => {
     };
     mockNotifications = {
       createNotification: vi.fn().mockResolvedValue({ id: 'notif-1' }),
+      notifyPlatformStaff: vi.fn().mockResolvedValue(1),
     };
     mockEmail = {
       sendPlatformAdminInvite: vi.fn().mockResolvedValue(true),
@@ -615,6 +616,7 @@ describe('PlatformService', () => {
         notes: null,
         reviewNotes: null,
         reviewedByUserId: actorUserId,
+        reviewedBy: { name: 'Ms AM' },
         reviewedAt: new Date(),
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -636,6 +638,15 @@ describe('PlatformService', () => {
           userId: targetUserId,
           senderUserId: actorUserId,
           tenantId: academyId,
+        }),
+      );
+      // The other platform admins learn who approved it (owner decision 2026-11-29); the reviewer is not notified.
+      expect(res.reviewedByName).toBe('Ms AM');
+      expect(mockNotifications.notifyPlatformStaff).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exceptUserId: actorUserId,
+          title: 'Academy application reviewed',
+          body: expect.stringContaining('was approved by Ms AM'),
         }),
       );
     });
