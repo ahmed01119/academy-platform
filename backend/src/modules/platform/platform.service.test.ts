@@ -443,7 +443,9 @@ describe('PlatformService', () => {
           deliveryStatus: 'SENT',
         });
         expect(mockPrisma.withPlatformAdminTransaction).toHaveBeenCalledTimes(1);
-        expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain('public.platform_provision_account');
+        expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain(
+          'public.platform_provision_account',
+        );
         expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([
           'mona@example.test',
           'Mona Owner',
@@ -474,7 +476,10 @@ describe('PlatformService', () => {
           createdByName: 'Platform Owner',
         });
         expect(mockAudit.logEvent).toHaveBeenCalledWith(
-          expect.objectContaining({ action: 'PLATFORM_ACADEMY_CREATED', resourceId: 'new-tenant-id' }),
+          expect.objectContaining({
+            action: 'PLATFORM_ACADEMY_CREATED',
+            resourceId: 'new-tenant-id',
+          }),
         );
       });
 

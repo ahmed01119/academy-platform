@@ -71,7 +71,8 @@ const PLATFORM_FUNCTION_MESSAGES = {
   PLATFORM_ROLE_INVALID: 'Unknown platform role',
   EMAIL_INVALID: 'A valid e-mail address is required',
   NAME_INVALID: 'A name of at most 120 characters is required',
-  ACADEMY_DATA_INVALID: 'An academy name and a link of lowercase letters, digits and dashes are required',
+  ACADEMY_DATA_INVALID:
+    'An academy name and a link of lowercase letters, digits and dashes are required',
   ACADEMY_SLUG_TAKEN: 'This academy link is already used by another academy or application',
   OWNER_NOT_FOUND: "The owner's account was not found",
 } as const;
@@ -1490,14 +1491,12 @@ export class PlatformService {
     // The academy's sport becomes its main sport, in the new academy's own context (as for an approved application).
     // A failure here only leaves the academy on football, which the owner can change in the settings.
     try {
-      await this.prisma.withTenantTransaction(
-        { tenantId: created.tenantId, actorUserId },
-        (tx) =>
-          tx.tenantSport.upsert({
-            where: { tenantId_sport: { tenantId: created.tenantId, sport: dto.sport } },
-            create: { tenantId: created.tenantId, sport: dto.sport, isPrimary: true },
-            update: { isPrimary: true },
-          }),
+      await this.prisma.withTenantTransaction({ tenantId: created.tenantId, actorUserId }, (tx) =>
+        tx.tenantSport.upsert({
+          where: { tenantId_sport: { tenantId: created.tenantId, sport: dto.sport } },
+          create: { tenantId: created.tenantId, sport: dto.sport, isPrimary: true },
+          update: { isPrimary: true },
+        }),
       );
     } catch (err) {
       this.logger.warn(
@@ -1513,7 +1512,12 @@ export class PlatformService {
       academyName: dto.academyName,
     });
 
-    return { success: true, tenantId: created.tenantId, ownerUserId: created.ownerUserId, ...delivery };
+    return {
+      success: true,
+      tenantId: created.tenantId,
+      ownerUserId: created.ownerUserId,
+      ...delivery,
+    };
   }
 
   /**
