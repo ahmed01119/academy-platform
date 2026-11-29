@@ -15,6 +15,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { api, apiClient } from '@/api/client';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useToast } from '@/components/ui/Toast';
 import type { AcademyProfile, UpdateAcademySettings } from '@academy/shared';
 import { InitialPasswordField, isInitialPasswordValid } from '@/components/ui/InitialPasswordField';
 import {
@@ -62,6 +63,7 @@ function SettingsContent() {
   const { locale, setLocale, t } = useLocale();
   const { theme, setTheme } = useTheme();
   const requestConfirmation = useConfirm();
+  const { toast } = useToast();
   const ar = locale === 'ar';
 
   const [activeTab, setActiveTab] = useState<'profile' | 'staff' | 'preferences'>(() => {
@@ -131,7 +133,18 @@ function SettingsContent() {
   const setMainSport = (code: SportCode) =>
     setSports((prev) => [code, ...prev.filter((s) => s !== code)]);
 
-  useAccessGuard('admin');
+  // An academy's settings: platform staff open an academy first (owner decision 2026-11-29).
+  useAccessGuard('academy-admin', {
+    onForbidden: () => {
+      if (user && !activeTenant && (user.isPlatformSuperAdmin || user.isPlatformOwner)) {
+        toast.info(
+          ar
+            ? 'اختاري الأكاديمية الأول، وبعدين افتحي إعداداتها'
+            : 'Choose an academy first, then open its settings',
+        );
+      }
+    },
+  });
 
   const loadData = useCallback(async () => {
     if (!user || !activeTenant) {

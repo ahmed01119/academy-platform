@@ -18,7 +18,6 @@ import {
   Search,
   ChevronDown,
   LogOut,
-  Settings,
   Sparkles,
   ChevronRight,
   ShieldAlert,
@@ -446,15 +445,6 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
                     >
                       <User className="h-3.5 w-3.5 text-(--text-muted)" />
                       <span>{locale === 'ar' ? 'حسابي الشخصي' : 'My Account'}</span>
-                    </Link>
-
-                    <Link
-                      href="/settings"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-(--text-main) hover:bg-(--bg-surface-subtle) transition-colors"
-                    >
-                      <Settings className="h-3.5 w-3.5 text-(--text-muted)" />
-                      <span>{t('nav.settings', 'الإعدادات')}</span>
                     </Link>
 
                     <button

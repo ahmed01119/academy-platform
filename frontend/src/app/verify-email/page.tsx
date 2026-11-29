@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useLocale } from '@/contexts/locale-context';
+import { useAuth } from '@/contexts/auth-context';
 import { api, getErrorMessage } from '@/api/client';
 import { useCooldown } from '@/hooks/useCooldown';
 import { AuthPageLayout, AuthPageSuspense } from '@/features/auth/components/AuthPageLayout';
@@ -22,6 +23,15 @@ const RESEND_COOLDOWN_SECONDS = 60;
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const { locale } = useLocale();
+  const { user, refreshUser } = useAuth();
+  const isAr = locale === 'ar';
+  /**
+   * Opened from "my account" (owner decision 2026-11-29): the address is known, so the page shows the steps and sends
+   * the link to it with one button.
+   */
+  const knownEmail = (searchParams.get('email') ?? user?.email ?? '').trim();
+  const hasLinkToken = Boolean(searchParams.get('token'));
+  const stepsMode = Boolean(knownEmail) && !hasLinkToken;
 
   const [token, setToken] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
@@ -29,7 +39,7 @@ function VerifyEmailContent() {
   const [error, setError] = useState<string | null>(null);
 
   // Resend state
-  const [resendEmail, setResendEmail] = useState('');
+  const [resendEmail, setResendEmail] = useState(knownEmail);
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState<string | null>(null);
   const [resendError, setResendError] = useState<string | null>(null);
@@ -52,6 +62,8 @@ function VerifyEmailContent() {
       try {
         await api.auth.verifyEmail(tokenToVerify.trim());
         setSuccess(true);
+        // A signed-in user's account page shows the new state right away.
+        if (user) void refreshUser();
       } catch (err: unknown) {
         setError(
           getErrorMessage(
@@ -65,7 +77,7 @@ function VerifyEmailContent() {
         setIsVerifying(false);
       }
     },
-    [locale],
+    [locale, user, refreshUser],
   );
 
   // Read token from search params and auto-verify
@@ -82,8 +94,8 @@ function VerifyEmailContent() {
     performVerification(token);
   };
 
-  const handleResend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleResend = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (cooldown > 0 || isResending) return;
 
     setIsResending(true);
@@ -122,8 +134,18 @@ function VerifyEmailContent() {
           ? 'تفعيل وتأكيد حسابك على منصة سبورتكسس الرياضية'
           : 'Activate and verify your Sportexus account'
       }
+      // After success the page's main button already leads on (no second link to the same place).
       footer={
-        <BackToSignInLink label={locale === 'ar' ? 'العودة إلى تسجيل الدخول' : 'Back to sign in'} />
+        success ? undefined : user ? (
+          <Link
+            href="/account"
+            className="text-xs font-medium text-(--text-sub) hover:text-(--accent-primary)"
+          >
+            {isAr ? 'الرجوع لحسابي' : 'Back to my account'}
+          </Link>
+        ) : (
+          <BackToSignInLink label={isAr ? 'العودة إلى تسجيل الدخول' : 'Back to sign in'} />
+        )
       }
     >
       {/* Loading state during verification */}
@@ -156,15 +178,111 @@ function VerifyEmailContent() {
               : 'Your account is now fully verified and activated. You can sign in and start using the platform.'}
           </AuthAlert>
 
-          <Link href="/login" className={AUTH_PRIMARY_ACTION}>
-            <span>{locale === 'ar' ? 'الانتقال إلى تسجيل الدخول' : 'Proceed to Sign In'}</span>
+          <Link href={user ? '/account' : '/login'} className={AUTH_PRIMARY_ACTION}>
+            <span>
+              {user
+                ? isAr
+                  ? 'الرجوع لحسابي'
+                  : 'Back to my account'
+                : isAr
+                  ? 'الانتقال إلى تسجيل الدخول'
+                  : 'Proceed to Sign In'}
+            </span>
             <ArrowRight aria-hidden="true" className="h-4 w-4 rotate-180" />
           </Link>
         </div>
       )}
 
+      {/* Already confirmed (opened from the account page after confirming elsewhere) */}
+      {!success && !isVerifying && stepsMode && user?.isEmailVerified && (
+        <AuthAlert tone="success" size="panel" className="relative z-10">
+          {isAr
+            ? 'بريدك متأكد بالفعل، مفيش حاجة تانية مطلوبة.'
+            : 'Your e-mail is already verified.'}
+        </AuthAlert>
+      )}
+
+      {/* Steps (opened from "my account") */}
+      {!success && !isVerifying && stepsMode && !user?.isEmailVerified && (
+        <div className="space-y-4 relative z-10 mb-6">
+          <ol className="space-y-3 text-sm text-(--text-main)">
+            <li className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-white">
+                1
+              </span>
+              <span>
+                {isAr
+                  ? 'دوسي «ابعتي رابط التأكيد»، وهنبعته على '
+                  : 'Press "Send the link"; it goes to '}
+                <b dir="ltr" className="block text-start">
+                  {knownEmail}
+                </b>
+              </span>
+            </li>
+            <li className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-white">
+                2
+              </span>
+              <span>
+                {isAr
+                  ? 'افتحي الإيميل (لو مش لاقياه بصّي في Spam) ودوسي على رابط التأكيد.'
+                  : 'Open the e-mail (check Spam too) and click the link.'}
+              </span>
+            </li>
+            <li className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-white">
+                3
+              </span>
+              <span>
+                {isAr
+                  ? 'الرابط هيفتح الصفحة دي ويأكّد بريدك لوحده.'
+                  : 'The link opens this page and confirms your e-mail.'}
+              </span>
+            </li>
+          </ol>
+
+          {resendError && (
+            <AuthAlert tone="error" size="compact">
+              {resendError}
+            </AuthAlert>
+          )}
+          {resendSuccess && (
+            <AuthAlert tone="success" size="compact">
+              {isAr ? 'اتبعت رابط التأكيد، افتحي إيميلك.' : 'The link was sent, check your e-mail.'}
+            </AuthAlert>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void handleResend()}
+            disabled={isResending || cooldown > 0}
+            className={AUTH_PRIMARY_ACTION}
+          >
+            {isResending ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : (
+              <Mail aria-hidden="true" className="h-4 w-4" />
+            )}
+            <span>
+              {cooldown > 0
+                ? isAr
+                  ? `تقدري تبعتيه تاني بعد ${cooldown} ثانية`
+                  : `Send again in ${cooldown}s`
+                : resendSuccess
+                  ? isAr
+                    ? 'ابعتي الرابط تاني'
+                    : 'Send the link again'
+                  : isAr
+                    ? 'ابعتي رابط التأكيد'
+                    : 'Send the link'}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Error State or Manual Entry */}
-      {!success && !isVerifying && (
+      {/* Pasting the code by hand: only when not following the steps (the e-mail holds a link). */}
+      {!success && !isVerifying && !stepsMode && (
         <div className="space-y-6 relative z-10">
           {error && <AuthAlert tone="error">{error}</AuthAlert>}
 

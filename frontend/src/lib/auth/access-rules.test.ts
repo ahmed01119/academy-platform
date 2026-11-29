@@ -68,10 +68,22 @@ const LEGACY: Record<NamedRule, Legacy> = {
   // players/new, coach, guardian, player
   authenticated: ({ isLoading, user }) => (!isLoading && !user ? '/login' : null),
 
-  // attendance/reports, branches, dashboard, players, settings
+  // attendance/reports, branches, dashboard, players
   admin: ({ isLoading, user, activeTenant }) => {
     if (!isLoading) {
       if (!user) return '/login';
+      if (!canAccessAdminRoutes(user, activeTenant)) return getRoleHomeRoute(user, activeTenant);
+    }
+    return null;
+  },
+
+  // settings (2026-11-29): `admin`, but platform staff with no academy open choose one first
+  'academy-admin': ({ isLoading, user, activeTenant }) => {
+    if (!isLoading) {
+      if (!user) return '/login';
+      if (!activeTenant && (user.isPlatformSuperAdmin || user.isPlatformOwner)) {
+        return '/platform?tab=academies';
+      }
       if (!canAccessAdminRoutes(user, activeTenant)) return getRoleHomeRoute(user, activeTenant);
     }
     return null;
@@ -167,6 +179,24 @@ describe('resolveAccess behaviour', () => {
     for (const role of ['BRANCH_MANAGER', 'RECEPTIONIST', 'ACCOUNTANT', 'VIEWER'] as const) {
       expect(at('admin', USERS.staff, tenant(role)).status, role).toBe('redirect');
     }
+  });
+
+  it('academy-admin (settings): an academy must be open; platform staff choose one first (2026-11-29)', () => {
+    expect(at('academy-admin', USERS.superAdmin, null)).toMatchObject({
+      status: 'redirect',
+      to: '/platform?tab=academies',
+    });
+    expect(at('academy-admin', USERS.platformOwner, null)).toMatchObject({
+      to: '/platform?tab=academies',
+    });
+    // Inside an academy they opened (platform view, MANAGER rights) the settings are theirs to edit.
+    expect(
+      at('academy-admin', USERS.platformOwner, { ...tenant('MANAGER'), platformView: true }).status,
+    ).toBe('allowed');
+    for (const role of ['OWNER', 'MANAGER'] as const) {
+      expect(at('academy-admin', USERS.staff, tenant(role)).status).toBe('allowed');
+    }
+    expect(at('academy-admin', USERS.staff, tenant('COACH'))).toMatchObject({ to: '/coach' });
   });
 
   it('admin-or-coach: COACH and the admin are allowed', () => {

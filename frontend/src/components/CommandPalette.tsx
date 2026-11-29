@@ -36,6 +36,8 @@ interface CommandItem {
   anyOf?: readonly Permission[];
   /** Shown only to academy staff with admin pages (dashboard, settings), like the pages' 'admin' rule. */
   adminOnly?: boolean;
+  /** Only inside an open academy (its settings). */
+  needsAcademy?: boolean;
   superAdminOnly?: boolean;
 }
 
@@ -243,6 +245,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         locale === 'ar' ? 'الهوية وسياسات الحضور والاشتراك' : 'Identity, grace period & policies',
       href: '/settings',
       adminOnly: true,
+      needsAcademy: true,
       icon: <Settings className="w-4 h-4 text-slate-400" />,
     },
   ];
@@ -292,7 +295,8 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   // Only what this user may open, then what matches the query
   const permitted = (item: CommandItem) =>
     (!item.anyOf || canAny(user, activeTenant, item.anyOf)) &&
-    (!item.adminOnly || canAccessAdminRoutes(user, activeTenant));
+    (!item.adminOnly || canAccessAdminRoutes(user, activeTenant)) &&
+    (!item.needsAcademy || Boolean(activeTenant));
   const q = query.toLowerCase().trim();
   const filteredNav = baseNavigation.filter(
     (item) =>

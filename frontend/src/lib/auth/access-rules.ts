@@ -14,6 +14,11 @@ export type AccessRule =
   | 'authenticated'
   /** Academy staff with admin pages (`canAccessAdminRoutes`). Otherwise → role home. */
   | 'admin'
+  /**
+   * An academy's own admin pages (its settings): like `admin`, but an academy must be open. Platform staff with no
+   * academy open are sent to the academies list to choose one (owner decision 2026-11-29).
+   */
+  | 'academy-admin'
   /** Admin pages OR coach workspace (`canAccessAdminRoutes || canAccessCoachRoutes`). */
   | 'admin-or-coach'
   /** Platform Super Admin or Platform Owner. Anyone else (incl. signed out) → /dashboard. */
@@ -45,6 +50,8 @@ export type AccessDecision =
 
 const LOGIN_ROUTE = '/login';
 const DASHBOARD_ROUTE = '/dashboard';
+/** Where platform staff pick the academy to work in. */
+export const CHOOSE_ACADEMY_ROUTE = '/platform?tab=academies';
 
 export function resolveAccess(rule: AccessRule, state: AccessState): AccessDecision {
   const { isLoading, user, activeTenant } = state;
@@ -73,6 +80,14 @@ export function resolveAccess(rule: AccessRule, state: AccessState): AccessDecis
   switch (rule) {
     case 'authenticated':
       return { status: 'allowed' };
+
+    case 'academy-admin':
+      if (!activeTenant && (user.isPlatformSuperAdmin || user.isPlatformOwner)) {
+        return { status: 'redirect', to: CHOOSE_ACADEMY_ROUTE, reason: 'forbidden' };
+      }
+      return canAccessAdminRoutes(user, activeTenant)
+        ? { status: 'allowed' }
+        : { status: 'redirect', to: getRoleHomeRoute(user, activeTenant), reason: 'forbidden' };
 
     case 'admin':
       return canAccessAdminRoutes(user, activeTenant)

@@ -1194,6 +1194,18 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - Same pass: the platform page title is "إدارة المنصة", the system health card follows the language, and filter
   fields have names and labels (browser "issues").
 
+## 9z. Academy settings inside an academy; e-mail confirmation steps (owner decision 2026-11-29)
+
+- Academy settings need an open academy: new page rule `academy-admin` (`lib/auth/access-rules.ts`). Platform staff
+  with no academy open are sent to `/platform?tab=academies` with a "choose an academy first" message; inside an
+  academy they opened (platform view) the settings load and save as before. The settings link left the user menu (it
+  showed to everyone and repeated the sidebar entry); the command palette offers settings only inside an academy.
+- Account page: the "e-mail confirmation" part, while unconfirmed, links to `/verify-email?email=…`, which now shows
+  three steps and one "send the confirmation link" button (existing `POST /auth/resend-verification`, rate limit
+  unchanged); the e-mail's link confirms as before. Signed in, the page leads back to the account; the account page
+  reads the user again once on opening while the e-mail is unconfirmed (a confirmation made from the link raced the
+  session restore and still showed "unconfirmed").
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
