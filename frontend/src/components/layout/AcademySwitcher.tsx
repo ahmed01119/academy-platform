@@ -126,6 +126,9 @@ export function AcademySwitcher({ locale, roleLabels }: AcademySwitcherProps) {
               <label className="mt-1 flex items-center gap-1.5 rounded-lg border border-(--border-subtle) px-2 py-1">
                 <Search className="h-3.5 w-3.5 text-(--text-muted)" />
                 <input
+                  name="academy-search"
+                  type="search"
+                  aria-label={isAr ? 'دوّر على أكاديمية' : 'Find an academy'}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={isAr ? 'دوّر على أكاديمية...' : 'Find an academy...'}

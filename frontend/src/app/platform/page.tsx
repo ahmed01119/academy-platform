@@ -59,6 +59,7 @@ import {
   ChangePlanModal,
 } from '@/components/platform';
 
+import { translateStatus } from '@/utils/data-translator';
 import { PromptModal, type PromptModalConfig } from '../../components/ui/PromptModal';
 
 function PlatformSuperAdminContent() {
@@ -484,7 +485,7 @@ function PlatformSuperAdminContent() {
             />
             <StatCard
               label={locale === 'ar' ? 'حالة النظام المركزي' : 'System Health'}
-              value={metrics?.systemHealth ?? 'HEALTHY'}
+              value={translateStatus(metrics?.systemHealth ?? 'HEALTHY', locale)}
               icon={Activity}
               trend={{
                 value:

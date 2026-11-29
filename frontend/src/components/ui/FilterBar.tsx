@@ -46,7 +46,9 @@ export function FilterBar({
         <Search className="absolute inset-s-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-(--text-muted) pointer-events-none" />
         <input
           id="global-page-search"
+          name="search"
           type="text"
+          aria-label={searchPlaceholder || t('common.search', 'بحث...')}
           value={currentSearch}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder || t('common.search', 'بحث...')}
@@ -69,9 +71,17 @@ export function FilterBar({
           {filters?.map((f) => (
             <div key={f.id} className="flex items-center gap-1.5">
               {f.label && (
-                <span className="text-xs text-(--text-muted) font-medium">{f.label}:</span>
+                <label
+                  htmlFor={`filter-${f.id}`}
+                  className="text-xs text-(--text-muted) font-medium"
+                >
+                  {f.label}:
+                </label>
               )}
               <select
+                id={`filter-${f.id}`}
+                name={f.id}
+                aria-label={f.label || f.id}
                 value={f.value}
                 onChange={(e) => f.onChange(e.target.value)}
                 className="rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-2.5 py-1.5 text-xs text-(--text-main) outline-none focus:border-(--accent-primary) transition-colors cursor-pointer"
