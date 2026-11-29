@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useLocale } from '@/contexts/locale-context';
 
 interface SportexusLogoProps {
   variant?: 'full' | 'symbol' | 'icon';
@@ -10,7 +11,25 @@ interface SportexusLogoProps {
   href?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showTagline?: boolean;
+  /** Arabic or English wordmark; follows the page language when left out (owner request 2026-11-29). */
+  lang?: 'ar' | 'en';
 }
+
+/** The wordmark in each language: the same split (main colour + gradient) as Sport / exus. */
+const WORDMARK = {
+  en: {
+    main: 'Sport',
+    accent: 'exus',
+    subtitle: 'ACADEMY PLATFORM',
+    tagline: 'One Platform. Every Academy.',
+  },
+  ar: {
+    main: 'سبورت',
+    accent: 'كسس',
+    subtitle: 'منصة الأكاديميات الرياضية',
+    tagline: 'منصة واحدة لكل أكاديمية',
+  },
+} as const;
 
 export function SportexusLogo({
   variant = 'full',
@@ -19,7 +38,11 @@ export function SportexusLogo({
   href,
   size = 'md',
   showTagline = false,
+  lang,
 }: SportexusLogoProps) {
+  const { locale } = useLocale();
+  const isAr = (lang ?? locale) === 'ar';
+  const words = WORDMARK[isAr ? 'ar' : 'en'];
   const sizeClasses = {
     sm: { symbol: 'h-7 w-7', text: 'text-lg', subtitle: 'text-[9px]' },
     md: { symbol: 'h-9 w-9 sm:h-10 sm:w-10', text: 'text-xl sm:text-2xl', subtitle: 'text-[10px]' },
@@ -29,7 +52,9 @@ export function SportexusLogo({
 
   const content = (
     <div
-      dir="ltr"
+      dir={isAr ? 'rtl' : 'ltr'}
+      lang={isAr ? 'ar' : 'en'}
+      aria-label={isAr ? 'سبورتكسس' : 'Sportexus'}
       style={{ unicodeBidi: 'isolate' }}
       className={`inline-flex items-center gap-3 select-none group ${className}`}
     >
@@ -111,7 +136,7 @@ export function SportexusLogo({
         <div className="flex flex-col leading-none">
           <div className="flex items-baseline">
             <span
-              className={`font-black tracking-tight ${
+              className={`font-black ${isAr ? 'font-[family-name:var(--font-plex-arabic)]' : 'tracking-tight'} ${
                 theme === 'light'
                   ? 'text-[#0F172A]'
                   : theme === 'dark'
@@ -119,12 +144,13 @@ export function SportexusLogo({
                     : 'text-(--text-main)'
               } ${sizeClasses.text}`}
             >
-              Sport
+              {words.main}
             </span>
+            {/* The gradient runs in reading direction: cyan at the join, green at the end, in both languages. */}
             <span
-              className={`font-extrabold bg-gradient-to-r from-[#00D6FF] via-[#10B981] to-[#22C55E] bg-clip-text text-transparent ${sizeClasses.text}`}
+              className={`font-extrabold ${isAr ? 'font-[family-name:var(--font-plex-arabic)] bg-gradient-to-l' : 'bg-gradient-to-r'} from-[#00D6FF] via-[#10B981] to-[#22C55E] bg-clip-text text-transparent ${sizeClasses.text}`}
             >
-              exus
+              {words.accent}
             </span>
             <span className="text-[10px] font-bold text-[#00D6FF] ms-0.5 -translate-y-2 opacity-80">
               ™
@@ -132,14 +158,18 @@ export function SportexusLogo({
           </div>
 
           <span
-            className={`font-bold tracking-[0.22em] uppercase text-(--text-muted) mt-1 ${sizeClasses.subtitle}`}
+            className={`font-bold text-(--text-muted) mt-1 ${
+              isAr
+                ? 'font-[family-name:var(--font-plex-arabic)] tracking-normal'
+                : 'tracking-[0.22em] uppercase'
+            } ${sizeClasses.subtitle}`}
           >
-            ACADEMY PLATFORM
+            {words.subtitle}
           </span>
 
           {showTagline && (
             <span className="text-[11px] font-medium text-(--text-muted) mt-0.5 tracking-normal">
-              One Platform. Every Academy.
+              {words.tagline}
             </span>
           )}
         </div>

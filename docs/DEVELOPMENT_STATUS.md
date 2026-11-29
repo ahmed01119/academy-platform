@@ -1264,6 +1264,18 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - `request()` gained a `tenantId` option (one request for another academy, own cache key); used by
   `branches.list`, `players.create` and `tenancy.getProfile`.
 
+## 9ze. App icon from the logo; Arabic logo (owner request 2026-11-29)
+
+- The installed-app icons (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) were a placeholder ("A" on green);
+  they are now rendered from the logo symbol on the brand background, plus `icon-maskable-512.png` (symbol inside the
+  Android safe zone) and a new `favicon.ico`. iOS gets a full-square 180 px PNG (it rounds the corners itself).
+- The dynamic `app/icon.tsx` / `app/apple-icon.tsx` routes (rounded corners that iOS shows black) were removed; the
+  manifest, `layout.tsx` icons and the service-worker pre-cache point at the PNGs.
+- `SportexusLogo` shows an Arabic wordmark when the page is Arabic: «سبورت» + «كسس» (same colour split as Sport/exus),
+  «منصة الأكاديميات الرياضية», the symbol on the right; `lang` overrides the page language.
+- An installed app keeps its old icon until it is re-added to the home screen (iOS) or the browser refreshes the
+  manifest (Android).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
