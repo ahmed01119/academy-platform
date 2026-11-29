@@ -131,6 +131,7 @@ jobs:
           -f packages/database/tests/portal-enrollment-boundaries.sql
           -f packages/database/tests/weekly-report-boundaries.sql
           -f packages/database/tests/saas-plan-codes.sql
+          -f packages/database/tests/platform-create-academy.sql
 
       - name: Format check
         run: pnpm format:check

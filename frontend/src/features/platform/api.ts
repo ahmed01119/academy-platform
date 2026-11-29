@@ -15,6 +15,8 @@ import type {
   UpdateUserSecurityPolicyRequest,
   SaaSPlanItem,
   UpdateSaaSPlanRequest,
+  CreatePlatformAcademyRequest,
+  CreatePlatformAcademyResponse,
   CreateSaaSPlanRequest,
   TenantSubscriptionItem,
   UpdateTenantSubscriptionRequest,
@@ -123,6 +125,14 @@ export const platformApi = {
   ): Promise<PlatformUserItem> {
     return request(`/platform/users/${userId}/security-policy`, {
       method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /** A new academy with its owner's account (owner decision 2026-11-29). */
+  async createAcademy(data: CreatePlatformAcademyRequest): Promise<CreatePlatformAcademyResponse> {
+    return request('/platform/academies', {
+      method: 'POST',
       body: JSON.stringify(data),
     });
   },

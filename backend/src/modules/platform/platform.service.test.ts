@@ -408,6 +408,88 @@ describe('PlatformService', () => {
       );
     });
 
+    describe('a new academy with its owner (owner decision 2026-11-29)', () => {
+      const dto = {
+        academyName: 'Nile Stars',
+        academySlug: 'nile-stars',
+        sport: 'FOOTBALL' as const,
+        academyPhone: '01000000000',
+        address: 'Giza',
+        planCode: 'PRO',
+        ownerName: 'Mona Owner',
+        ownerEmail: 'mona@example.test',
+        ownerPassword: password,
+      };
+      let tenantTx: { tenantSport: { upsert: MockFn } };
+
+      beforeEach(() => {
+        tenantTx = { tenantSport: { upsert: vi.fn().mockResolvedValue({}) } };
+        (mockPrisma as Record<string, unknown>).withTenantTransaction = vi.fn(async (_o, fn) =>
+          fn(tenantTx),
+        );
+      });
+
+      it('creates the owner account, then the academy, in one transaction and e-mails the owner', async () => {
+        mockTx.$queryRaw
+          .mockResolvedValueOnce([{ id: 'owner-user-id' }])
+          .mockResolvedValueOnce([{ id: 'new-tenant-id' }]);
+
+        const res = await provisioning.createAcademy(actorUserId, dto);
+
+        expect(res).toMatchObject({
+          success: true,
+          tenantId: 'new-tenant-id',
+          ownerUserId: 'owner-user-id',
+          deliveryStatus: 'SENT',
+        });
+        expect(mockPrisma.withPlatformAdminTransaction).toHaveBeenCalledTimes(1);
+        expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain('public.platform_provision_account');
+        expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([
+          'mona@example.test',
+          'Mona Owner',
+          null,
+          '$argon2id$v=19$fake',
+        ]);
+        expect(sqlText(mockTx.$queryRaw.mock.calls[1])).toContain('public.platform_create_academy');
+        expect(mockTx.$queryRaw.mock.calls[1]?.slice(1)).toEqual([
+          'owner-user-id',
+          'Nile Stars',
+          'nile-stars',
+          '01000000000',
+          null,
+          'Giza',
+          'PRO',
+        ]);
+        expect(tenantTx.tenantSport.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            create: { tenantId: 'new-tenant-id', sport: 'FOOTBALL', isPrimary: true },
+          }),
+        );
+        expect(mockEmail.sendAccountCreated).toHaveBeenCalledWith({
+          to: 'mona@example.test',
+          name: 'Mona Owner',
+          password,
+          role: 'OWNER',
+          academyName: 'Nile Stars',
+          createdByName: 'Platform Owner',
+        });
+        expect(mockAudit.logEvent).toHaveBeenCalledWith(
+          expect.objectContaining({ action: 'PLATFORM_ACADEMY_CREATED', resourceId: 'new-tenant-id' }),
+        );
+      });
+
+      it('a taken academy link is a 409 and nothing is e-mailed', async () => {
+        mockTx.$queryRaw
+          .mockResolvedValueOnce([{ id: 'owner-user-id' }])
+          .mockRejectedValueOnce(new Error('ERROR: ACADEMY_SLUG_TAKEN'));
+
+        await expect(provisioning.createAcademy(actorUserId, dto)).rejects.toMatchObject({
+          status: 409,
+        });
+        expect(mockEmail.sendAccountCreated).not.toHaveBeenCalled();
+      });
+    });
+
     it('creates a co-owner through platform_provision_account and e-mails the sign-in details', async () => {
       mockTx.user.findUnique.mockResolvedValueOnce({ id: actorUserId, isPlatformOwner: true });
       mockTx.$queryRaw.mockResolvedValue([{ id: 'new-owner-id' }]);

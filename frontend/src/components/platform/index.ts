@@ -8,3 +8,4 @@ export * from './PlatformPlansTab';
 export * from './PlatformSecurityTab';
 export * from './PlatformAuditTab';
 export * from './ChangePlanModal';
+export * from './CreateAcademyModal';

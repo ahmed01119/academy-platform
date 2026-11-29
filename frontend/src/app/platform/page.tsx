@@ -57,6 +57,7 @@ import {
   PlatformSecurityTab,
   PlatformAuditTab,
   ChangePlanModal,
+  CreateAcademyModal,
 } from '@/components/platform';
 
 import { translateStatus } from '@/utils/data-translator';
@@ -121,6 +122,7 @@ function PlatformSuperAdminContent() {
 
   // Selected academy for plan modification modal
   const [editingAcademy, setEditingAcademy] = useState<PlatformAcademyItem | null>(null);
+  const [isCreatingAcademy, setIsCreatingAcademy] = useState(false);
   const [selectedPlanCode, setSelectedPlanCode] = useState<string>('PRO');
 
   const isPlatformStaff = Boolean(user?.isPlatformSuperAdmin || user?.isPlatformOwner);
@@ -516,6 +518,7 @@ function PlatformSuperAdminContent() {
               setEditingAcademy(academy);
               setSelectedPlanCode(academy.planCode || 'PRO');
             }}
+            onCreateAcademy={() => setIsCreatingAcademy(true)}
           />
         )}
 
@@ -575,6 +578,13 @@ function PlatformSuperAdminContent() {
           onSave={handleSaveAcademyPlan}
           onClose={() => setEditingAcademy(null)}
           isLoading={actionLoading === 'plan-modal'}
+        />
+
+        <CreateAcademyModal
+          isOpen={isCreatingAcademy}
+          plans={plans}
+          onClose={() => setIsCreatingAcademy(false)}
+          onCreated={loadData}
         />
 
         {/* Accessible Prompt / Confirmation Dialog */}

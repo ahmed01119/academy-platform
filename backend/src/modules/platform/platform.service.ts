@@ -43,6 +43,8 @@ import {
   type InvitePlatformSuperAdminRequest,
   type UpdatePlatformAdminRoleRequest,
   type PlatformInviteUserRequest,
+  type CreatePlatformAcademyRequest,
+  type CreatePlatformAcademyResponse,
   type ApplicationStatus,
   isSportCode,
 } from '@academy/shared';
@@ -69,6 +71,9 @@ const PLATFORM_FUNCTION_MESSAGES = {
   PLATFORM_ROLE_INVALID: 'Unknown platform role',
   EMAIL_INVALID: 'A valid e-mail address is required',
   NAME_INVALID: 'A name of at most 120 characters is required',
+  ACADEMY_DATA_INVALID: 'An academy name and a link of lowercase letters, digits and dashes are required',
+  ACADEMY_SLUG_TAKEN: 'This academy link is already used by another academy or application',
+  OWNER_NOT_FOUND: "The owner's account was not found",
 } as const;
 type PlatformFunctionError = keyof typeof PLATFORM_FUNCTION_MESSAGES;
 const PLATFORM_FUNCTION_ERRORS = Object.keys(PLATFORM_FUNCTION_MESSAGES) as PlatformFunctionError[];
@@ -124,6 +129,12 @@ export class PlatformService {
       ) {
         throw new NotFoundException({
           code: ErrorCode.NOT_FOUND,
+          message: PLATFORM_FUNCTION_MESSAGES[code],
+        });
+      }
+      if (code === 'ACADEMY_SLUG_TAKEN') {
+        throw new ConflictException({
+          code: ErrorCode.CONFLICT,
           message: PLATFORM_FUNCTION_MESSAGES[code],
         });
       }
@@ -1429,6 +1440,80 @@ export class PlatformService {
       userId: invited.userId,
       ...delivery,
     };
+  }
+
+  /**
+   * Creates an academy directly with its owner's account (owner decision 2026-11-29): the account (first password,
+   * must change it) and the academy (main branch, OWNER membership, subscription) in one transaction, so a taken link
+   * or e-mail leaves nothing behind. The owner then gets the sign-in details by e-mail, like an added admin.
+   */
+  async createAcademy(
+    actorUserId: string,
+    dto: CreatePlatformAcademyRequest,
+  ): Promise<CreatePlatformAcademyResponse> {
+    const passwordHash = await this.passwordService.hash(dto.ownerPassword);
+
+    const created = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+      const ownerUserId = await withProvisionErrors(async () => {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT public.platform_provision_account(
+            ${dto.ownerEmail}, ${dto.ownerName}, ${dto.ownerPhone || null}, ${passwordHash}, 'NONE'
+          )::text AS id`;
+        return singleRow(rows).id;
+      });
+
+      const tenantId = await this.callPlatformFunction(async () => {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT public.platform_create_academy(
+            ${ownerUserId}::uuid, ${dto.academyName}, ${dto.academySlug}, ${dto.academyPhone || null},
+            ${dto.academyEmail || null}, ${dto.address || null}, ${dto.planCode}
+          )::text AS id`;
+        return singleRow(rows).id;
+      });
+
+      await this.auditService.logEvent({
+        actorUserId,
+        action: 'PLATFORM_ACADEMY_CREATED',
+        resourceType: 'Tenant',
+        resourceId: tenantId,
+        metadata: {
+          academyName: dto.academyName,
+          academySlug: dto.academySlug,
+          planCode: dto.planCode,
+          ownerUserId,
+          ownerEmail: dto.ownerEmail,
+        },
+      });
+      return { tenantId, ownerUserId };
+    });
+
+    // The academy's sport becomes its main sport, in the new academy's own context (as for an approved application).
+    // A failure here only leaves the academy on football, which the owner can change in the settings.
+    try {
+      await this.prisma.withTenantTransaction(
+        { tenantId: created.tenantId, actorUserId },
+        (tx) =>
+          tx.tenantSport.upsert({
+            where: { tenantId_sport: { tenantId: created.tenantId, sport: dto.sport } },
+            create: { tenantId: created.tenantId, sport: dto.sport, isPrimary: true },
+            update: { isPrimary: true },
+          }),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Could not record the sport of academy ${created.tenantId}: ${(err as Error)?.message ?? err}`,
+      );
+    }
+
+    const delivery = await this.sendAccountCreatedEmail(actorUserId, {
+      to: dto.ownerEmail,
+      name: dto.ownerName,
+      password: dto.ownerPassword,
+      role: 'OWNER',
+      academyName: dto.academyName,
+    });
+
+    return { success: true, tenantId: created.tenantId, ownerUserId: created.ownerUserId, ...delivery };
   }
 
   /**

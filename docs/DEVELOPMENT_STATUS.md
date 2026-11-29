@@ -1206,6 +1206,18 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
   reads the user again once on opening while the e-mail is unconfirmed (a confirmation made from the link raced the
   session restore and still showed "unconfirmed").
 
+## 9za. Platform creates an academy with its owner (owner decision 2026-11-29)
+
+- "Add academy" on the platform academies list opens a form: academy (name, link, main sport, plan, phone, e-mail,
+  address) and owner (name, e-mail, phone, first password typed or generated). The owner gets the sign-in details
+  by e-mail with the same "account created" message as an added admin and must change the password at first sign-in.
+- `POST /platform/academies` (platform super admins): one transaction runs `platform_provision_account` (owner
+  account) then the new definer function `platform_create_academy` (migration `20261129140000`, additive): ACTIVE
+  academy, main branch, OWNER membership, subscription on the chosen active plan (else STARTER). The sport is recorded
+  afterwards as for an approved application. A link used by an academy or by an application under review is a 409;
+  an e-mail that already has an account is 409 `EMAIL_ALREADY_EXISTS`; either way nothing is left behind.
+- DB checks CA-01..05 in `tests/platform-create-academy.sql` (CI).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

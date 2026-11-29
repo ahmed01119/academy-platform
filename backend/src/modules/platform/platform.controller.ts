@@ -30,6 +30,7 @@ import {
   InvitePlatformSuperAdminRequestSchema,
   UpdatePlatformAdminRoleRequestSchema,
   PlatformInviteUserRequestSchema,
+  CreatePlatformAcademyRequestSchema,
   UuidParamSchema,
   type RequestSupportAccessRequest,
   type UpdateAcademyStatusRequest,
@@ -82,6 +83,13 @@ export class PlatformController {
   ) {
     const academyId = UuidParamSchema.parse(rawId);
     return this.platformService.getAcademyDeletionImpact(actorUserId, academyId);
+  }
+
+  /** A new academy with its owner's account (owner decision 2026-11-29). */
+  @Post('academies')
+  async createAcademy(@CurrentUser('id') actorUserId: string, @Body() body: unknown) {
+    const dto = CreatePlatformAcademyRequestSchema.parse(body);
+    return this.platformService.createAcademy(actorUserId, dto);
   }
 
   @Post('academies/:id/archive')

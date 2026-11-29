@@ -513,6 +513,39 @@ export const PlatformInviteUserRequestSchema = z.object({
 
 export type PlatformInviteUserRequest = z.infer<typeof PlatformInviteUserRequestSchema>;
 
+/**
+ * A new academy created by platform staff with its owner's account (owner decision 2026-11-29). The owner gets the
+ * first password by e-mail and must change it at first sign-in, like any account created with a first password.
+ */
+export const CreatePlatformAcademyRequestSchema = z.object({
+  academyName: z.string().trim().min(2).max(100),
+  academySlug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]{2,50}$/, 'Slug must only contain lowercase letters, numbers, and dashes'),
+  sport: SportCodeSchema.default('FOOTBALL'),
+  academyPhone: z.string().trim().max(30).optional(),
+  academyEmail: z.string().trim().email().optional(),
+  address: z.string().trim().max(200).optional(),
+  planCode: SaaSPlanCodeSchema.default('STARTER'),
+  ownerName: z.string().trim().min(2).max(100),
+  ownerEmail: z.string().trim().toLowerCase().email(),
+  ownerPhone: z.string().trim().max(30).optional(),
+  ownerPassword: PasswordSchema,
+});
+
+export type CreatePlatformAcademyRequest = z.infer<typeof CreatePlatformAcademyRequestSchema>;
+
+export interface CreatePlatformAcademyResponse {
+  success: boolean;
+  tenantId: string;
+  ownerUserId: string;
+  /** Whether the owner's sign-in details reached their inbox. */
+  emailDelivered: boolean;
+  deliveryStatus: 'SENT' | 'DEV_LOGGED' | 'FAILED';
+}
+
 export interface AcademyDeletionImpact {
   academyId: string;
   academyName: string;
