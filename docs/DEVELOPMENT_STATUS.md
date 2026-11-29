@@ -1253,6 +1253,17 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - The platform "invite user" form no longer offers COACH (it cannot list an academy's branches); coaches are added
   inside the academy.
 
+## 9zd. Registering a player: academy, then branch (owner decision 2026-11-29)
+
+- Platform staff: the new-player form starts with an "Academy" field (every active academy; the open one
+  preselected); the branch list then shows that academy's active branches, the player is created in it, and the
+  player's page opens inside that academy. A "Register a player" button on the platform dashboard opens the form.
+- Academy owner and admin: no academy field; the branch list is their academy's branches only (as before, scoped by
+  the API, which also re-checks the branch belongs to the academy and pins a coach to their own branch).
+- A branch is preselected only when the academy has one; otherwise it is chosen explicitly.
+- `request()` gained a `tenantId` option (one request for another academy, own cache key); used by
+  `branches.list`, `players.create` and `tenancy.getProfile`.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

@@ -38,6 +38,11 @@ export interface RequestOptions extends RequestInit {
   skipCache?: boolean;
   /** A successful answer replaces this device's session cookies (password change); see runSessionReplacement. */
   replacesSession?: boolean;
+  /**
+   * Sends the request for this academy instead of the open one (platform staff choosing the academy in a form,
+   * owner decision 2026-11-29). It has its own cache entries.
+   */
+  tenantId?: string;
 }
 
 interface CacheItem {
@@ -68,7 +73,7 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
   const headers = new Headers(options.headers || {});
   headers.set('Content-Type', 'application/json');
 
-  const activeTenantId = getActiveTenantIdHeader();
+  const activeTenantId = options.tenantId || getActiveTenantIdHeader();
   const cacheKey = `${activeTenantId || 'global'}:${endpoint}`;
   const shouldSkipCache = options.skipCache || headers.get('x-no-cache') === 'true';
 
@@ -91,9 +96,10 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
       headers.set('x-tenant-id', activeTenantId);
     }
 
-    const { _retry, skipCache, replacesSession, ...fetchOptions } = options;
+    const { _retry, skipCache, replacesSession, tenantId, ...fetchOptions } = options;
     void _retry;
     void skipCache;
+    void tenantId;
     const send = () =>
       fetch(`${API_BASE_URL}${endpoint}`, {
         ...fetchOptions,

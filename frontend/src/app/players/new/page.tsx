@@ -11,15 +11,15 @@ import type { AccessRule } from '@/lib/auth/access-rules';
 import { useLocale } from '@/contexts/locale-context';
 import { AppShell } from '../../../components/layout/AppShell';
 import { PageHeader } from '../../../components/ui/PageHeader';
-import { api, getErrorMessage } from '@/api/client';
+import { api, apiClient, getErrorMessage } from '@/api/client';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import {
   buildCreatePlayerPayload,
   validateNewPlayerForm,
   type NewPlayerFormValues,
 } from '@/features/players/new-player-form';
-import type { BranchSummary } from '@academy/shared';
-import { UserPlus, AlertCircle, Save, GitBranch } from 'lucide-react';
+import type { BranchSummary, SportCode } from '@academy/shared';
+import { UserPlus, AlertCircle, Save, GitBranch, Building2 } from 'lucide-react';
 import { PlayerProfileFields } from '@/features/players/components/PlayerProfileFields';
 import {
   EMPTY_LOGIN_ACCOUNT,
@@ -69,9 +69,19 @@ function validateLoginAccounts(
 
 export default function NewPlayerPage() {
   const router = useRouter();
-  const { user, activeTenant, isLoading } = useAuth();
+  const { user, activeTenant, isLoading, switchTenant } = useAuth();
   const { locale } = useLocale();
-  const { mainSport } = useAcademySports();
+  const { mainSport: openAcademySport } = useAcademySports();
+
+  // Owner decision 2026-11-29: platform staff choose the academy first, then one of its branches; academy staff
+  // choose among their own academy's branches only (the API scopes the list and re-checks the branch).
+  const isPlatformStaff = Boolean(user?.isPlatformSuperAdmin || user?.isPlatformOwner);
+  const [academies, setAcademies] = useState<Array<{ id: string; name: string }>>([]);
+  const [academyId, setAcademyId] = useState('');
+  const [chosenAcademySport, setChosenAcademySport] = useState<SportCode | null>(null);
+  /** The academy the player joins: the chosen one (platform staff) or the open one. */
+  const targetAcademyId = isPlatformStaff ? academyId : (activeTenant?.tenantId ?? '');
+  const mainSport = isPlatformStaff ? (chosenAcademySport ?? openAcademySport) : openAcademySport;
 
   const [branches, setBranches] = useState<BranchSummary[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -90,19 +100,44 @@ export default function NewPlayerPage() {
 
   useAccessGuard(PAGE_ACCESS);
 
+  // Platform staff: every active academy, the open one preselected.
   useEffect(() => {
-    if (user && activeTenant) {
-      void api.branches
-        .list({ status: 'ACTIVE' })
-        .then((data) => {
-          setBranches(data);
-          if (data.length > 0 && data[0]?.id) {
-            setBranchId((prev) => prev || data[0]?.id || '');
-          }
+    if (!isPlatformStaff) return;
+    setAcademyId((prev) => prev || activeTenant?.tenantId || '');
+    void apiClient.platform
+      .listAcademies({ status: 'ACTIVE' })
+      .then((list) => setAcademies(list.map((a) => ({ id: a.id, name: a.name }))))
+      .catch(() => setAcademies([]));
+  }, [isPlatformStaff, activeTenant?.tenantId]);
+
+  // The branches (and, for platform staff, the main sport) of the academy the player joins.
+  useEffect(() => {
+    setBranches([]);
+    setBranchId('');
+    if (!user || !targetAcademyId) return;
+    const forAcademy = isPlatformStaff ? targetAcademyId : undefined;
+    let cancelled = false;
+    void api.branches
+      .list({ status: 'ACTIVE' }, forAcademy)
+      .then((data) => {
+        if (cancelled) return;
+        setBranches(data);
+        // One branch: it is the player's branch unless someone picks another.
+        if (data.length === 1 && data[0]?.id) setBranchId(data[0].id);
+      })
+      .catch(() => undefined);
+    if (forAcademy) {
+      void api.tenancy
+        .getProfile(forAcademy)
+        .then((profile) => {
+          if (!cancelled) setChosenAcademySport((profile.sports?.[0] as SportCode) ?? null);
         })
-        .catch(() => []);
+        .catch(() => undefined);
     }
-  }, [user, activeTenant]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, targetAcademyId, isPlatformStaff]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +149,10 @@ export default function NewPlayerPage() {
       enrollmentStartDate: startDate,
     };
     const lang = locale === 'ar' ? 'ar' : 'en';
+    if (isPlatformStaff && !academyId) {
+      setErrorMessage(lang === 'ar' ? 'اختاري الأكاديمية الأول' : 'Choose the academy first');
+      return;
+    }
     const validationError = validateNewPlayerForm(values, lang);
     if (validationError) {
       setErrorMessage(validationError);
@@ -130,15 +169,22 @@ export default function NewPlayerPage() {
       const payload = buildCreatePlayerPayload(values, lang, mainSport);
       const account = (draft: LoginAccountDraft) =>
         draft.enabled ? { email: draft.email.trim(), password: draft.password } : undefined;
-      const created = await api.players.create({
-        ...payload,
-        primaryGuardian: {
-          ...payload.primaryGuardian,
-          email: guardianLogin.enabled ? guardianLogin.email.trim() : payload.primaryGuardian.email,
+      const created = await api.players.create(
+        {
+          ...payload,
+          primaryGuardian: {
+            ...payload.primaryGuardian,
+            email: guardianLogin.enabled
+              ? guardianLogin.email.trim()
+              : payload.primaryGuardian.email,
+          },
+          playerAccount: account(playerLogin),
+          guardianAccount: account(guardianLogin),
         },
-        playerAccount: account(playerLogin),
-        guardianAccount: account(guardianLogin),
-      });
+        isPlatformStaff ? academyId : undefined,
+      );
+      // The player's page belongs to their academy: platform staff continue inside it.
+      if (isPlatformStaff && academyId !== activeTenant?.tenantId) await switchTenant(academyId);
       router.push(`/players/${created.id}`);
     } catch (err: unknown) {
       const fallback = getErrorMessage(
@@ -186,6 +232,40 @@ export default function NewPlayerPage() {
 
         {/* Form Container */}
         <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Platform staff choose the academy first (owner decision 2026-11-29); its branches follow below. */}
+          {isPlatformStaff && (
+            <div className="rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-sm space-y-4">
+              <div className="flex items-center gap-2 border-b border-(--border-subtle) pb-3 text-sm font-bold text-(--text-main)">
+                <Building2 className="h-4 w-4 text-[var(--accent-primary)]" />
+                <span>{locale === 'ar' ? 'الأكاديمية' : 'Academy'}</span>
+              </div>
+              <div>
+                <label
+                  htmlFor="select-academy"
+                  className="block text-xs font-semibold text-(--text-muted) mb-1.5"
+                >
+                  {locale === 'ar' ? 'الأكاديمية *' : 'Academy *'}
+                </label>
+                <select
+                  id="select-academy"
+                  name="academyId"
+                  value={academyId}
+                  onChange={(e) => setAcademyId(e.target.value)}
+                  className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3.5 py-2.5 text-xs text-(--text-main) focus:border-(--accent-primary) focus:outline-none transition-colors"
+                >
+                  <option value="">
+                    {locale === 'ar' ? 'اختاري الأكاديمية...' : 'Select academy...'}
+                  </option>
+                  {academies.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
           <PlayerProfileFields
             values={profile}
             onChange={(patch) => setProfile((current) => ({ ...current, ...patch }))}
@@ -212,11 +292,21 @@ export default function NewPlayerPage() {
                 <select
                   required
                   id="select-initial-branch"
+                  name="branchId"
+                  disabled={!targetAcademyId}
                   value={branchId}
                   onChange={(e) => setBranchId(e.target.value)}
                   className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3.5 py-2.5 text-xs text-(--text-main) focus:border-(--accent-primary) focus:outline-none transition-colors"
                 >
-                  <option value="">{locale === 'ar' ? 'اختر الفرع...' : 'Select branch...'}</option>
+                  <option value="">
+                    {!targetAcademyId
+                      ? locale === 'ar'
+                        ? 'اختاري الأكاديمية الأول'
+                        : 'Choose the academy first'
+                      : locale === 'ar'
+                        ? 'اختر الفرع...'
+                        : 'Select branch...'}
+                  </option>
                   {branches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name} {b.city ? `(${b.city})` : ''}

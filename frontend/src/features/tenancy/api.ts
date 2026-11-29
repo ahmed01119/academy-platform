@@ -80,9 +80,11 @@ export const tenancyApi = {
     });
   },
 
-  async getProfile(): Promise<AcademyProfile> {
+  /** `academyId`: another academy than the open one (platform staff, owner decision 2026-11-29). */
+  async getProfile(academyId?: string): Promise<AcademyProfile> {
     return request('/tenants/profile', {
       method: 'GET',
+      tenantId: academyId,
     });
   },
 

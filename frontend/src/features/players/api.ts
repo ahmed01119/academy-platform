@@ -49,10 +49,12 @@ export const playersApi = {
     });
   },
 
-  async create(data: CreatePlayerRequest): Promise<PlayerSummary> {
+  /** `academyId`: another academy than the open one (platform staff, owner decision 2026-11-29). */
+  async create(data: CreatePlayerRequest, academyId?: string): Promise<PlayerSummary> {
     return request('/players', {
       method: 'POST',
       body: JSON.stringify(data),
+      tenantId: academyId,
     });
   },
 
