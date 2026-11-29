@@ -156,12 +156,12 @@ function EvaluationsCenterContent() {
 
   const handleSubmitEvaluation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formPlayerId || !formTemplateId) {
+    // The template is optional (the API accepts an evaluation without one): a new academy has no templates yet,
+    // and requiring one blocked every evaluation there.
+    if (!formPlayerId) {
       setFormStatus({
         type: 'error',
-        text: ar
-          ? 'يرجى اختيار اللاعب ونموذج التقييم'
-          : 'Please select both player and criteria template',
+        text: ar ? 'يرجى اختيار اللاعب' : 'Please select a player',
       });
       return;
     }
@@ -171,7 +171,7 @@ function EvaluationsCenterContent() {
     try {
       await apiClient.evaluations.createEvaluation({
         playerId: formPlayerId,
-        templateId: formTemplateId,
+        templateId: formTemplateId || undefined,
         sessionId: preselectedSessionId || undefined,
         technicalScore: formTechnical,
         tacticalScore: formTactical,
@@ -544,6 +544,11 @@ function EvaluationsCenterContent() {
                     onChange={(e) => setFormTemplateId(e.target.value)}
                     className="w-full rounded-lg border border-(--border-subtle) bg-(--bg-base) px-3 py-2 text-xs text-(--text-main) focus:border-(--accent-primary) focus:outline-none cursor-pointer"
                   >
+                    {templates.length === 0 && (
+                      <option value="">
+                        {ar ? 'المعايير الأساسية (بدون نموذج)' : 'Basic criteria (no template)'}
+                      </option>
+                    )}
                     {templates.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} {t.ageCategory ? `(${t.ageCategory})` : ''}

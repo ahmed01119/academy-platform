@@ -1291,6 +1291,24 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - Public header: compact logo (no subtitle, smaller wordmark) and no chevrons on phones; landing footer links wrap;
   storage/governance action bars stack below `lg`; staff rows wrap long e-mails.
 
+## 9zg. Found while recording the demo videos (2026-11-30)
+
+Fixed:
+
+- Evaluations: the page required a criteria template although the API does not; a new academy has none, so no
+  evaluation could be written there (the error showed off-screen). The template is optional now ("basic criteria").
+- Group form: the age field's placeholder said "group name".
+- New player: the enrollment start date defaulted to the UTC date (yesterday after midnight in Egypt); it is the
+  device's date now.
+
+Open (not changed yet):
+
+- An evaluation's date is stored as the UTC date (backend default), so late-evening evaluations show yesterday.
+- Weekly report e-mail: "+67%" reads "%67+" in Arabic; the e-mail logo is the English wordmark.
+- Academies with Arabic names get the link `academy`, `academy-1`… from a registration (no transliteration).
+- Owner dashboard: the "Reports" tile shows the word "الفروع" in the number slot.
+- E-mails are English unless `MAIL_LOCALE=ar` is set on the API.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
