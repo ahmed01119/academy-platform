@@ -16,6 +16,7 @@ export * from './schemas/evaluation';
 export * from './schemas/platform';
 export * from './schemas/portal';
 export * from './schemas/billing';
+export * from './schemas/saas-plan-code';
 export * from './schemas/notifications';
 export * from './schemas/payments';
 export * from './schemas/reports';

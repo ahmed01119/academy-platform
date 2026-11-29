@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SaaSPlanCodeSchema } from './saas-plan-code';
 import { SportCodeSchema } from '../constants/sports';
 import { EmailProofSchema, PasswordSchema } from './auth';
 
@@ -39,7 +40,7 @@ export const PlatformAcademyItemSchema = z.object({
   branchesCount: z.number(),
   playersCount: z.number(),
   coachesCount: z.number(),
-  planCode: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']).optional(),
+  planCode: SaaSPlanCodeSchema.optional(),
   subscriptionStatus: z.enum(['ACTIVE', 'TRIAL', 'SUSPENDED', 'EXPIRED', 'PENDING']).optional(),
   renewalDate: z.string().nullable().optional(),
   createdAt: z.string().or(z.date()),
@@ -88,7 +89,7 @@ export type UpdateUserSecurityPolicyRequest = z.infer<typeof UpdateUserSecurityP
 
 export const SaaSPlanItemSchema = z.object({
   id: z.string().uuid(),
-  code: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']),
+  code: SaaSPlanCodeSchema,
   name: z.string(),
   description: z.string().nullable().optional(),
   priceMonthly: z.number(),
@@ -116,6 +117,20 @@ export const UpdateSaaSPlanRequestSchema = z.object({
 });
 
 export type UpdateSaaSPlanRequest = z.infer<typeof UpdateSaaSPlanRequestSchema>;
+
+/** A new plan from the platform's form (owner decision 2026-11-29). Prices in the plan's currency. */
+export const CreateSaaSPlanRequestSchema = z.object({
+  code: SaaSPlanCodeSchema,
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(300).optional(),
+  priceMonthly: z.number().min(0),
+  priceYearly: z.number().min(0),
+  maxBranches: z.number().int().min(1),
+  maxPlayers: z.number().int().min(1),
+  maxCoaches: z.number().int().min(1),
+});
+
+export type CreateSaaSPlanRequest = z.infer<typeof CreateSaaSPlanRequestSchema>;
 
 export const PlatformAnnouncementItemSchema = z.object({
   id: z.string().uuid(),
@@ -228,7 +243,7 @@ export type CreateAcademyApplicationRequest = z.infer<typeof CreateAcademyApplic
 export const ReviewAcademyApplicationRequestSchema = z.object({
   status: z.enum(['MORE_INFO_REQUESTED', 'APPROVED', 'REJECTED']),
   reviewNotes: z.string().max(1000).optional(),
-  initialPlanCode: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']).default('STARTER'),
+  initialPlanCode: SaaSPlanCodeSchema.default('STARTER'),
 });
 
 export type ReviewAcademyApplicationRequest = z.infer<typeof ReviewAcademyApplicationRequestSchema>;

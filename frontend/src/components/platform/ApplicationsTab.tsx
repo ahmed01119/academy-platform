@@ -19,17 +19,21 @@ import {
   Search,
   Filter,
 } from 'lucide-react';
-import type { AcademyApplicationItem } from '@academy/shared';
+import type { AcademyApplicationItem, SaaSPlanItem } from '@academy/shared';
+import { selectablePlans } from '@/features/platform/plan-options';
 import { governorateLabel } from '@/features/auth/egypt-governorates';
 
 interface ApplicationsTabProps {
   applications: AcademyApplicationItem[];
+  /** Every SaaS plan; the approval offers the active ones (owner decision 2026-11-29). */
+  plans: SaaSPlanItem[];
   onRefresh: () => Promise<void>;
   isLoading: boolean;
 }
 
 export function ApplicationsTab({
   applications,
+  plans,
   onRefresh,
   isLoading: _isLoading,
 }: ApplicationsTabProps) {
@@ -42,7 +46,7 @@ export function ApplicationsTab({
   const [reviewStatus, setReviewStatus] = useState<'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUESTED'>(
     'APPROVED',
   );
-  const [initialPlanCode, setInitialPlanCode] = useState<'STARTER' | 'PRO' | 'ENTERPRISE'>('PRO');
+  const [initialPlanCode, setInitialPlanCode] = useState<string>('PRO');
   const [reviewNotes, setReviewNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -370,33 +374,7 @@ export function ApplicationsTab({
                   <Select
                     value={initialPlanCode}
                     onChange={(val) => setInitialPlanCode(val)}
-                    options={[
-                      {
-                        value: 'STARTER',
-                        label: 'STARTER',
-                        description:
-                          locale === 'ar'
-                            ? 'فرع واحد / حتى 50 لاعباً'
-                            : '1 Branch / up to 50 players',
-                      },
-                      {
-                        value: 'PRO',
-                        label:
-                          locale === 'ar' ? 'PRO (موصى بها للنمو)' : 'PRO (Recommended for Growth)',
-                        description:
-                          locale === 'ar'
-                            ? '5 فروع / 250 لاعباً / نقطة تحصيل'
-                            : '5 Branches / 250 players / Cashiering',
-                      },
-                      {
-                        value: 'ENTERPRISE',
-                        label: 'ENTERPRISE',
-                        description:
-                          locale === 'ar'
-                            ? '25 فرعاً / حتى 2000 لاعب / تقارير متقدمة'
-                            : '25 Branches / 2000 players / Advanced Analytics',
-                      },
-                    ]}
+                    options={selectablePlans(plans, locale === 'ar' ? 'ar' : 'en')}
                     aria-label={
                       locale === 'ar' ? 'الباقة الابتدائية المعتمدة' : 'Assigned Initial SaaS Plan'
                     }

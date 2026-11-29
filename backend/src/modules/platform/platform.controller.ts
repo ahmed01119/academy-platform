@@ -21,6 +21,8 @@ import {
   DeleteAcademyRequestSchema,
   UpdateUserSecurityPolicyRequestSchema,
   UpdateSaaSPlanRequestSchema,
+  CreateSaaSPlanRequestSchema,
+  type CreateSaaSPlanRequest,
   UpdateTenantSubscriptionRequestSchema,
   CreatePlatformAnnouncementRequestSchema,
   ReviewAcademyApplicationRequestSchema,
@@ -161,6 +163,12 @@ export class PlatformController {
   @Get('saas-plans')
   async listSaaSPlans(@CurrentUser('id') actorUserId: string) {
     return this.platformService.listSaaSPlans(actorUserId);
+  }
+
+  @Post('saas-plans')
+  async createSaaSPlan(@CurrentUser('id') actorUserId: string, @Body() body: unknown) {
+    const dto: CreateSaaSPlanRequest = CreateSaaSPlanRequestSchema.parse(body);
+    return this.platformService.createSaaSPlan(actorUserId, dto);
   }
 
   @Patch('saas-plans/:code')

@@ -15,6 +15,7 @@ import type {
   UpdateUserSecurityPolicyRequest,
   SaaSPlanItem,
   UpdateSaaSPlanRequest,
+  CreateSaaSPlanRequest,
   TenantSubscriptionItem,
   UpdateTenantSubscriptionRequest,
   PlatformAnnouncementItem,
@@ -128,6 +129,13 @@ export const platformApi = {
 
   async listSaaSPlans(): Promise<SaaSPlanItem[]> {
     return request('/platform/saas-plans', { method: 'GET' });
+  },
+
+  async createSaaSPlan(data: CreateSaaSPlanRequest): Promise<SaaSPlanItem> {
+    return request('/platform/saas-plans', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
   },
 
   async updateSaaSPlan(code: string, data: UpdateSaaSPlanRequest): Promise<SaaSPlanItem> {

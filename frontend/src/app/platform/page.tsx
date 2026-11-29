@@ -121,9 +121,7 @@ function PlatformSuperAdminContent() {
 
   // Selected academy for plan modification modal
   const [editingAcademy, setEditingAcademy] = useState<PlatformAcademyItem | null>(null);
-  const [selectedPlanCode, setSelectedPlanCode] = useState<
-    'STARTER' | 'PRO' | 'ENTERPRISE' | 'CUSTOM'
-  >('PRO');
+  const [selectedPlanCode, setSelectedPlanCode] = useState<string>('PRO');
 
   const isPlatformStaff = Boolean(user?.isPlatformSuperAdmin || user?.isPlatformOwner);
 
@@ -516,9 +514,7 @@ function PlatformSuperAdminContent() {
             onSupportAccess={handleSupportAccess}
             onEditPlan={(academy) => {
               setEditingAcademy(academy);
-              setSelectedPlanCode(
-                (academy.planCode as 'STARTER' | 'PRO' | 'ENTERPRISE' | 'CUSTOM') || 'PRO',
-              );
+              setSelectedPlanCode(academy.planCode || 'PRO');
             }}
           />
         )}
@@ -545,7 +541,12 @@ function PlatformSuperAdminContent() {
 
         {/* Tab: Applications */}
         {activeTab === 'applications' && (
-          <ApplicationsTab applications={applications} onRefresh={loadData} isLoading={isLoading} />
+          <ApplicationsTab
+            plans={plans}
+            applications={applications}
+            onRefresh={loadData}
+            isLoading={isLoading}
+          />
         )}
 
         {/* Tab: Platform Co-Owners */}
@@ -568,6 +569,7 @@ function PlatformSuperAdminContent() {
         {/* Change Plan Modal */}
         <ChangePlanModal
           academy={editingAcademy}
+          plans={plans}
           selectedPlanCode={selectedPlanCode}
           onPlanCodeChange={setSelectedPlanCode}
           onSave={handleSaveAcademyPlan}

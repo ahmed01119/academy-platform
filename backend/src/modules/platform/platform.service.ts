@@ -29,6 +29,7 @@ import {
   type PlatformUserItem,
   type UpdateUserSecurityPolicyRequest,
   type SaaSPlanItem,
+  type CreateSaaSPlanRequest,
   type UpdateSaaSPlanRequest,
   type TenantSubscriptionItem,
   type UpdateTenantSubscriptionRequest,
@@ -742,20 +743,46 @@ export class PlatformService {
       const plans = await tx.saaSPlan.findMany({
         orderBy: { priceMonthly: 'asc' },
       });
-      return plans.map((p) => ({
-        id: p.id,
-        code: p.code as SaaSPlanItem['code'],
-        name: p.name,
-        description: p.description,
-        priceMonthly: money(p.priceMonthly),
-        priceYearly: money(p.priceYearly),
-        currency: p.currency,
-        maxBranches: p.maxBranches,
-        maxPlayers: p.maxPlayers,
-        maxCoaches: p.maxCoaches,
-        features: (p.features as Record<string, unknown>) ?? {},
-        isActive: p.isActive,
-      }));
+      return plans.map(toSaaSPlanItem);
+    });
+  }
+
+  /**
+   * Adds a SaaS plan from the platform's form (owner decision 2026-11-29). The code is unique; a plan is never
+   * deleted, only disabled through {@link updateSaaSPlan}.
+   */
+  async createSaaSPlan(actorUserId: string, dto: CreateSaaSPlanRequest): Promise<SaaSPlanItem> {
+    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+      const existing = await tx.saaSPlan.findUnique({ where: { code: dto.code } });
+      if (existing) {
+        throw new ConflictException({
+          code: ErrorCode.CONFLICT,
+          message: `A plan with code ${dto.code} already exists`,
+        });
+      }
+
+      const created = await tx.saaSPlan.create({
+        data: {
+          code: dto.code,
+          name: dto.name,
+          description: dto.description || null,
+          priceMonthly: money(dto.priceMonthly),
+          priceYearly: money(dto.priceYearly),
+          maxBranches: dto.maxBranches,
+          maxPlayers: dto.maxPlayers,
+          maxCoaches: dto.maxCoaches,
+        },
+      });
+
+      await this.auditService.logEvent({
+        actorUserId,
+        action: 'PLATFORM_SAAS_PLAN_CREATE',
+        resourceType: 'SaaSPlan',
+        resourceId: created.id,
+        metadata: { planCode: created.code },
+      });
+
+      return toSaaSPlanItem(created);
     });
   }
 
@@ -769,7 +796,7 @@ export class PlatformService {
   ): Promise<SaaSPlanItem> {
     return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
       const plan = await tx.saaSPlan.findUnique({
-        where: { code: planCode as any },
+        where: { code: planCode },
       });
 
       if (!plan) {
@@ -780,12 +807,13 @@ export class PlatformService {
       }
 
       const updated = await tx.saaSPlan.update({
-        where: { code: planCode as any },
+        where: { code: planCode },
         data: {
           name: dto.name,
           description: dto.description,
-          priceMonthly: money(dto.priceMonthly),
-          priceYearly: money(dto.priceYearly),
+          // Only the fields sent change (money(undefined) is 0, which wiped prices on a partial edit).
+          priceMonthly: dto.priceMonthly === undefined ? undefined : money(dto.priceMonthly),
+          priceYearly: dto.priceYearly === undefined ? undefined : money(dto.priceYearly),
           maxBranches: dto.maxBranches,
           maxPlayers: dto.maxPlayers,
           maxCoaches: dto.maxCoaches,
@@ -802,20 +830,7 @@ export class PlatformService {
         metadata: { planCode, updates: dto },
       });
 
-      return {
-        id: updated.id,
-        code: updated.code as SaaSPlanItem['code'],
-        name: updated.name,
-        description: updated.description,
-        priceMonthly: money(updated.priceMonthly),
-        priceYearly: money(updated.priceYearly),
-        currency: updated.currency,
-        maxBranches: updated.maxBranches,
-        maxPlayers: updated.maxPlayers,
-        maxCoaches: updated.maxCoaches,
-        features: (updated.features as Record<string, unknown>) ?? {},
-        isActive: updated.isActive,
-      };
+      return toSaaSPlanItem(updated);
     });
   }
 
@@ -840,6 +855,16 @@ export class PlatformService {
         });
       }
 
+      if (dto.planCode && dto.planCode !== tenant.subscription?.planCode) {
+        const plan = await tx.saaSPlan.findUnique({ where: { code: dto.planCode } });
+        if (!plan || !plan.isActive) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: `Plan ${dto.planCode} does not exist or is disabled`,
+          });
+        }
+      }
+
       const updateData: Record<string, any> = {};
       if (dto.planCode) updateData.planCode = dto.planCode;
       if (dto.status) updateData.status = dto.status;
@@ -858,7 +883,7 @@ export class PlatformService {
         where: { tenantId },
         create: {
           tenantId,
-          planCode: (dto.planCode as any) ?? 'STARTER',
+          planCode: dto.planCode ?? 'STARTER',
           status: (dto.status as any) ?? 'ACTIVE',
           billingCycle: (dto.billingCycle as any) ?? 'MONTHLY',
           negotiatedPrice: moneyOrNull(dto.negotiatedPrice),
@@ -1943,4 +1968,36 @@ export class PlatformService {
       };
     });
   }
+}
+
+type SaaSPlanRow = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  priceMonthly: Parameters<typeof money>[0];
+  priceYearly: Parameters<typeof money>[0];
+  currency: string;
+  maxBranches: number;
+  maxPlayers: number;
+  maxCoaches: number;
+  features: unknown;
+  isActive: boolean;
+};
+
+function toSaaSPlanItem(p: SaaSPlanRow): SaaSPlanItem {
+  return {
+    id: p.id,
+    code: p.code,
+    name: p.name,
+    description: p.description,
+    priceMonthly: money(p.priceMonthly),
+    priceYearly: money(p.priceYearly),
+    currency: p.currency,
+    maxBranches: p.maxBranches,
+    maxPlayers: p.maxPlayers,
+    maxCoaches: p.maxCoaches,
+    features: (p.features as Record<string, unknown>) ?? {},
+    isActive: p.isActive,
+  };
 }

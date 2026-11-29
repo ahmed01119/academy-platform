@@ -1178,6 +1178,22 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - Fixed on the way: the Settings "add staff" card and coach delegation showed to the owner only although admins hold
   `staff.manage`; its text still described invitation links.
 
+## 9y. SaaS plans from a form (owner decision 2026-11-29)
+
+- The platform's plans tab adds and edits plans in a form (`SaaSPlanFormModal`) instead of the browser `prompt`:
+  code, name, description, monthly and yearly price, branch/player/coach limits and "active".
+- Plans are never deleted: disabling one hides it when approving an application or changing an academy's plan;
+  academies already on it keep it (the change-plan list still shows their current plan, marked disabled).
+- Database (migration `20261129130000_saas_plan_free_codes`): `saas_plans.code` and `tenant_subscriptions.plan_code`
+  change from the enum `SaaSPlanCode` (STARTER/PRO/ENTERPRISE/CUSTOM) to text checked by `saas_plans_code_format`
+  (`^[A-Z][A-Z0-9_]{1,31}$`); the foreign key is kept; `platform_approve_academy_application` re-declared with text;
+  the enum type is dropped. No row changes. DB checks SP-01..05 in `tests/saas-plan-codes.sql` (CI).
+- API: `POST /platform/saas-plans` (409 on an existing code); `PATCH /platform/saas-plans/:code` now changes only the
+  fields sent (a price-only edit used to reset the other price to 0 through `money(undefined)`); moving an academy to a
+  disabled or unknown plan is refused (400). Shared `SaaSPlanCodeSchema` replaces the four-value enums.
+- Same pass: the platform page title is "إدارة المنصة", the system health card follows the language, and filter
+  fields have names and labels (browser "issues").
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

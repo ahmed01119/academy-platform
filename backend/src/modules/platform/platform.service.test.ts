@@ -39,7 +39,7 @@ interface MockPlatformTx {
     count: MockFn;
   };
   refreshToken: { updateMany: MockFn };
-  saaSPlan: { findMany: MockFn; findUnique: MockFn; update: MockFn };
+  saaSPlan: { findMany: MockFn; findUnique: MockFn; update: MockFn; create: MockFn };
   platformAnnouncement: { findMany: MockFn; create: MockFn };
   auditLog: { findMany: MockFn; create: MockFn; count: MockFn };
   academyApplication: { findUnique: MockFn; findUniqueOrThrow: MockFn; update: MockFn };
@@ -111,6 +111,7 @@ describe('PlatformService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn(),
         update: vi.fn(),
+        create: vi.fn(),
       },
       platformAnnouncement: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -170,6 +171,82 @@ describe('PlatformService', () => {
       expect(metrics.mrr).toBe(1299);
       expect(metrics.collectedRevenue).toBe(6495);
       expect(metrics.systemHealth).toBe('HEALTHY');
+    });
+  });
+
+  describe('SaaS plans from the form (owner decision 2026-11-29)', () => {
+    const planRow = {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      code: 'SCHOOL',
+      name: 'Schools',
+      description: null,
+      priceMonthly: 300,
+      priceYearly: 3000,
+      currency: 'EGP',
+      maxBranches: 2,
+      maxPlayers: 120,
+      maxCoaches: 6,
+      features: {},
+      isActive: true,
+    };
+    const createDto = {
+      code: 'SCHOOL',
+      name: 'Schools',
+      priceMonthly: 300,
+      priceYearly: 3000,
+      maxBranches: 2,
+      maxPlayers: 120,
+      maxCoaches: 6,
+    };
+
+    it('adds a new plan with its own code and audits it', async () => {
+      mockTx.saaSPlan.findUnique.mockResolvedValue(null);
+      mockTx.saaSPlan.create.mockResolvedValue(planRow);
+
+      const plan = await service.createSaaSPlan(actorUserId, createDto);
+
+      expect(plan).toMatchObject({ code: 'SCHOOL', priceMonthly: 300, isActive: true });
+      expect(mockTx.saaSPlan.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ code: 'SCHOOL', description: null, maxPlayers: 120 }),
+      });
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'PLATFORM_SAAS_PLAN_CREATE' }),
+      );
+    });
+
+    it('refuses a code that already exists (409)', async () => {
+      mockTx.saaSPlan.findUnique.mockResolvedValue(planRow);
+      await expect(service.createSaaSPlan(actorUserId, createDto)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(mockTx.saaSPlan.create).not.toHaveBeenCalled();
+    });
+
+    it('changes only the fields sent: a partial edit keeps the prices', async () => {
+      mockTx.saaSPlan.findUnique.mockResolvedValue(planRow);
+      mockTx.saaSPlan.update.mockResolvedValue({ ...planRow, isActive: false });
+
+      await service.updateSaaSPlan(actorUserId, 'SCHOOL', { isActive: false });
+
+      const data = mockTx.saaSPlan.update.mock.calls[0]?.[0].data;
+      expect(data.isActive).toBe(false);
+      expect(data.priceMonthly).toBeUndefined();
+      expect(data.priceYearly).toBeUndefined();
+    });
+
+    it('does not move an academy to a disabled plan', async () => {
+      mockTx.tenant.findUnique.mockResolvedValue({
+        id: '00000000-0000-4000-8000-0000000000b1',
+        subscription: { planCode: 'PRO', plan: {} },
+      });
+      mockTx.saaSPlan.findUnique.mockResolvedValue({ ...planRow, isActive: false });
+
+      await expect(
+        service.updateTenantSubscription(actorUserId, '00000000-0000-4000-8000-0000000000b1', {
+          planCode: 'SCHOOL',
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(mockTx.tenantSubscription.upsert).not.toHaveBeenCalled();
     });
   });
 

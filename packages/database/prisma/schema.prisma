@@ -16,13 +16,6 @@ enum TenantStatus {
   PROVISIONING
 }
 
-enum SaaSPlanCode {
-  STARTER
-  PRO
-  ENTERPRISE
-  CUSTOM
-}
-
 enum SaaSBillingCycle {
   MONTHLY
   QUARTERLY
@@ -893,7 +886,8 @@ model PlayerEvaluation {
 /// Global SaaS Subscription Plan offered by the platform owner.
 model SaaSPlan {
   id           String       @id @default(uuid()) @db.Uuid
-  code         SaaSPlanCode @unique
+  /// Upper-case code, e.g. STARTER or SCHOOL (format checked in the database).
+  code         String       @unique
   name         String
   description  String?
   priceMonthly Decimal      @default(0) @map("price_monthly") @db.Decimal(12, 2)
@@ -916,7 +910,7 @@ model SaaSPlan {
 model TenantSubscription {
   id              String                 @id @default(uuid()) @db.Uuid
   tenantId        String                 @unique @map("tenant_id") @db.Uuid
-  planCode        SaaSPlanCode           @default(STARTER) @map("plan_code")
+  planCode        String                 @default("STARTER") @map("plan_code")
   status          SaaSSubscriptionStatus @default(ACTIVE)
   billingCycle    SaaSBillingCycle       @default(MONTHLY) @map("billing_cycle")
   negotiatedPrice Decimal?               @map("negotiated_price") @db.Decimal(12, 2)
