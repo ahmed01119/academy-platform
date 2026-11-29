@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { api } from '@/api/client';
+import { api, clearApiCache } from '@/api/client';
 import { PasswordVisibilityToggle } from '@/features/auth/components/PasswordVisibilityToggle';
 import { takeTemporaryPassword } from '@/features/auth/emailed-credentials';
 import {
@@ -27,6 +28,17 @@ import {
 export default function AccountPage() {
   const { user, isLoading, refreshUser } = useAuth();
   const { locale } = useLocale();
+
+  // The e-mail may have been confirmed from the link (this tab or another) since the session was loaded: read it again
+  // once on opening while it still shows as unconfirmed.
+  const emailUnverified = Boolean(user && !user.isEmailVerified);
+  const recheckedEmail = useRef(false);
+  useEffect(() => {
+    if (!emailUnverified || recheckedEmail.current) return;
+    recheckedEmail.current = true;
+    clearApiCache();
+    void refreshUser();
+  }, [emailUnverified, refreshUser]);
 
   // Profile form
   const [name, setName] = useState('');
@@ -156,6 +168,9 @@ export default function AccountPage() {
       </AppShell>
     );
   }
+
+  /** The steps to confirm the e-mail, with the address filled in (owner decision 2026-11-29). */
+  const verifyEmailHref = `/verify-email?email=${encodeURIComponent(user.email)}`;
 
   return (
     <AppShell breadcrumbs={[{ label: locale === 'ar' ? 'الحساب الشخصي' : 'My Account' }]}>
@@ -473,17 +488,18 @@ export default function AccountPage() {
               <Mail className="h-3.5 w-3.5 text-emerald-400" />
               {locale === 'ar' ? 'تأكيد البريد' : 'Email Verification'}
             </div>
-            <div
-              className={`text-xs font-semibold ${user.isEmailVerified ? 'text-emerald-400' : 'text-amber-400'}`}
-            >
-              {user.isEmailVerified
-                ? locale === 'ar'
-                  ? '✓ مؤكد'
-                  : '✓ Verified'
-                : locale === 'ar'
-                  ? '⚠ غير مؤكد'
-                  : '⚠ Unverified'}
-            </div>
+            {user.isEmailVerified ? (
+              <div className="text-xs font-semibold text-emerald-400">
+                {locale === 'ar' ? '✓ مؤكد' : '✓ Verified'}
+              </div>
+            ) : (
+              <Link
+                href={verifyEmailHref}
+                className="inline-block text-xs font-semibold text-amber-400 underline underline-offset-4 hover:text-amber-300"
+              >
+                {locale === 'ar' ? '⚠ غير مؤكد، دوسي هنا وأكّديه' : '⚠ Unverified, click to verify'}
+              </Link>
+            )}
           </div>
 
           <div className="rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) p-4 space-y-2">

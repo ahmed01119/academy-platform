@@ -380,4 +380,82 @@ describe('TenancyService', () => {
       expect(mockToken.revokeAllUserTokens).not.toHaveBeenCalled();
     });
   });
+
+  describe('coaches work in one branch (owner decision 2026-11-29)', () => {
+    const ctx = {
+      tenantId: '00000000-0000-4000-8000-0000000000a1',
+      actorUserId: '00000000-0000-4000-8000-000000000001',
+      role: 'OWNER',
+      permissions: [],
+      locale: 'ar',
+    } as never;
+    const BRANCH = '00000000-0000-4000-8000-0000000000b1';
+    const staff = {
+      name: 'New Coach',
+      email: 'coach@example.test',
+      password: 'Temp#Pass123',
+      role: 'COACH' as const,
+    };
+
+    it('refuses a coach without a branch before creating any account', async () => {
+      await expect(service.createStaffAccount(ctx, staff)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'VALIDATION_FAILED', message: 'Choose the branch this coach works in' },
+      });
+      expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('refuses a branch of another academy', async () => {
+      mockPrisma.branch.findFirst.mockResolvedValue(null);
+      await expect(
+        service.createStaffAccount(ctx, { ...staff, branchId: BRANCH }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(mockPrisma.branch.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: BRANCH, tenantId: '00000000-0000-4000-8000-0000000000a1', status: 'ACTIVE' },
+        }),
+      );
+      expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('an admin needs no branch (they work in every branch)', async () => {
+      mockPrisma.$queryRaw.mockRejectedValueOnce(new Error('stop after the branch check'));
+      await expect(service.createStaffAccount(ctx, { ...staff, role: 'MANAGER' })).rejects.toThrow(
+        'stop after the branch check',
+      );
+      expect(mockPrisma.branch.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("sets an existing coach's branch and records it", async () => {
+      mockPrisma.tenantMembership.findFirst.mockResolvedValue({
+        id: 'm-1',
+        role: 'COACH',
+        branchId: null,
+      });
+      mockPrisma.branch.findFirst.mockResolvedValue({ id: BRANCH });
+      mockPrisma.tenantMembership.update.mockResolvedValue({ id: 'm-1', branchId: BRANCH });
+
+      await service.updateMembershipBranch(ctx, 'm-1', { branchId: BRANCH });
+
+      expect(mockPrisma.tenantMembership.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'm-1' }, data: { branchId: BRANCH } }),
+      );
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'STAFF_BRANCH_CHANGED' }),
+        expect.anything(),
+      );
+    });
+
+    it('an owner or admin is not given a branch', async () => {
+      mockPrisma.tenantMembership.findFirst.mockResolvedValue({
+        id: 'm-2',
+        role: 'MANAGER',
+        branchId: null,
+      });
+      await expect(
+        service.updateMembershipBranch(ctx, 'm-2', { branchId: BRANCH }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(mockPrisma.tenantMembership.update).not.toHaveBeenCalled();
+    });
+  });
 });

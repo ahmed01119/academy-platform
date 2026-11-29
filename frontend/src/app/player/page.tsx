@@ -587,7 +587,7 @@ export default function PlayerPortalPage() {
 
         {/* QR Membership Card Modal */}
         {showQrCardModal && qrCard && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/70 p-4 backdrop-blur-sm overflow-y-auto overscroll-contain">
             <div className="relative w-full max-w-md my-8">
               <PlayerQrCard
                 card={qrCard}

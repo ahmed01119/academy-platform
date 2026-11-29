@@ -134,3 +134,32 @@ describe('NotificationsService', () => {
     ]);
   });
 });
+
+describe('NotificationsService.notifyPlatformStaff (owner decision 2026-11-29)', () => {
+  it('notifies every platform admin on their own, skips the reviewer and refreshes everyone live', async () => {
+    const tx = { $queryRaw: vi.fn() };
+    tx.$queryRaw
+      .mockRejectedValueOnce(new Error('NOTIFICATION_RECIPIENT_UNKNOWN'))
+      .mockResolvedValue([{ id: 'n' }]);
+    const prisma = {
+      user: { findMany: vi.fn().mockResolvedValue([{ id: 'a1' }, { id: 'a2' }, { id: 'me' }]) },
+      withAuthLookupTransaction: vi.fn((_o: unknown, cb: (c: unknown) => unknown) => cb(tx)),
+    };
+    const realtime = { publish: vi.fn() };
+    const service = new NotificationsService(prisma as unknown as PrismaService, realtime as any);
+
+    const created = await service.notifyPlatformStaff({
+      senderUserId: 'me',
+      exceptUserId: 'me',
+      type: 'ACADEMY_APPLICATION',
+      title: 'Academy application reviewed',
+      body: '"X" was approved by Me.',
+    });
+
+    // a1 failed, a2 still got it; the reviewer got none.
+    expect(created).toBe(1);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(realtime.publish).toHaveBeenCalledWith(['a2'], 'notification');
+    expect(realtime.publish).toHaveBeenLastCalledWith(['a1', 'a2', 'me', 'me'], 'applications');
+  });
+});

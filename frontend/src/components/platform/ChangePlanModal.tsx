@@ -4,12 +4,15 @@ import React from 'react';
 import { useLocale } from '@/contexts/locale-context';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import type { PlatformAcademyItem } from '@academy/shared';
+import type { PlatformAcademyItem, SaaSPlanItem } from '@academy/shared';
+import { selectablePlans } from '@/features/platform/plan-options';
 
 export interface ChangePlanModalProps {
   academy: PlatformAcademyItem | null;
-  selectedPlanCode: 'STARTER' | 'PRO' | 'ENTERPRISE' | 'CUSTOM';
-  onPlanCodeChange: (code: 'STARTER' | 'PRO' | 'ENTERPRISE' | 'CUSTOM') => void;
+  /** Every SaaS plan; the active ones (and the academy's current one) are offered. */
+  plans: SaaSPlanItem[];
+  selectedPlanCode: string;
+  onPlanCodeChange: (code: string) => void;
   onSave: () => Promise<void> | void;
   onClose: () => void;
   isLoading?: boolean;
@@ -17,6 +20,7 @@ export interface ChangePlanModalProps {
 
 export function ChangePlanModal({
   academy,
+  plans,
   selectedPlanCode,
   onPlanCodeChange,
   onSave,
@@ -38,20 +42,21 @@ export function ChangePlanModal({
     >
       <div className="space-y-4">
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-(--text-main)">
-            {isAr ? 'خطة الاشتراك التجارية' : 'Commercial Plan'}
+          <label htmlFor="academy-plan" className="text-xs font-semibold text-(--text-main)">
+            {isAr ? 'خطة الاشتراك' : 'Plan'}
           </label>
           <select
+            id="academy-plan"
+            name="planCode"
             value={selectedPlanCode}
-            onChange={(e) =>
-              onPlanCodeChange(e.target.value as 'STARTER' | 'PRO' | 'ENTERPRISE' | 'CUSTOM')
-            }
+            onChange={(e) => onPlanCodeChange(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-xl bg-(--bg-surface-subtle) border border-(--border-subtle) text-sm text-(--text-main) font-medium focus:border-(--accent-primary) focus:outline-none"
           >
-            <option value="STARTER">STARTER (1 Branch / 50 Players)</option>
-            <option value="PRO">PRO (5 Branches / 250 Players / Cashiering)</option>
-            <option value="ENTERPRISE">ENTERPRISE (25 Branches / 2000 Players)</option>
-            <option value="CUSTOM">CUSTOM (Bespoke Negotiated SLA)</option>
+            {selectablePlans(plans, isAr ? 'ar' : 'en', academy.planCode).map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}: {o.description}
+              </option>
+            ))}
           </select>
         </div>
 

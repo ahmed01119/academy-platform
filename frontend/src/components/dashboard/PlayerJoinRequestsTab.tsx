@@ -248,7 +248,7 @@ export function PlayerJoinRequestsTab() {
 
       {/* Review / Details Modal */}
       {selectedRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto overscroll-contain">
           <div className="w-full max-w-lg rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between border-b border-(--border-subtle) pb-3">
               <h3 className="font-bold text-sm text-(--text-main) flex items-center gap-2">

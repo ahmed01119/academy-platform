@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { APPLICATIONS_CHANGED_EVENT } from '@/features/realtime/realtime-events';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -8,6 +9,7 @@ import {
   CalendarCheck,
   ClipboardList,
   RefreshCw,
+  UserPlus,
   Search,
   UserCheck,
   Users,
@@ -47,6 +49,10 @@ export function PlatformDashboardView({ locale }: PlatformDashboardViewProps) {
 
   useEffect(() => {
     void load();
+    // New or reviewed applications show here at once (owner decision 2026-11-29).
+    const onChange = () => void load();
+    window.addEventListener(APPLICATIONS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(APPLICATIONS_CHANGED_EVENT, onChange);
   }, [load]);
 
   const academies = useMemo(() => {
@@ -93,14 +99,24 @@ export function PlatformDashboardView({ locale }: PlatformDashboardViewProps) {
               : 'Every academy, person and request in one place. Open an academy to manage it.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-(--bg-surface) px-3 py-2 text-xs font-semibold text-(--text-main)"
-        >
-          <RefreshCw className="h-4 w-4" />
-          {isAr ? 'تحديث' : 'Refresh'}
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Owner decision 2026-11-29: register a player in any academy (academy, then branch, in the form). */}
+          <Link
+            href="/players/new"
+            className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-3 py-2 text-xs font-bold text-(--accent-primary-fg)"
+          >
+            <UserPlus className="h-4 w-4" />
+            {isAr ? 'تسجيل لاعب' : 'Register a player'}
+          </Link>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-(--bg-surface) px-3 py-2 text-xs font-semibold text-(--text-main)"
+          >
+            <RefreshCw className="h-4 w-4" />
+            {isAr ? 'تحديث' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

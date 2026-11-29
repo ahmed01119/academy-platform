@@ -1,6 +1,7 @@
 'use client';
 
 import { NotificationListSkeleton } from '@/components/ui/skeleton';
+import { NOTIFICATIONS_CHANGED_EVENT } from '@/features/realtime/realtime-events';
 import { localizeNotification } from '@/features/notifications/localize-notification';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -18,7 +19,6 @@ import {
   Search,
   ChevronDown,
   LogOut,
-  Settings,
   Sparkles,
   ChevronRight,
   ShieldAlert,
@@ -88,26 +88,32 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
     fetchCount();
     const interval = setInterval(fetchCount, 30000);
     const handleRefresh = () => fetchCount();
-    window.addEventListener('refresh-notifications', handleRefresh);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, handleRefresh);
     return () => {
       mounted = false;
       clearInterval(interval);
-      window.removeEventListener('refresh-notifications', handleRefresh);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, handleRefresh);
     };
   }, [user]);
 
-  // Fetch full notifications list when opened
+  // Fetch full notifications list when opened, and again on a live update while it stays open
   useEffect(() => {
     if (!isNotificationsOpen || !user) return;
-    setIsLoadingNotifications(true);
-    api.notifications
-      .list({ limit: 8 })
-      .then((res) => {
-        setNotifications(res.items);
-        setUnreadCount(res.unreadCount);
-      })
-      .catch(() => {})
-      .finally(() => setIsLoadingNotifications(false));
+    const loadList = (showLoading: boolean) => {
+      if (showLoading) setIsLoadingNotifications(true);
+      api.notifications
+        .list({ limit: 8 })
+        .then((res) => {
+          setNotifications(res.items);
+          setUnreadCount(res.unreadCount);
+        })
+        .catch(() => {})
+        .finally(() => setIsLoadingNotifications(false));
+    };
+    loadList(true);
+    const onChange = () => loadList(false);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
   }, [isNotificationsOpen, user]);
 
   const handleMarkAllRead = async () => {
@@ -315,7 +321,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
             </button>
 
             {isNotificationsOpen && (
-              <div className="absolute end-0 mt-2 w-80 sm:w-96 rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+              <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:end-4 sm:w-96 rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="flex items-center justify-between pb-2 border-b border-(--border-subtle)">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-xs text-(--text-main)">
@@ -339,7 +345,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
                   )}
                 </div>
 
-                <div className="mt-2 space-y-1.5 max-h-[350px] overflow-y-auto">
+                <div className="mt-2 space-y-1.5 max-h-[min(350px,calc(100dvh-11rem))] overflow-y-auto overscroll-contain">
                   {isLoadingNotifications ? (
                     <NotificationListSkeleton count={4} />
                   ) : notifications.length === 0 ? (
@@ -446,15 +452,6 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
                     >
                       <User className="h-3.5 w-3.5 text-(--text-muted)" />
                       <span>{locale === 'ar' ? 'حسابي الشخصي' : 'My Account'}</span>
-                    </Link>
-
-                    <Link
-                      href="/settings"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-(--text-main) hover:bg-(--bg-surface-subtle) transition-colors"
-                    >
-                      <Settings className="h-3.5 w-3.5 text-(--text-muted)" />
-                      <span>{t('nav.settings', 'الإعدادات')}</span>
                     </Link>
 
                     <button

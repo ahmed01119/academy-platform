@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SaaSPlanCodeSchema } from './saas-plan-code';
 import { SportCodeSchema } from '../constants/sports';
 
 // ==========================================
@@ -9,7 +10,7 @@ export const TenantSubscriptionItemSchema = z.object({
   id: z.string().uuid(),
   tenantId: z.string().uuid(),
   tenantName: z.string(),
-  planCode: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']),
+  planCode: SaaSPlanCodeSchema,
   planName: z.string(),
   status: z.enum(['ACTIVE', 'TRIAL', 'SUSPENDED', 'EXPIRED', 'PENDING']),
   billingCycle: z.enum(['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL']),
@@ -30,7 +31,7 @@ export const TenantSubscriptionItemSchema = z.object({
 export type TenantSubscriptionItem = z.infer<typeof TenantSubscriptionItemSchema>;
 
 export const UpdateTenantSubscriptionRequestSchema = z.object({
-  planCode: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']).optional(),
+  planCode: SaaSPlanCodeSchema.optional(),
   status: z.enum(['ACTIVE', 'TRIAL', 'SUSPENDED', 'EXPIRED', 'PENDING']).optional(),
   billingCycle: z.enum(['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL']).optional(),
   negotiatedPrice: z.number().min(0).optional(),

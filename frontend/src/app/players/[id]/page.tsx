@@ -430,7 +430,7 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
         {/* QR Membership Card Modal */}
         {qr.isOpen && qr.card && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm overflow-y-auto"
+            className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/80 p-4 backdrop-blur-sm overflow-y-auto overscroll-contain"
             role="dialog"
             aria-modal="true"
             aria-label={isAr ? 'بطاقة العضوية' : 'Membership card'}

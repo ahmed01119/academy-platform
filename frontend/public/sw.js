@@ -17,7 +17,7 @@ if (
 }
 
 const VERSION = 'sportexus-shell-6e2f9b0d1d3a-mvu8sufe';
-const PRECACHE = ['/offline', '/manifest.webmanifest', '/icon', '/apple-icon'];
+const PRECACHE = ['/offline', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
   // Pre-cache core offline assets.
@@ -55,8 +55,6 @@ function isStaticAsset(url) {
     url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/brand/') ||
     url.pathname === '/manifest.webmanifest' ||
-    url.pathname === '/icon' ||
-    url.pathname === '/apple-icon' ||
     url.pathname.endsWith('.png') ||
     url.pathname.endsWith('.svg')
   );

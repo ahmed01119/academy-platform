@@ -200,7 +200,7 @@ export function StorageTab() {
       </div>
 
       {/* Action Bar */}
-      <div className="p-4 rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="p-4 rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h4 className="text-sm font-bold text-(--text-main)">
             {locale === 'ar'
@@ -214,12 +214,12 @@ export function StorageTab() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
           <button
             type="button"
             onClick={handleRunDryRun}
             disabled={isDryRunLoading}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) hover:bg-[var(--bg-card-hover)] text-xs font-semibold text-(--text-main) transition-colors"
+            className="flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) hover:bg-[var(--bg-card-hover)] text-xs font-semibold text-(--text-main) transition-colors"
           >
             <Eye className="w-3.5 h-3.5 text-blue-400" />
             {isDryRunLoading
@@ -234,7 +234,7 @@ export function StorageTab() {
           <button
             type="button"
             onClick={() => setIsExecuteModalOpen(true)}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-sm transition-all"
+            className="flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-sm transition-all"
           >
             <Play className="w-3.5 h-3.5" />
             {locale === 'ar' ? 'تنفيذ الصيانة الآمنة' : 'Execute Maintenance'}
@@ -314,7 +314,7 @@ export function StorageTab() {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto overscroll-contain"
           onClick={() => setIsDryRunModalOpen(false)}
         >
           <div
@@ -420,7 +420,7 @@ export function StorageTab() {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto overscroll-contain"
           onClick={() => setIsExecuteModalOpen(false)}
         >
           <div

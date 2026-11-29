@@ -6,6 +6,14 @@ import {
   resolveProxyConfig,
 } from '@/lib/http/proxy-forwarding';
 
+/** The live-updates endpoint (server-sent events). */
+export const REALTIME_STREAM_PATH = 'realtime/stream';
+
+/** A server-sent events answer, streamed through instead of buffered. */
+export function isEventStream(res: Pick<Response, 'ok' | 'headers'>): boolean {
+  return res.ok && (res.headers.get('content-type') ?? '').startsWith('text/event-stream');
+}
+
 /** Response headers that describe the upstream body as sent, not the decoded body fetch() hands us. */
 const DECODED_BODY_HEADERS = new Set(['content-encoding', 'content-length']);
 
@@ -93,7 +101,23 @@ async function handleProxy(
       headers: forwardHeaders,
       body: body && body.byteLength > 0 ? body : undefined,
       redirect: 'manual',
+      // A live stream ends upstream when the browser leaves.
+      signal: subPath === REALTIME_STREAM_PATH ? req.signal : undefined,
     });
+
+    // Live updates (server-sent events, owner decision 2026-11-29) are passed through as they arrive; everything
+    // else is read whole, as before.
+    if (isEventStream(upstreamRes)) {
+      return new NextResponse(upstreamRes.body, {
+        status: upstreamRes.status,
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        },
+      });
+    }
 
     const responseBody = await upstreamRes.arrayBuffer();
 
@@ -146,6 +170,9 @@ async function handleProxy(
     );
   }
 }
+
+// Streams are never cached or pre-rendered.
+export const dynamic = 'force-dynamic';
 
 export const GET = handleProxy;
 export const POST = handleProxy;

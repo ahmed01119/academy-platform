@@ -179,6 +179,7 @@ describe('AuthService', () => {
 
     const mockNotifications = {
       createNotification: vi.fn().mockResolvedValue({}),
+      notifyPlatformStaff: vi.fn().mockResolvedValue(0),
     };
 
     authService = new AuthService(

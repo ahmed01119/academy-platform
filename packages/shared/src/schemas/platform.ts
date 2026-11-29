@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SaaSPlanCodeSchema } from './saas-plan-code';
 import { SportCodeSchema } from '../constants/sports';
 import { EmailProofSchema, PasswordSchema } from './auth';
 
@@ -39,7 +40,7 @@ export const PlatformAcademyItemSchema = z.object({
   branchesCount: z.number(),
   playersCount: z.number(),
   coachesCount: z.number(),
-  planCode: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']).optional(),
+  planCode: SaaSPlanCodeSchema.optional(),
   subscriptionStatus: z.enum(['ACTIVE', 'TRIAL', 'SUSPENDED', 'EXPIRED', 'PENDING']).optional(),
   renewalDate: z.string().nullable().optional(),
   createdAt: z.string().or(z.date()),
@@ -88,7 +89,7 @@ export type UpdateUserSecurityPolicyRequest = z.infer<typeof UpdateUserSecurityP
 
 export const SaaSPlanItemSchema = z.object({
   id: z.string().uuid(),
-  code: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']),
+  code: SaaSPlanCodeSchema,
   name: z.string(),
   description: z.string().nullable().optional(),
   priceMonthly: z.number(),
@@ -116,6 +117,20 @@ export const UpdateSaaSPlanRequestSchema = z.object({
 });
 
 export type UpdateSaaSPlanRequest = z.infer<typeof UpdateSaaSPlanRequestSchema>;
+
+/** A new plan from the platform's form (owner decision 2026-11-29). Prices in the plan's currency. */
+export const CreateSaaSPlanRequestSchema = z.object({
+  code: SaaSPlanCodeSchema,
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(300).optional(),
+  priceMonthly: z.number().min(0),
+  priceYearly: z.number().min(0),
+  maxBranches: z.number().int().min(1),
+  maxPlayers: z.number().int().min(1),
+  maxCoaches: z.number().int().min(1),
+});
+
+export type CreateSaaSPlanRequest = z.infer<typeof CreateSaaSPlanRequestSchema>;
 
 export const PlatformAnnouncementItemSchema = z.object({
   id: z.string().uuid(),
@@ -228,7 +243,7 @@ export type CreateAcademyApplicationRequest = z.infer<typeof CreateAcademyApplic
 export const ReviewAcademyApplicationRequestSchema = z.object({
   status: z.enum(['MORE_INFO_REQUESTED', 'APPROVED', 'REJECTED']),
   reviewNotes: z.string().max(1000).optional(),
-  initialPlanCode: z.enum(['STARTER', 'PRO', 'ENTERPRISE', 'CUSTOM']).default('STARTER'),
+  initialPlanCode: SaaSPlanCodeSchema.default('STARTER'),
 });
 
 export type ReviewAcademyApplicationRequest = z.infer<typeof ReviewAcademyApplicationRequestSchema>;
@@ -247,6 +262,8 @@ export const AcademyApplicationItemSchema = z.object({
   status: ApplicationStatusSchema,
   reviewNotes: z.string().nullable().optional(),
   reviewedByUserId: z.string().uuid().nullable().optional(),
+  /** Who reviewed it last (owner decision 2026-11-29: every platform admin sees who handled a request). */
+  reviewedByName: z.string().nullable().optional(),
   reviewedAt: z.string().or(z.date()).nullable().optional(),
   provisionedTenantId: z.string().uuid().nullable().optional(),
   /** The applicant's latest answer to a "more details" request, sent from the e-mailed reply link. */
@@ -484,6 +501,13 @@ export const DelegateCoachReviewRequestSchema = z.object({
 
 export type DelegateCoachReviewRequest = z.infer<typeof DelegateCoachReviewRequestSchema>;
 
+/** Moves a coach to a branch of the academy (owner decision 2026-11-29: every coach works in one branch). */
+export const UpdateMembershipBranchRequestSchema = z.object({
+  branchId: z.string().uuid(),
+});
+
+export type UpdateMembershipBranchRequest = z.infer<typeof UpdateMembershipBranchRequestSchema>;
+
 export const PlatformInviteUserRequestSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(100),
@@ -497,6 +521,39 @@ export const PlatformInviteUserRequestSchema = z.object({
 });
 
 export type PlatformInviteUserRequest = z.infer<typeof PlatformInviteUserRequestSchema>;
+
+/**
+ * A new academy created by platform staff with its owner's account (owner decision 2026-11-29). The owner gets the
+ * first password by e-mail and must change it at first sign-in, like any account created with a first password.
+ */
+export const CreatePlatformAcademyRequestSchema = z.object({
+  academyName: z.string().trim().min(2).max(100),
+  academySlug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]{2,50}$/, 'Slug must only contain lowercase letters, numbers, and dashes'),
+  sport: SportCodeSchema.default('FOOTBALL'),
+  academyPhone: z.string().trim().max(30).optional(),
+  academyEmail: z.string().trim().email().optional(),
+  address: z.string().trim().max(200).optional(),
+  planCode: SaaSPlanCodeSchema.default('STARTER'),
+  ownerName: z.string().trim().min(2).max(100),
+  ownerEmail: z.string().trim().toLowerCase().email(),
+  ownerPhone: z.string().trim().max(30).optional(),
+  ownerPassword: PasswordSchema,
+});
+
+export type CreatePlatformAcademyRequest = z.infer<typeof CreatePlatformAcademyRequestSchema>;
+
+export interface CreatePlatformAcademyResponse {
+  success: boolean;
+  tenantId: string;
+  ownerUserId: string;
+  /** Whether the owner's sign-in details reached their inbox. */
+  emailDelivered: boolean;
+  deliveryStatus: 'SENT' | 'DEV_LOGGED' | 'FAILED';
+}
 
 export interface AcademyDeletionImpact {
   academyId: string;

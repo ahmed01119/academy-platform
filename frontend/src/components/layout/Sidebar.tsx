@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   Activity,
+  UserPlus,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -279,6 +280,14 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
     if (!isCoach) {
       pushSection(t('common.administration', 'الإدارة والنظام'), [
         {
+          // Owner decision 2026-11-29: adding staff is one clear entry for the owner and admins.
+          href: '/settings?tab=staff',
+          label: locale === 'ar' ? 'الموظفين' : 'Staff',
+          icon: UserPlus,
+          id: 'sidebar-nav-staff',
+          anyOf: [Permission.STAFF_MANAGE],
+        },
+        {
           href: '/settings',
           label: t('nav.settings', 'الإعدادات العامة'),
           icon: Settings,
@@ -362,16 +371,27 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
                 </div>
               )}
               {section.items.map((item) => {
+                const [hrefPath, hrefQuery] = item.href.split('?');
+                const hrefTab = new URLSearchParams(hrefQuery ?? '').get('tab');
+                const pageTab = searchParams.get('tab');
+                // A page opened on a tab that has its own entry (settings → staff) lights that entry only.
+                const tabHasOwnEntry = sections.some((sec) =>
+                  sec.items.some((other) => other.href === `${pathname}?tab=${pageTab}`),
+                );
                 const isNavActive =
-                  pathname === '/platform' && item.href.startsWith('/platform')
-                    ? item.href.includes(`tab=${currentTab}`) ||
-                      (item.href === '/platform' && currentTab === 'academies')
-                    : pathname === item.href ||
-                      (!item.href.includes('?') &&
-                        item.href !== '/dashboard' &&
-                        item.href !== '/' &&
-                        item.href !== '/platform' &&
-                        pathname.startsWith(item.href));
+                  pathname !== '/platform' && hrefTab
+                    ? pathname === hrefPath && pageTab === hrefTab
+                    : pathname !== '/platform' && pathname === item.href && tabHasOwnEntry
+                      ? false
+                      : pathname === '/platform' && item.href.startsWith('/platform')
+                        ? item.href.includes(`tab=${currentTab}`) ||
+                          (item.href === '/platform' && currentTab === 'academies')
+                        : pathname === item.href ||
+                          (!item.href.includes('?') &&
+                            item.href !== '/dashboard' &&
+                            item.href !== '/' &&
+                            item.href !== '/platform' &&
+                            pathname.startsWith(item.href));
                 const isPending = pendingHref === item.href;
                 const isActive = isPending || isNavActive;
                 const IconComponent = item.icon;

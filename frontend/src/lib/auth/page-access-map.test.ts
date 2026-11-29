@@ -19,7 +19,7 @@ const PAGE_RULES: Record<string, string> = {
   'payments/result/page.tsx': 'authenticated',
   'players/[id]/page.tsx': 'authenticated',
   'dashboard/page.tsx': 'admin',
-  'settings/page.tsx': 'admin',
+  'settings/page.tsx': 'academy-admin',
   'platform/page.tsx': 'platform-staff',
   // 2026-11-20: every page asks for the permission its own API calls need (the API answered 403 before).
   'attendance/reports/page.tsx': 'allOf:Permission.ATTENDANCE_READ|Permission.REPORTS_READ',

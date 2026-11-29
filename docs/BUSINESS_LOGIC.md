@@ -257,6 +257,11 @@ Whoever creates an account for someone else types (or generates) its first passw
 3. An APPROVED request cannot be reviewed again.
 4. **APPROVED** (single transaction):
    - Enforces SaaS plan `maxPlayers` (count of ACTIVE players) — the only place a plan limit is enforced.
+     SaaS plans are added and edited by platform staff from a form; a plan is never deleted, only disabled (new
+     academies cannot be put on it, academies already on it keep it) — owner decision 2026-11-29.
+     Platform staff can also create an academy directly, with its owner's account (first password e-mailed, changed at
+     first sign-in); the academy gets the same main branch, owner membership and subscription as an approved
+     application — owner decision 2026-11-29.
    - Splits name into first/last. Reuses an existing player only when it is certainly the same person: the applicant's
      own player profile (PLAYER), or a child of the same name this guardian is already linked to (GUARDIAN). Requests
      without an applicant (made before K6) keep the old **identical first+last name** match (K9, open). Otherwise creates one

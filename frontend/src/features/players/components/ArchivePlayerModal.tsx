@@ -20,7 +20,7 @@ export function ArchivePlayerModal({ archive, isAr }: ArchivePlayerModalProps) {
   if (!archive.isOpen || !impact) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/80 p-4 backdrop-blur-sm overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="archive-player-title"

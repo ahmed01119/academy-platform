@@ -10,13 +10,18 @@ import type {
 import { request } from '@/lib/http/request';
 
 export const branchesApi = {
-  async list(filter?: { search?: string; status?: BranchStatus }): Promise<BranchSummary[]> {
+  /** `academyId`: another academy than the open one (platform staff, owner decision 2026-11-29). */
+  async list(
+    filter?: { search?: string; status?: BranchStatus },
+    academyId?: string,
+  ): Promise<BranchSummary[]> {
     const params = new URLSearchParams();
     if (filter?.search) params.set('search', filter.search);
     if (filter?.status) params.set('status', filter.status);
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request(`/branches${qs}`, {
       method: 'GET',
+      tenantId: academyId,
     });
   },
 

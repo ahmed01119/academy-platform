@@ -6,6 +6,7 @@ import type {
   TenantMembershipSummary,
   UpdateAcademySettings,
   DelegateCoachReviewRequest,
+  UpdateMembershipBranchRequest,
   InviteStaffRequest,
   CreateStaffAccountRequest,
   CreatedAccountResult,
@@ -54,6 +55,17 @@ export const tenancyApi = {
     });
   },
 
+  /** The branch a coach works in (owner decision 2026-11-29). */
+  async updateMembershipBranch(
+    membershipId: string,
+    data: UpdateMembershipBranchRequest,
+  ): Promise<{ id: string; branchId: string | null }> {
+    return request(`/tenants/memberships/${membershipId}/branch`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
   async listBranches(): Promise<
     Array<{
       id: string;
@@ -68,9 +80,11 @@ export const tenancyApi = {
     });
   },
 
-  async getProfile(): Promise<AcademyProfile> {
+  /** `academyId`: another academy than the open one (platform staff, owner decision 2026-11-29). */
+  async getProfile(academyId?: string): Promise<AcademyProfile> {
     return request('/tenants/profile', {
       method: 'GET',
+      tenantId: academyId,
     });
   },
 

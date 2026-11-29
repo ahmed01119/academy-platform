@@ -168,7 +168,7 @@ export function PlayerJoinRequestModal({
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
         >

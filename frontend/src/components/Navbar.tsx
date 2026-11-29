@@ -24,10 +24,10 @@ export function Navbar() {
       className="sticky top-0 z-50 w-full border-b border-(--border-app) bg-[var(--bg-base)]/90 backdrop-blur-md transition-colors"
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-3 sm:px-6 lg:px-8">
-        <SportexusLogo href="/" size="md" className="min-w-0" />
+        <SportexusLogo href="/" size="md" className="min-w-0" compactOnMobile />
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-1.5 border-e border-(--border-app) pe-2 sm:pe-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-1 sm:gap-1.5 border-e border-(--border-app) pe-1.5 sm:pe-3">
             <LocaleToggle />
             <ThemeToggle />
           </div>
@@ -52,7 +52,7 @@ export function Navbar() {
             <div className="flex items-center gap-2">
               <Link
                 href="/login"
-                className="rounded-lg border border-(--border-app) px-3 py-1.5 text-xs font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all whitespace-nowrap"
+                className="rounded-lg border border-(--border-app) px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all whitespace-nowrap"
               >
                 {t('common.login')}
               </Link>

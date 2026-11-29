@@ -39,7 +39,7 @@ interface MockPlatformTx {
     count: MockFn;
   };
   refreshToken: { updateMany: MockFn };
-  saaSPlan: { findMany: MockFn; findUnique: MockFn; update: MockFn };
+  saaSPlan: { findMany: MockFn; findUnique: MockFn; update: MockFn; create: MockFn };
   platformAnnouncement: { findMany: MockFn; create: MockFn };
   auditLog: { findMany: MockFn; create: MockFn; count: MockFn };
   academyApplication: { findUnique: MockFn; findUniqueOrThrow: MockFn; update: MockFn };
@@ -56,7 +56,7 @@ describe('PlatformService', () => {
   let mockPrisma: { withPlatformAdminTransaction: MockFn; $executeRaw: MockFn };
   let mockAudit: { logEvent: MockFn; recordEvent: MockFn };
   let mockHealth: { getPlatformHealth: MockFn };
-  let mockNotifications: { createNotification: MockFn };
+  let mockNotifications: { createNotification: MockFn; notifyPlatformStaff: MockFn };
   let mockEmail: {
     sendPlatformAdminInvite: MockFn;
     sendAcademyApproved: MockFn;
@@ -111,6 +111,7 @@ describe('PlatformService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn(),
         update: vi.fn(),
+        create: vi.fn(),
       },
       platformAnnouncement: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -140,6 +141,7 @@ describe('PlatformService', () => {
     };
     mockNotifications = {
       createNotification: vi.fn().mockResolvedValue({ id: 'notif-1' }),
+      notifyPlatformStaff: vi.fn().mockResolvedValue(1),
     };
     mockEmail = {
       sendPlatformAdminInvite: vi.fn().mockResolvedValue(true),
@@ -170,6 +172,82 @@ describe('PlatformService', () => {
       expect(metrics.mrr).toBe(1299);
       expect(metrics.collectedRevenue).toBe(6495);
       expect(metrics.systemHealth).toBe('HEALTHY');
+    });
+  });
+
+  describe('SaaS plans from the form (owner decision 2026-11-29)', () => {
+    const planRow = {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      code: 'SCHOOL',
+      name: 'Schools',
+      description: null,
+      priceMonthly: 300,
+      priceYearly: 3000,
+      currency: 'EGP',
+      maxBranches: 2,
+      maxPlayers: 120,
+      maxCoaches: 6,
+      features: {},
+      isActive: true,
+    };
+    const createDto = {
+      code: 'SCHOOL',
+      name: 'Schools',
+      priceMonthly: 300,
+      priceYearly: 3000,
+      maxBranches: 2,
+      maxPlayers: 120,
+      maxCoaches: 6,
+    };
+
+    it('adds a new plan with its own code and audits it', async () => {
+      mockTx.saaSPlan.findUnique.mockResolvedValue(null);
+      mockTx.saaSPlan.create.mockResolvedValue(planRow);
+
+      const plan = await service.createSaaSPlan(actorUserId, createDto);
+
+      expect(plan).toMatchObject({ code: 'SCHOOL', priceMonthly: 300, isActive: true });
+      expect(mockTx.saaSPlan.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ code: 'SCHOOL', description: null, maxPlayers: 120 }),
+      });
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'PLATFORM_SAAS_PLAN_CREATE' }),
+      );
+    });
+
+    it('refuses a code that already exists (409)', async () => {
+      mockTx.saaSPlan.findUnique.mockResolvedValue(planRow);
+      await expect(service.createSaaSPlan(actorUserId, createDto)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(mockTx.saaSPlan.create).not.toHaveBeenCalled();
+    });
+
+    it('changes only the fields sent: a partial edit keeps the prices', async () => {
+      mockTx.saaSPlan.findUnique.mockResolvedValue(planRow);
+      mockTx.saaSPlan.update.mockResolvedValue({ ...planRow, isActive: false });
+
+      await service.updateSaaSPlan(actorUserId, 'SCHOOL', { isActive: false });
+
+      const data = mockTx.saaSPlan.update.mock.calls[0]?.[0].data;
+      expect(data.isActive).toBe(false);
+      expect(data.priceMonthly).toBeUndefined();
+      expect(data.priceYearly).toBeUndefined();
+    });
+
+    it('does not move an academy to a disabled plan', async () => {
+      mockTx.tenant.findUnique.mockResolvedValue({
+        id: '00000000-0000-4000-8000-0000000000b1',
+        subscription: { planCode: 'PRO', plan: {} },
+      });
+      mockTx.saaSPlan.findUnique.mockResolvedValue({ ...planRow, isActive: false });
+
+      await expect(
+        service.updateTenantSubscription(actorUserId, '00000000-0000-4000-8000-0000000000b1', {
+          planCode: 'SCHOOL',
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(mockTx.tenantSubscription.upsert).not.toHaveBeenCalled();
     });
   });
 
@@ -331,6 +409,93 @@ describe('PlatformService', () => {
       );
     });
 
+    describe('a new academy with its owner (owner decision 2026-11-29)', () => {
+      const dto = {
+        academyName: 'Nile Stars',
+        academySlug: 'nile-stars',
+        sport: 'FOOTBALL' as const,
+        academyPhone: '01000000000',
+        address: 'Giza',
+        planCode: 'PRO',
+        ownerName: 'Mona Owner',
+        ownerEmail: 'mona@example.test',
+        ownerPassword: password,
+      };
+      let tenantTx: { tenantSport: { upsert: MockFn } };
+
+      beforeEach(() => {
+        tenantTx = { tenantSport: { upsert: vi.fn().mockResolvedValue({}) } };
+        (mockPrisma as Record<string, unknown>).withTenantTransaction = vi.fn(async (_o, fn) =>
+          fn(tenantTx),
+        );
+      });
+
+      it('creates the owner account, then the academy, in one transaction and e-mails the owner', async () => {
+        mockTx.$queryRaw
+          .mockResolvedValueOnce([{ id: 'owner-user-id' }])
+          .mockResolvedValueOnce([{ id: 'new-tenant-id' }]);
+
+        const res = await provisioning.createAcademy(actorUserId, dto);
+
+        expect(res).toMatchObject({
+          success: true,
+          tenantId: 'new-tenant-id',
+          ownerUserId: 'owner-user-id',
+          deliveryStatus: 'SENT',
+        });
+        expect(mockPrisma.withPlatformAdminTransaction).toHaveBeenCalledTimes(1);
+        expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain(
+          'public.platform_provision_account',
+        );
+        expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([
+          'mona@example.test',
+          'Mona Owner',
+          null,
+          '$argon2id$v=19$fake',
+        ]);
+        expect(sqlText(mockTx.$queryRaw.mock.calls[1])).toContain('public.platform_create_academy');
+        expect(mockTx.$queryRaw.mock.calls[1]?.slice(1)).toEqual([
+          'owner-user-id',
+          'Nile Stars',
+          'nile-stars',
+          '01000000000',
+          null,
+          'Giza',
+          'PRO',
+        ]);
+        expect(tenantTx.tenantSport.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            create: { tenantId: 'new-tenant-id', sport: 'FOOTBALL', isPrimary: true },
+          }),
+        );
+        expect(mockEmail.sendAccountCreated).toHaveBeenCalledWith({
+          to: 'mona@example.test',
+          name: 'Mona Owner',
+          password,
+          role: 'OWNER',
+          academyName: 'Nile Stars',
+          createdByName: 'Platform Owner',
+        });
+        expect(mockAudit.logEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'PLATFORM_ACADEMY_CREATED',
+            resourceId: 'new-tenant-id',
+          }),
+        );
+      });
+
+      it('a taken academy link is a 409 and nothing is e-mailed', async () => {
+        mockTx.$queryRaw
+          .mockResolvedValueOnce([{ id: 'owner-user-id' }])
+          .mockRejectedValueOnce(new Error('ERROR: ACADEMY_SLUG_TAKEN'));
+
+        await expect(provisioning.createAcademy(actorUserId, dto)).rejects.toMatchObject({
+          status: 409,
+        });
+        expect(mockEmail.sendAccountCreated).not.toHaveBeenCalled();
+      });
+    });
+
     it('creates a co-owner through platform_provision_account and e-mails the sign-in details', async () => {
       mockTx.user.findUnique.mockResolvedValueOnce({ id: actorUserId, isPlatformOwner: true });
       mockTx.$queryRaw.mockResolvedValue([{ id: 'new-owner-id' }]);
@@ -451,6 +616,7 @@ describe('PlatformService', () => {
         notes: null,
         reviewNotes: null,
         reviewedByUserId: actorUserId,
+        reviewedBy: { name: 'Ms AM' },
         reviewedAt: new Date(),
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -472,6 +638,15 @@ describe('PlatformService', () => {
           userId: targetUserId,
           senderUserId: actorUserId,
           tenantId: academyId,
+        }),
+      );
+      // The other platform admins learn who approved it (owner decision 2026-11-29); the reviewer is not notified.
+      expect(res.reviewedByName).toBe('Ms AM');
+      expect(mockNotifications.notifyPlatformStaff).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exceptUserId: actorUserId,
+          title: 'Academy application reviewed',
+          body: expect.stringContaining('was approved by Ms AM'),
         }),
       );
     });

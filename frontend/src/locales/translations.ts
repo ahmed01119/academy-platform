@@ -176,7 +176,7 @@ export const translations = {
         'شكراً لاهتمامك. سيتواصل معك فريق المنصة خلال 24 ساعة لترتيب العرض المباشر وتفعيل الحساب التجريبي.',
     },
     platform: {
-      title: 'وحدة المشرف العام للمنصة (Platform Console)',
+      title: 'إدارة المنصة',
       subtitle:
         'مراقبة الأكاديميات المشتركة عبر المنظومة المركزية، تجميد أو تنشيط الاشتراكات، وسجلات الأمان.',
       kpiTotalAcademies: 'إجمالي الأكاديميات',
@@ -557,7 +557,7 @@ export const translations = {
         'Thank you for your interest. A solutions advisor will contact you within 24 hours to arrange your guided demo.',
     },
     platform: {
-      title: 'Platform Operations Console',
+      title: 'Platform admin',
       subtitle:
         'Centralized oversight of all academies, subscription lifecycle management, and security monitoring.',
       kpiTotalAcademies: 'Total Academies',

@@ -29,6 +29,7 @@ import {
   type PlatformUserItem,
   type UpdateUserSecurityPolicyRequest,
   type SaaSPlanItem,
+  type CreateSaaSPlanRequest,
   type UpdateSaaSPlanRequest,
   type TenantSubscriptionItem,
   type UpdateTenantSubscriptionRequest,
@@ -42,8 +43,12 @@ import {
   type InvitePlatformSuperAdminRequest,
   type UpdatePlatformAdminRoleRequest,
   type PlatformInviteUserRequest,
+  type CreatePlatformAcademyRequest,
+  type CreatePlatformAcademyResponse,
   type ApplicationStatus,
   isSportCode,
+  isBranchScopedRole,
+  type TenantRole,
 } from '@academy/shared';
 import { HealthService } from '../health/health.service';
 import { databaseFunctionErrorCode, singleRow } from '../../common/db-function-error';
@@ -68,9 +73,20 @@ const PLATFORM_FUNCTION_MESSAGES = {
   PLATFORM_ROLE_INVALID: 'Unknown platform role',
   EMAIL_INVALID: 'A valid e-mail address is required',
   NAME_INVALID: 'A name of at most 120 characters is required',
+  ACADEMY_DATA_INVALID:
+    'An academy name and a link of lowercase letters, digits and dashes are required',
+  ACADEMY_SLUG_TAKEN: 'This academy link is already used by another academy or application',
+  OWNER_NOT_FOUND: "The owner's account was not found",
 } as const;
 type PlatformFunctionError = keyof typeof PLATFORM_FUNCTION_MESSAGES;
 const PLATFORM_FUNCTION_ERRORS = Object.keys(PLATFORM_FUNCTION_MESSAGES) as PlatformFunctionError[];
+
+/** How a review reads in the other platform admins' notification (translated on screen). */
+const REVIEW_OUTCOME_TEXT: Record<ReviewAcademyApplicationRequest['status'], string> = {
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  MORE_INFO_REQUESTED: 'sent back for more details',
+};
 
 /** A created account and whether its sign-in details reached the person's inbox. */
 export interface ProvisionedAccountResponse {
@@ -123,6 +139,12 @@ export class PlatformService {
       ) {
         throw new NotFoundException({
           code: ErrorCode.NOT_FOUND,
+          message: PLATFORM_FUNCTION_MESSAGES[code],
+        });
+      }
+      if (code === 'ACADEMY_SLUG_TAKEN') {
+        throw new ConflictException({
+          code: ErrorCode.CONFLICT,
           message: PLATFORM_FUNCTION_MESSAGES[code],
         });
       }
@@ -742,20 +764,46 @@ export class PlatformService {
       const plans = await tx.saaSPlan.findMany({
         orderBy: { priceMonthly: 'asc' },
       });
-      return plans.map((p) => ({
-        id: p.id,
-        code: p.code as SaaSPlanItem['code'],
-        name: p.name,
-        description: p.description,
-        priceMonthly: money(p.priceMonthly),
-        priceYearly: money(p.priceYearly),
-        currency: p.currency,
-        maxBranches: p.maxBranches,
-        maxPlayers: p.maxPlayers,
-        maxCoaches: p.maxCoaches,
-        features: (p.features as Record<string, unknown>) ?? {},
-        isActive: p.isActive,
-      }));
+      return plans.map(toSaaSPlanItem);
+    });
+  }
+
+  /**
+   * Adds a SaaS plan from the platform's form (owner decision 2026-11-29). The code is unique; a plan is never
+   * deleted, only disabled through {@link updateSaaSPlan}.
+   */
+  async createSaaSPlan(actorUserId: string, dto: CreateSaaSPlanRequest): Promise<SaaSPlanItem> {
+    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+      const existing = await tx.saaSPlan.findUnique({ where: { code: dto.code } });
+      if (existing) {
+        throw new ConflictException({
+          code: ErrorCode.CONFLICT,
+          message: `A plan with code ${dto.code} already exists`,
+        });
+      }
+
+      const created = await tx.saaSPlan.create({
+        data: {
+          code: dto.code,
+          name: dto.name,
+          description: dto.description || null,
+          priceMonthly: money(dto.priceMonthly),
+          priceYearly: money(dto.priceYearly),
+          maxBranches: dto.maxBranches,
+          maxPlayers: dto.maxPlayers,
+          maxCoaches: dto.maxCoaches,
+        },
+      });
+
+      await this.auditService.logEvent({
+        actorUserId,
+        action: 'PLATFORM_SAAS_PLAN_CREATE',
+        resourceType: 'SaaSPlan',
+        resourceId: created.id,
+        metadata: { planCode: created.code },
+      });
+
+      return toSaaSPlanItem(created);
     });
   }
 
@@ -769,7 +817,7 @@ export class PlatformService {
   ): Promise<SaaSPlanItem> {
     return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
       const plan = await tx.saaSPlan.findUnique({
-        where: { code: planCode as any },
+        where: { code: planCode },
       });
 
       if (!plan) {
@@ -780,12 +828,13 @@ export class PlatformService {
       }
 
       const updated = await tx.saaSPlan.update({
-        where: { code: planCode as any },
+        where: { code: planCode },
         data: {
           name: dto.name,
           description: dto.description,
-          priceMonthly: money(dto.priceMonthly),
-          priceYearly: money(dto.priceYearly),
+          // Only the fields sent change (money(undefined) is 0, which wiped prices on a partial edit).
+          priceMonthly: dto.priceMonthly === undefined ? undefined : money(dto.priceMonthly),
+          priceYearly: dto.priceYearly === undefined ? undefined : money(dto.priceYearly),
           maxBranches: dto.maxBranches,
           maxPlayers: dto.maxPlayers,
           maxCoaches: dto.maxCoaches,
@@ -802,20 +851,7 @@ export class PlatformService {
         metadata: { planCode, updates: dto },
       });
 
-      return {
-        id: updated.id,
-        code: updated.code as SaaSPlanItem['code'],
-        name: updated.name,
-        description: updated.description,
-        priceMonthly: money(updated.priceMonthly),
-        priceYearly: money(updated.priceYearly),
-        currency: updated.currency,
-        maxBranches: updated.maxBranches,
-        maxPlayers: updated.maxPlayers,
-        maxCoaches: updated.maxCoaches,
-        features: (updated.features as Record<string, unknown>) ?? {},
-        isActive: updated.isActive,
-      };
+      return toSaaSPlanItem(updated);
     });
   }
 
@@ -840,6 +876,16 @@ export class PlatformService {
         });
       }
 
+      if (dto.planCode && dto.planCode !== tenant.subscription?.planCode) {
+        const plan = await tx.saaSPlan.findUnique({ where: { code: dto.planCode } });
+        if (!plan || !plan.isActive) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: `Plan ${dto.planCode} does not exist or is disabled`,
+          });
+        }
+      }
+
       const updateData: Record<string, any> = {};
       if (dto.planCode) updateData.planCode = dto.planCode;
       if (dto.status) updateData.status = dto.status;
@@ -858,7 +904,7 @@ export class PlatformService {
         where: { tenantId },
         create: {
           tenantId,
-          planCode: (dto.planCode as any) ?? 'STARTER',
+          planCode: dto.planCode ?? 'STARTER',
           status: (dto.status as any) ?? 'ACTIVE',
           billingCycle: (dto.billingCycle as any) ?? 'MONTHLY',
           negotiatedPrice: moneyOrNull(dto.negotiatedPrice),
@@ -1334,6 +1380,14 @@ export class PlatformService {
       });
     }
 
+    // A coach works in one branch (owner decision 2026-11-29); without one they could not open any page.
+    if (isBranchScopedRole(dto.role as TenantRole) && !dto.branchId) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: 'Choose the branch this coach works in',
+      });
+    }
+
     const tenantId = dto.tenantId;
     const role = dto.role;
     const email = dto.email.trim().toLowerCase();
@@ -1407,6 +1461,83 @@ export class PlatformService {
   }
 
   /**
+   * Creates an academy directly with its owner's account (owner decision 2026-11-29): the account (first password,
+   * must change it) and the academy (main branch, OWNER membership, subscription) in one transaction, so a taken link
+   * or e-mail leaves nothing behind. The owner then gets the sign-in details by e-mail, like an added admin.
+   */
+  async createAcademy(
+    actorUserId: string,
+    dto: CreatePlatformAcademyRequest,
+  ): Promise<CreatePlatformAcademyResponse> {
+    const passwordHash = await this.passwordService.hash(dto.ownerPassword);
+
+    const created = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+      const ownerUserId = await withProvisionErrors(async () => {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT public.platform_provision_account(
+            ${dto.ownerEmail}, ${dto.ownerName}, ${dto.ownerPhone || null}, ${passwordHash}, 'NONE'
+          )::text AS id`;
+        return singleRow(rows).id;
+      });
+
+      const tenantId = await this.callPlatformFunction(async () => {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT public.platform_create_academy(
+            ${ownerUserId}::uuid, ${dto.academyName}, ${dto.academySlug}, ${dto.academyPhone || null},
+            ${dto.academyEmail || null}, ${dto.address || null}, ${dto.planCode}
+          )::text AS id`;
+        return singleRow(rows).id;
+      });
+
+      await this.auditService.logEvent({
+        actorUserId,
+        action: 'PLATFORM_ACADEMY_CREATED',
+        resourceType: 'Tenant',
+        resourceId: tenantId,
+        metadata: {
+          academyName: dto.academyName,
+          academySlug: dto.academySlug,
+          planCode: dto.planCode,
+          ownerUserId,
+          ownerEmail: dto.ownerEmail,
+        },
+      });
+      return { tenantId, ownerUserId };
+    });
+
+    // The academy's sport becomes its main sport, in the new academy's own context (as for an approved application).
+    // A failure here only leaves the academy on football, which the owner can change in the settings.
+    try {
+      await this.prisma.withTenantTransaction({ tenantId: created.tenantId, actorUserId }, (tx) =>
+        tx.tenantSport.upsert({
+          where: { tenantId_sport: { tenantId: created.tenantId, sport: dto.sport } },
+          create: { tenantId: created.tenantId, sport: dto.sport, isPrimary: true },
+          update: { isPrimary: true },
+        }),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Could not record the sport of academy ${created.tenantId}: ${(err as Error)?.message ?? err}`,
+      );
+    }
+
+    const delivery = await this.sendAccountCreatedEmail(actorUserId, {
+      to: dto.ownerEmail,
+      name: dto.ownerName,
+      password: dto.ownerPassword,
+      role: 'OWNER',
+      academyName: dto.academyName,
+    });
+
+    return {
+      success: true,
+      tenantId: created.tenantId,
+      ownerUserId: created.ownerUserId,
+      ...delivery,
+    };
+  }
+
+  /**
    * Lists all academy applications for review.
    */
   async listAcademyApplications(
@@ -1419,6 +1550,7 @@ export class PlatformService {
         orderBy: { createdAt: 'desc' },
         include: {
           applicant: { select: { name: true } },
+          reviewedBy: { select: { name: true } },
         },
       });
 
@@ -1436,6 +1568,7 @@ export class PlatformService {
         status: app.status as ApplicationStatus,
         reviewNotes: app.reviewNotes,
         reviewedByUserId: app.reviewedByUserId,
+        reviewedByName: app.reviewedBy?.name ?? null,
         reviewedAt: app.reviewedAt?.toISOString() ?? null,
         provisionedTenantId: app.provisionedTenantId,
         applicantReply: app.applicantReply,
@@ -1500,7 +1633,10 @@ export class PlatformService {
         dto.status === 'APPROVED'
           ? await tx.academyApplication.findUniqueOrThrow({
               where: { id: applicationId },
-              include: { applicant: { select: { name: true } } },
+              include: {
+                applicant: { select: { name: true } },
+                reviewedBy: { select: { name: true } },
+              },
             })
           : await tx.academyApplication.update({
               where: { id: applicationId },
@@ -1510,7 +1646,10 @@ export class PlatformService {
                 reviewedByUserId: actorUserId,
                 reviewedAt: new Date(),
               },
-              include: { applicant: { select: { name: true } } },
+              include: {
+                applicant: { select: { name: true } },
+                reviewedBy: { select: { name: true } },
+              },
             });
 
       await this.auditService.logEvent({
@@ -1540,6 +1679,7 @@ export class PlatformService {
           status: updated.status as ApplicationStatus,
           reviewNotes: updated.reviewNotes,
           reviewedByUserId: updated.reviewedByUserId,
+          reviewedByName: updated.reviewedBy?.name ?? null,
           reviewedAt: updated.reviewedAt?.toISOString() ?? null,
           provisionedTenantId: updated.provisionedTenantId,
           applicantReply: updated.applicantReply,
@@ -1666,6 +1806,17 @@ export class PlatformService {
         `Failed to dispatch application notification: ${notifErr?.message ?? notifErr}`,
       );
     }
+
+    // The other platform admins learn who handled it, and every open list refreshes (owner decision 2026-11-29).
+    const outcome = REVIEW_OUTCOME_TEXT[dto.status];
+    await this.notificationsService.notifyPlatformStaff({
+      senderUserId: actorUserId,
+      exceptUserId: actorUserId,
+      type: 'ACADEMY_APPLICATION',
+      title: 'Academy application reviewed',
+      body: `"${result.academyName}" was ${outcome} by ${result.item.reviewedByName ?? 'a platform admin'}.`,
+      href: '/platform?tab=applications',
+    });
 
     return result.item;
   }
@@ -1943,4 +2094,36 @@ export class PlatformService {
       };
     });
   }
+}
+
+type SaaSPlanRow = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  priceMonthly: Parameters<typeof money>[0];
+  priceYearly: Parameters<typeof money>[0];
+  currency: string;
+  maxBranches: number;
+  maxPlayers: number;
+  maxCoaches: number;
+  features: unknown;
+  isActive: boolean;
+};
+
+function toSaaSPlanItem(p: SaaSPlanRow): SaaSPlanItem {
+  return {
+    id: p.id,
+    code: p.code,
+    name: p.name,
+    description: p.description,
+    priceMonthly: money(p.priceMonthly),
+    priceYearly: money(p.priceYearly),
+    currency: p.currency,
+    maxBranches: p.maxBranches,
+    maxPlayers: p.maxPlayers,
+    maxCoaches: p.maxCoaches,
+    features: (p.features as Record<string, unknown>) ?? {},
+    isActive: p.isActive,
+  };
 }

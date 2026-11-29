@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import { DEFAULT_LOCALE, LOCALE_DIRECTION, type SupportedLocale } from '@academy/shared';
 import { AuthProvider } from '@/contexts/auth-context';
+import { RealtimeUpdates } from '@/features/realtime/RealtimeUpdates';
 import { ThemeProvider } from '@/contexts/theme-context';
 import { LocaleProvider } from '@/contexts/locale-context';
 import {
@@ -40,18 +41,14 @@ export const metadata: Metadata = {
     'Sportexus: One Platform. Every Academy. A cloud-based sports academy management platform for branches, subscriptions, smart attendance, and performance evaluations.',
   applicationName: 'SPORTEXUS',
   manifest: '/manifest.webmanifest',
+  // The app icons are rendered from the logo symbol (owner request 2026-11-29). iOS takes a full-square PNG only.
   icons: {
     icon: [
       { url: '/brand/sportexus-app-icon.svg', type: 'image/svg+xml' },
       { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-      { url: '/icon' },
     ],
-    apple: [
-      { url: '/brand/sportexus-app-icon.svg', type: 'image/svg+xml' },
-      { url: '/apple-touch-icon.png', sizes: '192x192', type: 'image/png' },
-      { url: '/apple-icon' },
-    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   appleWebApp: {
     capable: true,
@@ -87,6 +84,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <ThemeProvider>
           <LocaleProvider initialLocale={locale}>
             <AuthProvider>
+              <RealtimeUpdates />
               <ToastProvider>
                 <ConfirmProvider>{children}</ConfirmProvider>
                 <ServiceWorkerRegistrar />

@@ -1178,6 +1178,119 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - Fixed on the way: the Settings "add staff" card and coach delegation showed to the owner only although admins hold
   `staff.manage`; its text still described invitation links.
 
+## 9y. SaaS plans from a form (owner decision 2026-11-29)
+
+- The platform's plans tab adds and edits plans in a form (`SaaSPlanFormModal`) instead of the browser `prompt`:
+  code, name, description, monthly and yearly price, branch/player/coach limits and "active".
+- Plans are never deleted: disabling one hides it when approving an application or changing an academy's plan;
+  academies already on it keep it (the change-plan list still shows their current plan, marked disabled).
+- Database (migration `20261129130000_saas_plan_free_codes`): `saas_plans.code` and `tenant_subscriptions.plan_code`
+  change from the enum `SaaSPlanCode` (STARTER/PRO/ENTERPRISE/CUSTOM) to text checked by `saas_plans_code_format`
+  (`^[A-Z][A-Z0-9_]{1,31}$`); the foreign key is kept; `platform_approve_academy_application` re-declared with text;
+  the enum type is dropped. No row changes. DB checks SP-01..05 in `tests/saas-plan-codes.sql` (CI).
+- API: `POST /platform/saas-plans` (409 on an existing code); `PATCH /platform/saas-plans/:code` now changes only the
+  fields sent (a price-only edit used to reset the other price to 0 through `money(undefined)`); moving an academy to a
+  disabled or unknown plan is refused (400). Shared `SaaSPlanCodeSchema` replaces the four-value enums.
+- Same pass: the platform page title is "إدارة المنصة", the system health card follows the language, and filter
+  fields have names and labels (browser "issues").
+
+## 9z. Academy settings inside an academy; e-mail confirmation steps (owner decision 2026-11-29)
+
+- Academy settings need an open academy: new page rule `academy-admin` (`lib/auth/access-rules.ts`). Platform staff
+  with no academy open are sent to `/platform?tab=academies` with a "choose an academy first" message; inside an
+  academy they opened (platform view) the settings load and save as before. The settings link left the user menu (it
+  showed to everyone and repeated the sidebar entry); the command palette offers settings only inside an academy.
+- Account page: the "e-mail confirmation" part, while unconfirmed, links to `/verify-email?email=…`, which now shows
+  three steps and one "send the confirmation link" button (existing `POST /auth/resend-verification`, rate limit
+  unchanged); the e-mail's link confirms as before. Signed in, the page leads back to the account; the account page
+  reads the user again once on opening while the e-mail is unconfirmed (a confirmation made from the link raced the
+  session restore and still showed "unconfirmed").
+
+## 9za. Platform creates an academy with its owner (owner decision 2026-11-29)
+
+- "Add academy" on the platform academies list opens a form: academy (name, link, main sport, plan, phone, e-mail,
+  address) and owner (name, e-mail, phone, first password typed or generated). The owner gets the sign-in details
+  by e-mail with the same "account created" message as an added admin and must change the password at first sign-in.
+- `POST /platform/academies` (platform super admins): one transaction runs `platform_provision_account` (owner
+  account) then the new definer function `platform_create_academy` (migration `20261129140000`, additive): ACTIVE
+  academy, main branch, OWNER membership, subscription on the chosen active plan (else STARTER). The sport is recorded
+  afterwards as for an approved application. A link used by an academy or by an application under review is a 409;
+  an e-mail that already has an account is 409 `EMAIL_ALREADY_EXISTS`; either way nothing is left behind.
+- DB checks CA-01..05 in `tests/platform-create-academy.sql` (CI).
+
+## 9zb. Live updates for platform admins; "open academy" (owner decision 2026-11-29)
+
+- Live updates: `GET /v1/realtime/stream` (server-sent events, JWT) pushes "something changed" — `notification`
+  (a notification was created for this user) and `applications` (an academy application was submitted, reviewed or
+  answered) — never data; pages reload through the usual API. `RealtimeService` delivers through Redis pub/sub when
+  configured (every API instance), else on its instance. Streams end every 10 minutes and reopen (sign-in checked
+  again); a 25 s heartbeat keeps proxies open. The web proxy (`app/v1/[...path]/route.ts`) streams `text/event-stream`
+  answers instead of buffering them. `RealtimeUpdates` (root layout) keeps one stream per signed-in tab, renews an
+  expired sign-in before reopening, and reloads what was missed after a drop or when the tab comes back.
+- Notifications to platform staff go through `NotificationsService.notifyPlatformStaff`: each admin on their own (one
+  failure no longer skips the rest) — new application, applicant reply, and now a review ("X approved / rejected /
+  sent back ... by NAME", not sent to the reviewer). Applications show "reviewed by NAME, time"
+  (`reviewedByName`); a review form open on an application another admin just reviewed closes and says who did it.
+- The academies list's "support session" button (it only wrote an audit entry and gave no access) is replaced by
+  "open academy" (same as the academy switcher, audited as PLATFORM_ACADEMY_OPENED). The support-access endpoint is
+  kept unchanged for API compatibility.
+- Verify on Railway after deploy: the stream passes Railway's edge (local test: another admin saw a review in 0.9 s).
+
+## 9zc. Every coach works in one branch; a clear "Staff" entry (owner decision 2026-11-29)
+
+- Cause of "This role must be assigned to a specific branch": the API scopes every coach request to the coach's branch
+  (TenantGuard, `BRANCH_REQUIRED`), but the add-staff form never asked for a branch, so a coach created there could
+  open no academy page at all.
+- Add-staff form: a coach needs a branch (chosen in the form, preselected when the academy has one); an admin works in
+  every branch and gets none. The API refuses a coach without a branch (400) or with a branch of another academy, in
+  `POST /tenants/staff-accounts` and `POST /platform/users/invite`.
+- New `PATCH /tenants/memberships/:id/branch` (`staff.manage`, audited STAFF_BRANCH_CHANGED): the staff list shows each
+  coach's branch as a list to change it; a coach without one shows "no branch" in red — this is how existing coaches
+  created without a branch are repaired.
+- A coach without a branch now reads a clear message in Arabic/English (`lib/http/api-messages.ts`) instead of the API's
+  English text.
+- Sidebar: "Staff" (`staff.manage`) opens Settings → Staff, whose "Add staff" button is now the primary button.
+- The platform "invite user" form no longer offers COACH (it cannot list an academy's branches); coaches are added
+  inside the academy.
+
+## 9zd. Registering a player: academy, then branch (owner decision 2026-11-29)
+
+- Platform staff: the new-player form starts with an "Academy" field (every active academy; the open one
+  preselected); the branch list then shows that academy's active branches, the player is created in it, and the
+  player's page opens inside that academy. A "Register a player" button on the platform dashboard opens the form.
+- Academy owner and admin: no academy field; the branch list is their academy's branches only (as before, scoped by
+  the API, which also re-checks the branch belongs to the academy and pins a coach to their own branch).
+- A branch is preselected only when the academy has one; otherwise it is chosen explicitly.
+- `request()` gained a `tenantId` option (one request for another academy, own cache key); used by
+  `branches.list`, `players.create` and `tenancy.getProfile`.
+
+## 9ze. App icon from the logo; Arabic logo (owner request 2026-11-29)
+
+- The installed-app icons (`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) were a placeholder ("A" on green);
+  they are now rendered from the logo symbol on the brand background, plus `icon-maskable-512.png` (symbol inside the
+  Android safe zone) and a new `favicon.ico`. iOS gets a full-square 180 px PNG (it rounds the corners itself).
+- The dynamic `app/icon.tsx` / `app/apple-icon.tsx` routes (rounded corners that iOS shows black) were removed; the
+  manifest, `layout.tsx` icons and the service-worker pre-cache point at the PNGs.
+- `SportexusLogo` shows an Arabic wordmark when the page is Arabic: «سبورت» + «كسس» (same colour split as Sport/exus),
+  «منصة الأكاديميات الرياضية», the symbol on the right; `lang` overrides the page language.
+- An installed app keeps its old icon until it is re-added to the home screen (iOS) or the browser refreshes the
+  manifest (Android).
+
+## 9zf. Responsive pass: phones and tablets (owner request 2026-11-29)
+
+- Audit: every page of every role (public, platform, academy owner, coach, player, guardian) at 360, 390, 768 and
+  1024 px, measuring page-level horizontal scroll, elements outside the screen, the notifications panel and every
+  header menu. After the fixes: no page scrolls sideways and every panel/menu stays on screen at all four widths.
+- Notifications: on phones the panel spans the screen under the top bar (list height fits the screen); from `sm` it
+  sits under the top bar at its end side instead of being anchored to the bell (it overflowed by 31 px on tablets).
+- Dialogs (33 overlays in 22 files, incl. the shared `Modal`/`PromptModal`): `items-start` + `[&>*]:my-auto` and
+  scrolling, so a form taller than the screen scrolls from its title to its save button (the top was cut off and some
+  overlays did not scroll at all). Checked at 360x640 for "add staff" and "new academy".
+- `input, select, textarea { min-width: 0 }` (globals.css): a field next to a button no longer pushes the button out
+  (account e-mail badge, scanner manual code).
+- Public header: compact logo (no subtitle, smaller wordmark) and no chevrons on phones; landing footer links wrap;
+  storage/governance action bars stack below `lg`; staff rows wrap long e-mails.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

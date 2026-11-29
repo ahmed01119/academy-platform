@@ -776,7 +776,7 @@ export default function HomePage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <span className="flex items-center gap-1.5 text-emerald-500 font-semibold">
               <Lock className="h-3.5 w-3.5" />
               <span>Multi-Tenant RLS Protected</span>

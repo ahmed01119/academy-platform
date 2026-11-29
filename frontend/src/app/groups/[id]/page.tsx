@@ -792,7 +792,7 @@ export default function GroupDetailsPage() {
 
       {/* MODAL: ADD MEMBER */}
       {isAddMemberModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/60 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain">
           <div className="w-full max-w-md rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-2xl relative space-y-5">
             <div className="flex items-center justify-between border-b border-(--border-subtle) pb-4">
               <h3 className="text-base font-bold text-(--text-main)">
@@ -878,7 +878,7 @@ export default function GroupDetailsPage() {
 
       {/* MODAL: ADD COACH */}
       {isAddCoachModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/60 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain">
           <div className="w-full max-w-md rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-2xl relative space-y-5">
             <div className="flex items-center justify-between border-b border-(--border-subtle) pb-4">
               <h3 className="text-base font-bold text-(--text-main)">
@@ -973,7 +973,7 @@ export default function GroupDetailsPage() {
 
       {/* MODAL: ADD SCHEDULE */}
       {isAddScheduleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto bg-black/60 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain">
           <div className="w-full max-w-md rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-2xl relative space-y-5">
             <div className="flex items-center justify-between border-b border-(--border-subtle) pb-4">
               <h3 className="text-base font-bold text-(--text-main)">

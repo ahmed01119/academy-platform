@@ -15,6 +15,9 @@ import type {
   UpdateUserSecurityPolicyRequest,
   SaaSPlanItem,
   UpdateSaaSPlanRequest,
+  CreatePlatformAcademyRequest,
+  CreatePlatformAcademyResponse,
+  CreateSaaSPlanRequest,
   TenantSubscriptionItem,
   UpdateTenantSubscriptionRequest,
   PlatformAnnouncementItem,
@@ -126,8 +129,23 @@ export const platformApi = {
     });
   },
 
+  /** A new academy with its owner's account (owner decision 2026-11-29). */
+  async createAcademy(data: CreatePlatformAcademyRequest): Promise<CreatePlatformAcademyResponse> {
+    return request('/platform/academies', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
   async listSaaSPlans(): Promise<SaaSPlanItem[]> {
     return request('/platform/saas-plans', { method: 'GET' });
+  },
+
+  async createSaaSPlan(data: CreateSaaSPlanRequest): Promise<SaaSPlanItem> {
+    return request('/platform/saas-plans', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
   },
 
   async updateSaaSPlan(code: string, data: UpdateSaaSPlanRequest): Promise<SaaSPlanItem> {
@@ -160,9 +178,12 @@ export const platformApi = {
     });
   },
 
-  async listAcademyApplications(status?: string): Promise<AcademyApplicationItem[]> {
+  async listAcademyApplications(
+    status?: string,
+    options?: { fresh?: boolean },
+  ): Promise<AcademyApplicationItem[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-    return request(`/platform/applications${qs}`, { method: 'GET' });
+    return request(`/platform/applications${qs}`, { method: 'GET', skipCache: options?.fresh });
   },
 
   async reviewAcademyApplication(

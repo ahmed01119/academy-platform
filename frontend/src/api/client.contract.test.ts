@@ -11,7 +11,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
     ' ',
   ),
   tenancy:
-    'getMyMemberships switchTenant listStaff updateCoachDelegation listBranches getProfile updateProfile createStaffAccount inviteStaff listInvitations resendInvitation revokeInvitation revokeMembership acceptInvitation'.split(
+    'getMyMemberships switchTenant listStaff updateCoachDelegation updateMembershipBranch listBranches getProfile updateProfile createStaffAccount inviteStaff listInvitations resendInvitation revokeInvitation revokeMembership acceptInvitation'.split(
       ' ',
     ),
   branches: 'list get create update getDeletionImpact archive'.split(' '),
@@ -29,7 +29,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
       ' ',
     ),
   platform:
-    'getDashboard getMetrics listAcademies getAcademyDeletionImpact archiveAcademy updateAcademyStatus requestSupportAccess listAuditLogs getSecurityEvents listUsers revokeUserSessions updateUserSecurityPolicy listSaaSPlans updateSaaSPlan updateTenantSubscription listAnnouncements createAnnouncement listAcademyApplications reviewAcademyApplication getStorageMetrics dryRunStorageMaintenance executeStorageMaintenance inviteSuperAdmin inviteUser updatePlatformAdminRole'.split(
+    'getDashboard getMetrics listAcademies createAcademy getAcademyDeletionImpact archiveAcademy updateAcademyStatus requestSupportAccess listAuditLogs getSecurityEvents listUsers revokeUserSessions updateUserSecurityPolicy listSaaSPlans createSaaSPlan updateSaaSPlan updateTenantSubscription listAnnouncements createAnnouncement listAcademyApplications reviewAcademyApplication getStorageMetrics dryRunStorageMaintenance executeStorageMaintenance inviteSuperAdmin inviteUser updatePlatformAdminRole'.split(
       ' ',
     ),
   finance:

@@ -71,7 +71,7 @@ export function Modal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/65 backdrop-blur-md animate-fade-in overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start justify-center [&>*]:my-auto p-4 sm:p-6 bg-black/65 backdrop-blur-md animate-fade-in overflow-y-auto overscroll-contain"
       onClick={closeOnOverlayClick ? onClose : undefined}
     >
       <div
