@@ -106,6 +106,10 @@ function SettingsContent() {
   const [inviteName, setInviteName] = useState('');
   const [invitePassword, setInvitePassword] = useState('');
   const [inviteRole, setInviteRole] = useState<'OWNER' | 'MANAGER' | 'COACH'>('COACH');
+  // A coach works in one branch (owner decision 2026-11-29); owners and admins work in all of them.
+  const [inviteBranchId, setInviteBranchId] = useState('');
+  const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
+  const [branchSavingId, setBranchSavingId] = useState<string | null>(null);
   const [isInviting, setIsInviting] = useState(false);
   const [inviteMsg, setInviteMsg] = useState<{
     type: 'success' | 'warning' | 'error';
@@ -153,11 +157,15 @@ function SettingsContent() {
     }
     setIsFetching(true);
     try {
-      const [profileData, staffData, invitesData] = await Promise.all([
+      const [profileData, staffData, invitesData, branchData] = await Promise.all([
         api.tenancy.getProfile(),
         api.tenancy.listStaff().catch(() => []),
         apiClient.tenancy.listInvitations().catch(() => []),
+        api.tenancy.listBranches().catch(() => []),
       ]);
+      setBranches(branchData.map((b) => ({ id: b.id, name: b.name })));
+      // One branch: it is the coach's branch unless someone picks another.
+      setInviteBranchId((current) => current || (branchData.length === 1 ? branchData[0]!.id : ''));
 
       setProfile(profileData);
       setStaffList(staffData as StaffMemberItem[]);
@@ -247,6 +255,13 @@ function SettingsContent() {
       });
       return;
     }
+    if (inviteRole === 'COACH' && !inviteBranchId) {
+      setInviteMsg({
+        type: 'error',
+        text: ar ? 'اختاري الفرع اللي المدرب هيشتغل فيه' : 'Choose the branch this coach works in',
+      });
+      return;
+    }
 
     setIsInviting(true);
     try {
@@ -255,6 +270,7 @@ function SettingsContent() {
         email: inviteEmail.trim(),
         role: inviteRole,
         password: invitePassword,
+        branchId: inviteRole === 'COACH' ? inviteBranchId : undefined,
       });
 
       const done = accountCreatedMessage(res, locale);
@@ -274,6 +290,28 @@ function SettingsContent() {
       });
     } finally {
       setIsInviting(false);
+    }
+  };
+
+  const handleChangeStaffBranch = async (membershipId: string, branchId: string) => {
+    if (!branchId) return;
+    setBranchSavingId(membershipId);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await api.tenancy.updateMembershipBranch(membershipId, { branchId });
+      setSuccessMessage(ar ? 'اتحدد فرع المدرب' : "The coach's branch was saved");
+      await loadData();
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error && err.message
+          ? err.message
+          : ar
+            ? 'معرفناش نحفظ الفرع'
+            : 'Could not save the branch',
+      );
+    } finally {
+      setBranchSavingId(null);
     }
   };
 
@@ -727,9 +765,9 @@ function SettingsContent() {
                       setIsInviteModalOpen(true);
                       setInviteMsg(null);
                     }}
-                    className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-blue-500/15 border border-blue-500/30 px-4 py-2 text-xs font-bold text-blue-400 hover:bg-blue-500/25 transition-all cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-5 py-2.5 text-sm font-bold text-(--accent-primary-fg) shadow-md hover:opacity-90 transition-all cursor-pointer"
                   >
-                    <UserPlus className="h-3.5 w-3.5" />
+                    <UserPlus className="h-4 w-4" />
                     <span>{ar ? 'إضافة موظف' : 'Add staff'}</span>
                   </button>
                 </div>
@@ -807,11 +845,44 @@ function SettingsContent() {
                                 <Mail className="h-3 w-3" />
                                 {member.user?.email}
                               </span>
-                              {member.branch?.name && (
-                                <span className="flex items-center gap-1">
+                              {isCoach && canManageStaff ? (
+                                <label className="flex items-center gap-1">
                                   <GitBranch className="h-3 w-3" />
-                                  {member.branch.name}
-                                </span>
+                                  <span className="sr-only">
+                                    {ar ? 'فرع المدرب' : 'Coach branch'}
+                                  </span>
+                                  <select
+                                    name={`branch-${member.id}`}
+                                    value={member.branch?.id ?? ''}
+                                    disabled={branchSavingId === member.id}
+                                    onChange={(e) =>
+                                      void handleChangeStaffBranch(member.id, e.target.value)
+                                    }
+                                    className={`rounded-lg border bg-[var(--bg-base)] px-2 py-1 text-xs cursor-pointer ${
+                                      member.branch?.id
+                                        ? 'border-[var(--border-subtle)] text-[var(--text-main)]'
+                                        : 'border-rose-500/60 text-rose-400'
+                                    }`}
+                                  >
+                                    {!member.branch?.id && (
+                                      <option value="">
+                                        {ar ? 'بدون فرع، اختاري فرعه' : 'No branch, choose one'}
+                                      </option>
+                                    )}
+                                    {branches.map((b) => (
+                                      <option key={b.id} value={b.id}>
+                                        {b.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              ) : (
+                                member.branch?.name && (
+                                  <span className="flex items-center gap-1">
+                                    <GitBranch className="h-3 w-3" />
+                                    {member.branch.name}
+                                  </span>
+                                )
                               )}
                             </div>
                           </div>
@@ -1239,6 +1310,42 @@ function SettingsContent() {
                   </option>
                 </select>
               </div>
+
+              {inviteRole === 'COACH' ? (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="invite-branch"
+                    className="block text-xs font-semibold text-[var(--text-main)]"
+                  >
+                    {ar ? 'الفرع اللي هيشتغل فيه' : 'Branch they work in'}
+                  </label>
+                  <select
+                    id="invite-branch"
+                    name="branchId"
+                    value={inviteBranchId}
+                    onChange={(e) => setInviteBranchId(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-app)] bg-[var(--bg-base)] px-3 py-2.5 text-xs text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/20 transition-all cursor-pointer"
+                  >
+                    <option value="">{ar ? 'اختاري الفرع' : 'Choose the branch'}</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {ar
+                      ? 'المدرب بيشوف فرعه بس: مجموعاته ولاعبينه وحصصه.'
+                      : 'A coach sees their own branch only: its groups, players and sessions.'}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  {ar
+                    ? 'الإداري بيشتغل في كل الفروع، فمش محتاج تختاري له فرع.'
+                    : 'An admin works in every branch, so no branch is needed.'}
+                </p>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button

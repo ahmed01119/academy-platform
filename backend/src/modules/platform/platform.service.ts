@@ -47,6 +47,8 @@ import {
   type CreatePlatformAcademyResponse,
   type ApplicationStatus,
   isSportCode,
+  isBranchScopedRole,
+  type TenantRole,
 } from '@academy/shared';
 import { HealthService } from '../health/health.service';
 import { databaseFunctionErrorCode, singleRow } from '../../common/db-function-error';
@@ -1375,6 +1377,14 @@ export class PlatformService {
       throw new BadRequestException({
         code: ErrorCode.VALIDATION_FAILED,
         message: 'A target tenant ID is required to invite academy members',
+      });
+    }
+
+    // A coach works in one branch (owner decision 2026-11-29); without one they could not open any page.
+    if (isBranchScopedRole(dto.role as TenantRole) && !dto.branchId) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: 'Choose the branch this coach works in',
       });
     }
 

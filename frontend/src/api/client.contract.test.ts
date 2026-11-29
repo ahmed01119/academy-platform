@@ -11,7 +11,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
     ' ',
   ),
   tenancy:
-    'getMyMemberships switchTenant listStaff updateCoachDelegation listBranches getProfile updateProfile createStaffAccount inviteStaff listInvitations resendInvitation revokeInvitation revokeMembership acceptInvitation'.split(
+    'getMyMemberships switchTenant listStaff updateCoachDelegation updateMembershipBranch listBranches getProfile updateProfile createStaffAccount inviteStaff listInvitations resendInvitation revokeInvitation revokeMembership acceptInvitation'.split(
       ' ',
     ),
   branches: 'list get create update getDeletionImpact archive'.split(' '),

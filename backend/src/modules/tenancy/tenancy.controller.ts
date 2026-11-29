@@ -26,6 +26,8 @@ import {
   CreateStaffAccountRequestSchema,
   InviteStaffRequestSchema,
   DelegateCoachReviewRequestSchema,
+  UpdateMembershipBranchRequestSchema,
+  UuidParamSchema,
   Permission,
   SwitchTenantRequestSchema,
   UpdateAcademySettingsSchema,
@@ -153,6 +155,24 @@ export class TenancyController {
   ) {
     const dto: DelegateCoachReviewRequest = DelegateCoachReviewRequestSchema.parse(body);
     return this.tenancyService.updateCoachDelegation(tenantContext, membershipId, dto);
+  }
+
+  /** The branch a coach works in (owner decision 2026-11-29). */
+  @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
+  @RequirePermissions(Permission.STAFF_MANAGE)
+  @Patch('memberships/:id/branch')
+  @HttpCode(HttpStatus.OK)
+  async updateMembershipBranch(
+    @CurrentTenantContext() tenantContext: TenantContext,
+    @Param('id') membershipId: string,
+    @Body() body: unknown,
+  ) {
+    const dto = UpdateMembershipBranchRequestSchema.parse(body);
+    return this.tenancyService.updateMembershipBranch(
+      tenantContext,
+      UuidParamSchema.parse(membershipId),
+      dto,
+    );
   }
 
   @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)

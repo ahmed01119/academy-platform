@@ -501,6 +501,13 @@ export const DelegateCoachReviewRequestSchema = z.object({
 
 export type DelegateCoachReviewRequest = z.infer<typeof DelegateCoachReviewRequestSchema>;
 
+/** Moves a coach to a branch of the academy (owner decision 2026-11-29: every coach works in one branch). */
+export const UpdateMembershipBranchRequestSchema = z.object({
+  branchId: z.string().uuid(),
+});
+
+export type UpdateMembershipBranchRequest = z.infer<typeof UpdateMembershipBranchRequestSchema>;
+
 export const PlatformInviteUserRequestSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(100),

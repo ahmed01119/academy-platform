@@ -44,7 +44,7 @@ export function GovernanceTab({
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [userPassword, setUserPassword] = useState('');
-  const [userRole, setUserRole] = useState<'OWNER' | 'MANAGER' | 'COACH'>('MANAGER');
+  const [userRole, setUserRole] = useState<'OWNER' | 'MANAGER'>('MANAGER');
   const [userTenantId, setUserTenantId] = useState<string>(academies[0]?.id || '');
   const [isSubmittingUser, setIsSubmittingUser] = useState(false);
 
@@ -500,13 +500,18 @@ export function GovernanceTab({
                 </label>
                 <select
                   value={userRole}
-                  onChange={(e) => setUserRole(e.target.value as 'OWNER' | 'MANAGER' | 'COACH')}
+                  onChange={(e) => setUserRole(e.target.value as 'OWNER' | 'MANAGER')}
                   className="w-full px-3 py-2 rounded-xl bg-(--bg-surface-subtle) border border-(--border-subtle) text-xs text-(--text-main)"
                 >
-                  <option value="COACH">{locale === 'ar' ? 'مدرب (COACH)' : 'Coach'}</option>
                   <option value="MANAGER">{locale === 'ar' ? 'إداري (MANAGER)' : 'Admin'}</option>
                   <option value="OWNER">{locale === 'ar' ? 'مالك (OWNER)' : 'Owner'}</option>
                 </select>
+                {/* A coach needs a branch (owner decision 2026-11-29): added from inside the academy. */}
+                <p className="text-[11px] text-(--text-muted)">
+                  {locale === 'ar'
+                    ? 'المدرب بيتضاف من جوه الأكاديمية (فتح الأكاديمية ← الموظفين) عشان يتحدد فرعه.'
+                    : 'Coaches are added inside the academy (Open academy → Staff) so their branch is set.'}
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-(--border-subtle)">

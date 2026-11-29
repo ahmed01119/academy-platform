@@ -1236,6 +1236,23 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
   kept unchanged for API compatibility.
 - Verify on Railway after deploy: the stream passes Railway's edge (local test: another admin saw a review in 0.9 s).
 
+## 9zc. Every coach works in one branch; a clear "Staff" entry (owner decision 2026-11-29)
+
+- Cause of "This role must be assigned to a specific branch": the API scopes every coach request to the coach's branch
+  (TenantGuard, `BRANCH_REQUIRED`), but the add-staff form never asked for a branch, so a coach created there could
+  open no academy page at all.
+- Add-staff form: a coach needs a branch (chosen in the form, preselected when the academy has one); an admin works in
+  every branch and gets none. The API refuses a coach without a branch (400) or with a branch of another academy, in
+  `POST /tenants/staff-accounts` and `POST /platform/users/invite`.
+- New `PATCH /tenants/memberships/:id/branch` (`staff.manage`, audited STAFF_BRANCH_CHANGED): the staff list shows each
+  coach's branch as a list to change it; a coach without one shows "no branch" in red — this is how existing coaches
+  created without a branch are repaired.
+- A coach without a branch now reads a clear message in Arabic/English (`lib/http/api-messages.ts`) instead of the API's
+  English text.
+- Sidebar: "Staff" (`staff.manage`) opens Settings → Staff, whose "Add staff" button is now the primary button.
+- The platform "invite user" form no longer offers COACH (it cannot list an academy's branches); coaches are added
+  inside the academy.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

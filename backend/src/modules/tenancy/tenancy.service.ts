@@ -24,6 +24,8 @@ import {
   type CreateStaffAccountRequest,
   type InviteStaffRequest,
   type DelegateCoachReviewRequest,
+  type UpdateMembershipBranchRequest,
+  isBranchScopedRole,
   type TenantContext,
   type TenantMembershipSummary,
   type UpdateAcademySettings,
@@ -176,6 +178,12 @@ export class TenancyService {
     const created = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
+        await this.assertStaffBranch(
+          tx,
+          tenantContext.tenantId,
+          dto.role as TenantRole,
+          dto.branchId,
+        );
         const userId = await withProvisionErrors(async () => {
           const rows = await tx.$queryRaw<Array<{ id: string }>>`
             SELECT public.tenant_provision_account(
@@ -708,6 +716,97 @@ export class TenancyService {
   /**
    * Delegates or revokes player application review permission for a coach.
    */
+  /**
+   * A coach works in one branch of the academy: the API scopes every coach request to it, so a coach without one
+   * cannot open any page (owner decision 2026-11-29). The branch must be an active branch of this academy.
+   */
+  private async assertStaffBranch(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    role: TenantRole,
+    branchId: string | undefined,
+  ): Promise<void> {
+    if (!branchId) {
+      if (isBranchScopedRole(role)) {
+        throw new BadRequestException({
+          code: ErrorCode.VALIDATION_FAILED,
+          message: 'Choose the branch this coach works in',
+        });
+      }
+      return;
+    }
+    const branch = await tx.branch.findFirst({
+      where: { id: branchId, tenantId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!branch) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: 'The branch was not found in this academy',
+      });
+    }
+  }
+
+  /** Sets the branch of a coach (or moves them to another one). `staff.manage`. */
+  async updateMembershipBranch(
+    tenantContext: TenantContext,
+    membershipId: string,
+    dto: UpdateMembershipBranchRequest,
+  ) {
+    return this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const membership = await tx.tenantMembership.findFirst({
+          where: { id: membershipId, tenantId: tenantContext.tenantId },
+          select: { id: true, role: true, branchId: true },
+        });
+        if (!membership) {
+          throw new NotFoundException({
+            code: ErrorCode.NOT_FOUND,
+            message: 'Membership not found in this academy',
+          });
+        }
+        if (!isBranchScopedRole(membership.role as TenantRole)) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message:
+              'Only coaches are assigned to a branch; owners and admins work in every branch',
+          });
+        }
+        await this.assertStaffBranch(
+          tx as unknown as Prisma.TransactionClient,
+          tenantContext.tenantId,
+          membership.role as TenantRole,
+          dto.branchId,
+        );
+
+        const updated = await tx.tenantMembership.update({
+          where: { id: membership.id },
+          data: { branchId: dto.branchId },
+          select: {
+            id: true,
+            role: true,
+            branchId: true,
+            branch: { select: { id: true, name: true } },
+          },
+        });
+
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'STAFF_BRANCH_CHANGED',
+            resourceType: 'TenantMembership',
+            resourceId: membership.id,
+            metadata: { fromBranchId: membership.branchId, toBranchId: dto.branchId },
+          },
+          tx,
+        );
+        return updated;
+      },
+    );
+  }
+
   async updateCoachDelegation(
     tenantContext: TenantContext,
     membershipId: string,

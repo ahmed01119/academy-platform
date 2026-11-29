@@ -6,6 +6,7 @@ import type {
   TenantMembershipSummary,
   UpdateAcademySettings,
   DelegateCoachReviewRequest,
+  UpdateMembershipBranchRequest,
   InviteStaffRequest,
   CreateStaffAccountRequest,
   CreatedAccountResult,
@@ -49,6 +50,17 @@ export const tenancyApi = {
     data: DelegateCoachReviewRequest,
   ): Promise<{ message: string; membership: unknown }> {
     return request(`/tenants/memberships/${membershipId}/coach-delegation`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /** The branch a coach works in (owner decision 2026-11-29). */
+  async updateMembershipBranch(
+    membershipId: string,
+    data: UpdateMembershipBranchRequest,
+  ): Promise<{ id: string; branchId: string | null }> {
+    return request(`/tenants/memberships/${membershipId}/branch`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     });

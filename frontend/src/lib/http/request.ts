@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '@/config/env';
+import { localizeApiMessage } from './api-messages';
 import { API_CACHE_TTL_MS } from '@/config/constants';
 import { ApiError } from './api-error';
 import { getActiveTenantIdHeader } from './active-tenant';
@@ -139,7 +140,10 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
         (errorData as { message?: string | string[] }).message ??
         `Request failed with status ${response.status}`;
       const code = (errorData as { code?: string }).code;
-      const finalMessage = Array.isArray(message) ? message.join(', ') : message;
+      const finalMessage = localizeApiMessage(
+        code,
+        Array.isArray(message) ? message.join(', ') : message,
+      );
       throw new ApiError(finalMessage, response.status, code, data);
     }
 
