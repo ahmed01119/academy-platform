@@ -317,7 +317,7 @@ and make already-invalidated access tokens (which carry `sv`) or refresh tokens 
 | `backend/src/common/client-ip.middleware.ts`, `backend/src/common/decorators/client-ip.decorator.ts` (+ tests) | new                                                         |
 | `backend/src/main.ts`, `backend/src/config/env.validation.ts`, `app-config.service.ts` (+ tests)               | trust proxy, new variables                                  |
 | `backend/src/modules/auth/auth.controller.ts`                                                                  | `@ClientIp()`                                               |
-| `render.yaml`, `docker-compose.prod.yml`, `.env.example`, `.env.production.example`, `.env.staging.example`    | new variables                                               |
+| `render.yaml`, `docker-compose.prod.yml`, `.env.example`, `.env.production.example`                            | new variables                                               |
 
 ### Security implications
 

@@ -1355,6 +1355,23 @@ reports each deployment on the commit, so that job was removed and the workflow 
 (`scripts/sync-release-branches.js` kept). Note: Railway builds do not stamp `version.json` (the live one is from
 2026-11-14), so the deployed commit cannot be checked there.
 
+## 9zj. Release stamp and old hosting leftovers (2026-11-30)
+
+- **Every release had the same build id.** The Railway image build has no `.git` and none of the release variables,
+  so `generate-version.js` kept the committed `version.json` (2026-11-14): the live site reported that commit, the
+  Next build id and the service worker's cache name (`sw.js` VERSION) never changed, and the update check
+  (`ServiceWorkerRegistrar` compares `/version.json` with the running build) never saw a new release, so installed
+  apps could keep old cached files. Now both web Dockerfiles stamp on every image build
+  (`SPORTEXUS_STAMP_VERSION=1`, `node scripts/generate-version.js`), the commit comes from `COMMIT_SHA`,
+  `RAILWAY_GIT_COMMIT_SHA` (declared as `ARG`) or `GITHUB_SHA`, and a release build always gets a new build id (an
+  unknown commit is labelled `unknown`, never the old one).
+- **Hostless leftovers removed:** `scripts/sync-release-branches.js`, `scripts/deploy-hostless-staging.js`,
+  `.env.staging.example` (only the removed deploy job and each other used them). The API's default `CORS_ORIGIN` no
+  longer trusts the old Hostless staging domain (that domain is not ours any more); deployments set `CORS_ORIGIN`.
+- **CI runs on `develop`** too (it ran only on `main` / `feat/**`), so the working branch is checked before a merge.
+- Not changed (needs the owner): 19 old remote branches (sprints, features, the two Hostless deploy branches);
+  `render.yaml` stays as the alternative host (decision 2026-11-27).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

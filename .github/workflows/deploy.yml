@@ -7,7 +7,7 @@ on:
 
 # Read-only: the gate only checks the release. Railway deploys main itself and reports each deployment on the commit
 # (the "sportexus-api" / "sportexus-web" checks). The former Hostless branch-sync job was removed on 2026-11-30: that
-# host is gone (its health URL answers 404), so the job could only fail; scripts/sync-release-branches.js is kept.
+# host is gone (its health URL answers 404), so the job could only fail.
 permissions:
   contents: read
 

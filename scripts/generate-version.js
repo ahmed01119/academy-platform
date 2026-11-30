@@ -21,21 +21,23 @@ function getExistingManifest() {
   return null;
 }
 
-function getCommitSha() {
-  if (process.env.COMMIT_SHA) {
-    return process.env.COMMIT_SHA.slice(0, 12);
-  }
-  if (process.env.GITHUB_SHA) {
-    return process.env.GITHUB_SHA.slice(0, 12);
+/** Where a build learns its commit: explicit, Railway's build variable, GitHub Actions, then git itself. */
+const COMMIT_ENV_KEYS = ['COMMIT_SHA', 'RAILWAY_GIT_COMMIT_SHA', 'GITHUB_SHA'];
+
+function getCommitSha(env = process.env) {
+  for (const key of COMMIT_ENV_KEYS) {
+    const value = (env[key] || '').trim();
+    if (value) return value.slice(0, 12);
   }
   try {
-    return execSync('git rev-parse --short=12 HEAD', { encoding: 'utf8' }).trim();
+    return execSync('git rev-parse --short=12 HEAD', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
   } catch {
-    const existing = getExistingManifest();
-    if (existing?.commitSha && !existing.commitSha.startsWith('standalone-')) {
-      return existing.commitSha;
-    }
-    return 'standalone-' + Date.now().toString(36);
+    // A Docker build has no .git. Never reuse the manifest's old commit: it would label this build with another
+    // release (Railway served the 2026-11-14 commit for weeks).
+    return 'unknown';
   }
 }
 
@@ -53,7 +55,14 @@ function getPackageVersion() {
  * Environment variables that identify a release build (CI, deploy pipeline, release-branch sync,
  * Docker build args). SPORTEXUS_STAMP_VERSION=1 forces regeneration on demand.
  */
-const RELEASE_ENV_KEYS = ['COMMIT_SHA', 'GITHUB_SHA', 'BUILD_ID', 'CI', 'SPORTEXUS_STAMP_VERSION'];
+const RELEASE_ENV_KEYS = [
+  'COMMIT_SHA',
+  'RAILWAY_GIT_COMMIT_SHA',
+  'GITHUB_SHA',
+  'BUILD_ID',
+  'CI',
+  'SPORTEXUS_STAMP_VERSION',
+];
 
 /**
  * version.json and sw.js are tracked in git. Regenerating them on every local `next build` rewrote
@@ -81,12 +90,10 @@ function main() {
 
   const version = getPackageVersion();
   const commitSha = getCommitSha();
-  const existing = getExistingManifest();
-  const buildId =
-    process.env.BUILD_ID ||
-    (existing?.buildId && !existing.buildId.startsWith('standalone-')
-      ? existing.buildId
-      : `${commitSha}-${Date.now().toString(36)}`);
+  // Every release build gets its own id: the web app's build id, the service worker's cache name and the update
+  // check (ServiceWorkerRegistrar compares it with /version.json) all depend on it changing. Reusing the stored id
+  // kept every Railway release on the same id, so installed apps never learned about new versions.
+  const buildId = process.env.BUILD_ID || `${commitSha}-${Date.now().toString(36)}`;
   const builtAt = new Date().toISOString();
 
   const manifest = {
@@ -119,7 +126,7 @@ function main() {
   }
 }
 
-module.exports = { shouldWriteManifest, RELEASE_ENV_KEYS };
+module.exports = { shouldWriteManifest, getCommitSha, RELEASE_ENV_KEYS, COMMIT_ENV_KEYS };
 
 if (require.main === module) {
   main();
