@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
@@ -60,6 +60,24 @@ interface NavSection {
 
 const SIDEBAR_COLLAPSED_KEY = 'academy_sidebar_collapsed';
 
+/**
+ * Every page renders its own AppShell, so the sidebar mounts again on each navigation. These survive the remount
+ * (module scope lives as long as the tab) so the menu keeps its scroll position and width instead of jumping back to
+ * the top and flashing open (owner request 2026-11-30).
+ */
+let rememberedScrollTop = 0;
+let rememberedCollapsed: boolean | null = null;
+
+function readCollapsedPreference(): boolean {
+  if (rememberedCollapsed !== null) return rememberedCollapsed;
+  try {
+    rememberedCollapsed = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+  } catch {
+    rememberedCollapsed = false;
+  }
+  return rememberedCollapsed;
+}
+
 export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -67,7 +85,8 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
   const { user, activeTenant, logout } = useAuth();
   const { t, locale, isRtl } = useLocale();
 
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  // Server render and the very first client render start expanded; later mounts reuse the remembered value at once.
+  const [isCollapsed, setIsCollapsed] = useState(() => rememberedCollapsed ?? false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,19 +94,20 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
   }, [pathname, searchParams]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-      if (saved !== null) {
-        setIsCollapsed(saved === 'true');
-      }
-    } catch {
-      // Storage access ignored
-    }
+    setIsCollapsed(readCollapsedPreference());
   }, []);
+
+  const restoreScroll = useCallback((element: HTMLDivElement | null) => {
+    if (element) element.scrollTop = rememberedScrollTop;
+  }, []);
+  const rememberScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    rememberedScrollTop = event.currentTarget.scrollTop;
+  };
 
   const toggleCollapsed = () => {
     const next = !isCollapsed;
     setIsCollapsed(next);
+    rememberedCollapsed = next;
     try {
       localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
     } catch {
@@ -332,7 +352,11 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
       : ChevronLeft;
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between overflow-y-auto overflow-x-hidden bg-(--bg-surface) border-e border-(--border-app) transition-all duration-300">
+    <div
+      ref={restoreScroll}
+      onScroll={rememberScroll}
+      className="flex h-full flex-col justify-between overflow-y-auto overflow-x-hidden bg-(--bg-surface) border-e border-(--border-app) transition-all duration-300"
+    >
       {/* Brand & Topbar */}
       <div>
         <div

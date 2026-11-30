@@ -34,6 +34,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useLocale } from '@/contexts/locale-context';
+import { localDateString } from '@/lib/dates';
 
 /** Who may open this page (permission matrix; the API enforces the same permissions). */
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.ATTENDANCE_MARK] };
@@ -91,7 +92,7 @@ function QuickAttendanceContent() {
       if (!user || !activeTenant) return;
       setIsLoadingSessions(true);
       try {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = localDateString();
         const res = await api.attendance.listSessions({ dateFrom: todayStr, dateTo: todayStr });
         const sessionList = res?.items || [];
         setSessions(sessionList);

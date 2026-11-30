@@ -67,6 +67,8 @@ export default function DashboardPage() {
   const [groupCount, setGroupCount] = useState<number>(0);
   const [sessionCount, setSessionCount] = useState<number>(0);
   const [isFetchingData, setIsFetchingData] = useState(false);
+  // This week's attendance rate for the Reports tile (null: no attendance taken yet this week).
+  const [weekAttendanceRate, setWeekAttendanceRate] = useState<number | null>(null);
   // Cards show their skeleton from the first frame until the first data arrives (no "0" that later jumps), but only
   // when there is something to load: an account without an academy gets its page at once.
   const willLoadData = Boolean(user && (activeTenant || user.isPlatformSuperAdmin));
@@ -150,6 +152,22 @@ export default function DashboardPage() {
       void loadDashboardData();
     }
   }, [user, activeTenant, cacheKey, canReadGroups, canReadSessions]);
+
+  useEffect(() => {
+    if (!user || !activeTenant || !canReadAttendanceReports) return;
+    let cancelled = false;
+    api.reports
+      .getAcademyReport({ period: 'week' })
+      .then((report) => {
+        if (!cancelled) setWeekAttendanceRate(report.academy.current.attendanceRate);
+      })
+      .catch(() => {
+        // The tile still links to the reports page; it just shows no rate.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, activeTenant, canReadAttendanceReports]);
 
   if (isLoading) {
     return (
@@ -367,11 +385,11 @@ export default function DashboardPage() {
               >
                 <StatCard
                   title={locale === 'ar' ? 'التقارير' : 'Reports'}
-                  value={locale === 'ar' ? 'الفروع' : 'Branches'}
+                  value={weekAttendanceRate === null ? '—' : `${Math.round(weekAttendanceRate)}%`}
                   subtitle={
                     locale === 'ar'
-                      ? 'الحصص والحضور لكل فرع ومقارنتها'
-                      : 'Sessions and attendance per branch'
+                      ? 'نسبة الحضور الأسبوع ده، وتقرير كل فرع'
+                      : "This week's attendance, per-branch report"
                   }
                   icon={BarChart3}
                   loading={showFirstLoadSkeleton}

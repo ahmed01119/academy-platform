@@ -37,6 +37,7 @@ import { apiClient } from '@/api/client';
 import { offlineStore } from '@/utils/offline-attendance-store';
 import { prepareForOfflineUse } from '@/utils/offline-engine';
 import type { ScanPlayerQrResponse, SessionSummary } from '@academy/shared';
+import { localDateString } from '@/lib/dates';
 
 /** Who may open this page (permission matrix; the API enforces the same permissions). */
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.ATTENDANCE_MARK] };
@@ -360,7 +361,7 @@ export default function MobileAttendanceScannerPage() {
     async function loadSessions() {
       setIsLoadingSessions(true);
       try {
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayStr = localDateString();
         const res = await apiClient.attendance.listSessions({
           dateFrom: todayStr,
           limit: 20,

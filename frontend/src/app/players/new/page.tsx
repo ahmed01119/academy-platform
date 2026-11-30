@@ -32,6 +32,7 @@ import {
   EMPTY_PLAYER_PROFILE,
   type PlayerProfileFieldValues,
 } from '@/features/players/player-profile-fields';
+import { localDateString } from '@/lib/dates';
 
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.PLAYERS_CREATE] };
 
@@ -93,7 +94,7 @@ export default function NewPlayerPage() {
   // Branch
   const [branchId, setBranchId] = useState('');
   // Today on this device (an ISO date in UTC was yesterday after midnight in Egypt).
-  const [startDate, setStartDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [startDate, setStartDate] = useState(() => localDateString());
 
   // Optional sign-in accounts (owner decision 2026-11-28).
   const [playerLogin, setPlayerLogin] = useState<LoginAccountDraft>(EMPTY_LOGIN_ACCOUNT);

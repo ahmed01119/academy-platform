@@ -30,6 +30,7 @@ import {
   X,
   UserPlus,
 } from 'lucide-react';
+import { localDateString } from '@/lib/dates';
 
 const DAYS_OF_WEEK_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const DAYS_OF_WEEK_EN = [
@@ -160,7 +161,7 @@ export default function GroupDetailsPage() {
     try {
       await api.groups.assignPlayer(groupId, {
         playerId: selectedPlayerId,
-        startDate: new Date().toISOString().slice(0, 10),
+        startDate: localDateString(),
       });
       setIsAddMemberModalOpen(false);
       toast.success(

@@ -27,6 +27,7 @@ import {
   EMPTY_PLAYER_PROFILE,
   validatePlayerProfileFields,
 } from '@/features/players/player-profile-fields';
+import { localDateString } from '@/lib/dates';
 
 type Locale = 'ar' | 'en';
 
@@ -53,7 +54,7 @@ export function usePlayerProfile(playerId: string, locale: Locale) {
   // Transfer
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [targetBranchId, setTargetBranchId] = useState('');
-  const [transferDate, setTransferDate] = useState(new Date().toISOString().slice(0, 10));
+  const [transferDate, setTransferDate] = useState(() => localDateString());
   const [transferNotes, setTransferNotes] = useState('');
   const [isTransferring, setIsTransferring] = useState(false);
 

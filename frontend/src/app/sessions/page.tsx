@@ -35,6 +35,7 @@ import {
   CheckCircle2,
   QrCode,
 } from 'lucide-react';
+import { localDateString } from '@/lib/dates';
 
 /** Who may open this page (permission matrix; the API enforces the same permissions). */
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.SESSIONS_READ] };
@@ -92,7 +93,7 @@ function SessionsContent() {
   const [createForm, setCreateForm] = useState({
     branchId: initialBranchId,
     groupId: initialGroupId,
-    sessionDate: new Date().toISOString().slice(0, 10),
+    sessionDate: localDateString(),
     startTime: '17:00',
     endTime: '18:30',
     coachUserId: '',

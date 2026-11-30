@@ -37,6 +37,7 @@ import {
   type TenantMembershipSummary,
   type UpdateUserProfileRequest,
   type UserSummary,
+  academySlugFromName,
   DEFAULT_SPORT,
   type SportCode,
 } from '@academy/shared';
@@ -89,14 +90,6 @@ export class AuthService {
     return singleRow(rows).in_use === true;
   }
 
-  private slugify(text: string): string {
-    return text
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  }
-
   /**
    * Registers a new User, and submits an AcademyApplication for platform review and approval.
    */
@@ -120,7 +113,7 @@ export class AuthService {
     }
 
     const passwordHash = await this.passwordService.hash(dto.password);
-    const slugBase = dto.academySlug || this.slugify(dto.academyName) || 'academy';
+    const slugBase = dto.academySlug || academySlugFromName(dto.academyName) || 'academy';
     let finalSlug = slugBase;
     let counter = 1;
 

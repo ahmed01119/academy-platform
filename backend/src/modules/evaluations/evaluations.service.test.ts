@@ -24,6 +24,9 @@ interface MockPrisma {
   trainingSession: {
     findFirst: MockFn;
   };
+  tenant: {
+    findUnique: MockFn;
+  };
   withTenantTransaction: MockFn;
 }
 
@@ -62,6 +65,9 @@ describe('EvaluationsService', () => {
       trainingSession: {
         findFirst: vi.fn(),
       },
+      tenant: {
+        findUnique: vi.fn().mockResolvedValue({ timezone: 'Africa/Cairo' }),
+      },
       withTenantTransaction: vi
         .fn()
         .mockImplementation((_tenantId, callback) => callback(mockPrisma)),
@@ -75,6 +81,37 @@ describe('EvaluationsService', () => {
       mockPrisma as unknown as PrismaService,
       mockAudit as unknown as AuditService,
     );
+  });
+
+  it("dates an evaluation written after midnight in the academy's time zone on the academy's day", async () => {
+    vi.useFakeTimers();
+    try {
+      // 22:30 UTC on 29/11 is 00:30 on 30/11 in Cairo (UTC+2).
+      vi.setSystemTime(new Date('2026-11-29T22:30:00Z'));
+      mockPrisma.player.findUnique.mockResolvedValue({
+        id: '00000000-0000-4000-8000-000000000002',
+        tenantId: mockTenantContext.tenantId,
+        firstName: 'يوسف',
+        lastName: 'كريم',
+      });
+      mockPrisma.playerEvaluation.create.mockRejectedValue(new Error('stop after create'));
+
+      await expect(
+        service.createEvaluation(mockTenantContext, mockTenantContext.actorUserId, {
+          playerId: '00000000-0000-4000-8000-000000000002',
+          technicalScore: 8,
+          tacticalScore: 7,
+          physicalScore: 9,
+          behavioralScore: 9,
+          isPublished: true,
+        }),
+      ).rejects.toThrow('stop after create');
+
+      const data = mockPrisma.playerEvaluation.create.mock.calls[0]![0].data;
+      expect(data.evaluationDate.toISOString().slice(0, 10)).toBe('2026-11-30');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('computes balanced overall score: (tech + tact + phys + beh) / 4', async () => {

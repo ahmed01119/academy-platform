@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import {
+  academySlugFromName,
   CreatePlatformAcademyRequestSchema,
   DEFAULT_SPORT,
   ErrorCode,
@@ -57,15 +58,6 @@ const EMPTY: FormState = {
   ownerPassword: '',
 };
 
-/** A link from a Latin academy name ("Nile Stars FC" → "nile-stars-fc"); Arabic names leave it to the user. */
-export function slugFromName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 50);
-}
-
 const SELECT_CLASS =
   'w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3.5 py-2.5 text-sm text-(--text-main) outline-none focus:border-(--accent-primary)';
 const PASSWORD_INPUT_CLASS =
@@ -101,7 +93,7 @@ export function CreateAcademyModal({ isOpen, plans, onClose, onCreated }: Create
   const update = (key: Field, value: string) => {
     setForm((f) => {
       const next = { ...f, [key]: value };
-      if (key === 'academyName' && !slugTouched) next.academySlug = slugFromName(value);
+      if (key === 'academyName' && !slugTouched) next.academySlug = academySlugFromName(value);
       return next;
     });
     setErrors((errs) => (errs[key] ? { ...errs, [key]: undefined } : errs));

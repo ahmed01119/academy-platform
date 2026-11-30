@@ -1569,25 +1569,25 @@ You must change the password at your first sign-in.`;
     const { report } = options;
     const url = `${this.appPublicUrl.replace(/\/+$/, '')}/reports?period=week&date=${report.to}`;
     const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
-    const change = (cur: number, prev: number) => {
+    const pctHtml = (v: number | null) => (v === null ? '—' : `<span dir="ltr">${v}%</span>`);
+    // A signed number ("+67%") in Arabic text is laid out right-to-left as "%67+" unless it is isolated as LTR.
+    const signed = (d: number, unit = '') =>
+      `<span dir="ltr">${d > 0 ? '+' : ''}${d}${unit}</span>`;
+    const change = (cur: number, prev: number, unit = '') => {
       const d = cur - prev;
       if (d === 0) return isAr ? 'زي الأسبوع اللي فات' : 'same as last week';
-      return isAr
-        ? `${d > 0 ? '+' : ''}${d} عن الأسبوع اللي فات`
-        : `${d > 0 ? '+' : ''}${d} vs last week`;
+      return isAr ? `${signed(d, unit)} عن الأسبوع اللي فات` : `${signed(d, unit)} vs last week`;
     };
     const rateChange = (cur: number | null, prev: number | null) =>
-      cur === null || prev === null
-        ? ''
-        : ` (${change(Math.round(cur), Math.round(prev)).replace(/(-?\d+)/, '$1%')})`;
+      cur === null || prev === null ? '' : ` (${change(Math.round(cur), Math.round(prev), '%')})`;
     const cell = 'padding:8px;border-bottom:1px solid #e2e8f0;text-align:start;';
     const rows = report.branches
       .map(
         (b) => `<tr>
           <td style="${cell}"><strong>${escapeHtml(b.branchName)}</strong></td>
           <td style="${cell}">${b.current.sessionsHeld} / ${b.current.plannedSessions}</td>
-          <td style="${cell}">${pct(b.current.attendanceRate)}</td>
-          <td style="${cell}">${b.current.activePlayers} (+${b.current.newPlayers})</td>
+          <td style="${cell}">${pctHtml(b.current.attendanceRate)}</td>
+          <td style="${cell}">${b.current.activePlayers} (${signed(b.current.newPlayers)})</td>
         </tr>`,
       )
       .join('');
@@ -1596,13 +1596,13 @@ You must change the password at your first sign-in.`;
       ? `<ul style="padding-inline-start:18px;margin:12px 0;">
            <li>الحصص اللي اتسجل فيها حضور: <strong>${a.current.sessionsHeld}</strong> من ${a.current.plannedSessions} في الجدول (${change(a.current.sessionsHeld, a.previous.sessionsHeld)})</li>
            <li>الحصص الملغية: <strong>${a.current.cancelledSessions}</strong></li>
-           <li>نسبة الحضور: <strong>${pct(a.current.attendanceRate)}</strong>${rateChange(a.current.attendanceRate, a.previous.attendanceRate)}</li>
+           <li>نسبة الحضور: <strong>${pctHtml(a.current.attendanceRate)}</strong>${rateChange(a.current.attendanceRate, a.previous.attendanceRate)}</li>
            <li>اللاعبين النشطين: <strong>${a.current.activePlayers}</strong>، منهم ${a.current.newPlayers} جداد (${change(a.current.activePlayers, a.previous.activePlayers)})</li>
          </ul>`
       : `<ul style="padding-inline-start:18px;margin:12px 0;">
            <li>Sessions with attendance: <strong>${a.current.sessionsHeld}</strong> of ${a.current.plannedSessions} planned (${change(a.current.sessionsHeld, a.previous.sessionsHeld)})</li>
            <li>Cancelled sessions: <strong>${a.current.cancelledSessions}</strong></li>
-           <li>Attendance: <strong>${pct(a.current.attendanceRate)}</strong>${rateChange(a.current.attendanceRate, a.previous.attendanceRate)}</li>
+           <li>Attendance: <strong>${pctHtml(a.current.attendanceRate)}</strong>${rateChange(a.current.attendanceRate, a.previous.attendanceRate)}</li>
            <li>Active players: <strong>${a.current.activePlayers}</strong>, ${a.current.newPlayers} new (${change(a.current.activePlayers, a.previous.activePlayers)})</li>
          </ul>`;
     const table = `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
@@ -1842,10 +1842,17 @@ You must change the password at your first sign-in.`;
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="${dir}" class="sx-card" style="max-width:580px;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;">
         <tr><td style="height:6px;line-height:6px;font-size:0;background:#0A3BFF;background-image:linear-gradient(90deg,#0A3BFF 0%,#00C4FF 60%,#22C55E 100%);">&nbsp;</td></tr>
         <tr><td align="center" style="padding:28px 28px 8px;">
-          <div dir="ltr" style="font-family:'Segoe UI',Arial,sans-serif;font-size:28px;font-weight:800;letter-spacing:-0.5px;line-height:1;">
+          ${
+            isAr
+              ? `<div dir="rtl" style="font-family:${font};font-size:28px;font-weight:800;line-height:1.2;">
+            <span class="sx-strong" style="color:#0F172A;">سبورت</span><span style="color:#16A34A;">كسس</span>
+          </div>
+          <div dir="rtl" style="font-family:${font};font-size:12px;font-weight:700;color:#64748b;margin-top:6px;">منصة الأكاديميات الرياضية</div>`
+              : `<div dir="ltr" style="font-family:'Segoe UI',Arial,sans-serif;font-size:28px;font-weight:800;letter-spacing:-0.5px;line-height:1;">
             <span class="sx-strong" style="color:#0F172A;">Sport</span><span style="color:#16A34A;">exus</span>
           </div>
-          <div dir="ltr" style="font-family:'Segoe UI',Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:3px;color:#64748b;margin-top:6px;">ACADEMY PLATFORM</div>
+          <div dir="ltr" style="font-family:'Segoe UI',Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:3px;color:#64748b;margin-top:6px;">ACADEMY PLATFORM</div>`
+          }
         </td></tr>
         <tr><td align="center" style="padding:16px 28px 4px;">
           <h1 class="sx-strong" style="margin:0;font-family:${font};font-size:22px;font-weight:800;color:#0F172A;">${escapeHtml(options.title)}</h1>
@@ -1856,7 +1863,7 @@ You must change the password at your first sign-in.`;
           ${button}
         </td></tr>
         <tr><td align="center" class="sx-foot" style="padding:18px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-family:${font};font-size:12px;line-height:1.7;color:#64748b;">
-          <div class="sx-strong" style="font-weight:700;color:#0F172A;">Sportexus — ${isAr ? 'منصة واحدة لكل أكاديمية' : 'One Platform. Every Academy.'}</div>
+          <div class="sx-strong" style="font-weight:700;color:#0F172A;">${isAr ? 'سبورتكسس — منصة واحدة لكل أكاديمية' : 'Sportexus — One Platform. Every Academy.'}</div>
           <div>${isAr ? 'هذه رسالة آلية من منصة سبورتكسس، يُرجى عدم الرد عليها.' : 'This is an automated message from Sportexus; please do not reply.'}</div>
           <div style="margin-top:6px;"><a href="${escapeHtml(this.appPublicUrl)}" style="color:#0A3BFF;text-decoration:none;font-weight:700;">${escapeHtml(this.appPublicUrl.replace(/^https?:\/\//, ''))}</a></div>
         </td></tr>
