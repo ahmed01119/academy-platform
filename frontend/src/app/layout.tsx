@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import { DEFAULT_LOCALE, LOCALE_DIRECTION, type SupportedLocale } from '@academy/shared';
 import { AuthProvider } from '@/contexts/auth-context';
+import { AppShellFrame } from '@/components/layout/AppShell';
 import { RealtimeUpdates } from '@/features/realtime/RealtimeUpdates';
 import { ThemeProvider } from '@/contexts/theme-context';
 import { LocaleProvider } from '@/contexts/locale-context';
@@ -86,7 +87,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <AuthProvider>
               <RealtimeUpdates />
               <ToastProvider>
-                <ConfirmProvider>{children}</ConfirmProvider>
+                <ConfirmProvider>
+                  {/* Menu and top bar stay mounted across pages; pages opt in with <AppShell>. */}
+                  <AppShellFrame>{children}</AppShellFrame>
+                </ConfirmProvider>
                 <ServiceWorkerRegistrar />
                 <SyncStatus />
               </ToastProvider>

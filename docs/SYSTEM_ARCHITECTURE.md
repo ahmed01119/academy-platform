@@ -42,7 +42,8 @@ frontend/                @academy/web   Next.js App Router
   src/app/v1/[...path]/route.ts  API reverse proxy
   src/api/client.ts      typed API client (single-flight refresh, tenant header)
   src/contexts/          auth, locale (ar/en, RTL/LTR), theme
-  src/components/        layout (AppShell, Sidebar, Topbar, AuthGuard), ui kit, finance/, platform/, pwa/
+  src/components/        layout (AppShellFrame in the root layout keeps the menu and top bar mounted across pages;
+                         pages opt in with <AppShell>), ui kit, finance/, platform/, pwa/
   src/utils/             role-routing, offline engine/store, data-translator, validation
   src/locales/           translations
   src/lib/               legacy re-export shims (+ a duplicated translations file)

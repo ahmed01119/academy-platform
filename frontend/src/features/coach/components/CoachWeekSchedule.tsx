@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import type { GroupOccurrence, TrainingGroupSummary } from '@academy/shared';
 import { apiClient } from '@/api/client';
+import { ListSkeleton } from '@/components/ui/skeleton';
 
 interface CoachWeekScheduleProps {
   groups: TrainingGroupSummary[];
@@ -74,7 +75,7 @@ export function CoachWeekSchedule({ groups, locale }: CoachWeekScheduleProps) {
         {isAr ? 'مواعيدي الأسبوع ده' : 'My week'}
       </h2>
       {rows === null ? (
-        <p className="text-xs text-(--text-muted)">{isAr ? 'جارٍ التحميل...' : 'Loading...'}</p>
+        <ListSkeleton rows={3} hasActions={false} />
       ) : rows.length === 0 ? (
         <p className="rounded-xl border border-(--border-subtle) bg-(--bg-surface) p-4 text-sm text-(--text-muted)">
           {isAr ? 'مفيش حصص في الأسبوع ده لمجموعاتك.' : 'No sessions this week for your groups.'}
