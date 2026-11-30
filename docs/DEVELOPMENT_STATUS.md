@@ -1344,6 +1344,17 @@ Files: `frontend/src/components/layout/{AppShell,Sidebar}.tsx`, `frontend/src/ap
 `packages/shared/src/schemas/academy-slug.ts`, `backend/src/modules/{evaluations,email,auth}`.
 No API, database or business-rule change.
 
+## 9zi. Release workflow fixed (2026-11-30)
+
+The "Release & Deployment / Production Release Quality Gate" check failed on every push to `main` since Phase 3A.2
+(2026-11-16): its database steps still ran `tests/runtime-role-setup.sql`, which M2/M3 replaced with
+`runtime-role-create.sql` (run before the migrations). The gate now runs the same database sequence as `ci.yml`
+(runtime role, migrations, drift, every security and boundary suite). Its second job synced deployment branches for the
+old Hostless staging and waited for its health URL; Hostless is gone (404) and Railway deploys `main` itself and
+reports each deployment on the commit, so that job was removed and the workflow is read-only
+(`scripts/sync-release-branches.js` kept). Note: Railway builds do not stamp `version.json` (the live one is from
+2026-11-14), so the deployed commit cannot be checked there.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

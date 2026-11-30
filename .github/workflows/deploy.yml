@@ -4,21 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      target:
-        description: 'Target deployment (all, backend, frontend)'
-        required: true
-        default: 'all'
-        type: choice
-        options:
-          - all
-          - backend
-          - frontend
 
+# Read-only: the gate only checks the release. Railway deploys main itself and reports each deployment on the commit
+# (the "sportexus-api" / "sportexus-web" checks). The former Hostless branch-sync job was removed on 2026-11-30: that
+# host is gone (its health URL answers 404), so the job could only fail; scripts/sync-release-branches.js is kept.
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: deploy-staging
@@ -86,6 +77,12 @@ jobs:
       - name: Generate Prisma client
         run: pnpm db:generate
 
+      # The runtime role must exist before the migrations: they own every object privilege it receives (M3 baseline).
+      - name: Create restricted CI runtime database role
+        env:
+          PGPASSWORD: academy
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/runtime-role-create.sql
+
       - name: Deploy Prisma migrations
         run: pnpm --filter @academy/database exec prisma migrate deploy
 
@@ -95,15 +92,47 @@ jobs:
       - name: Validate schema drift
         run: pnpm --filter @academy/database exec prisma migrate diff --from-schema-datamodel prisma/schema.prisma --to-schema-datasource prisma/schema.prisma --exit-code
 
-      - name: Run Database Security Suite
+      - name: Test audit-log append-only protection
         env:
           PGPASSWORD: academy
-        run: |
-          psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/audit-append-only.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/runtime-role-setup.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/runtime-role-privileges.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/tenant-rls.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/onboarding-and-invitations.sql
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/audit-append-only.sql
+
+      - name: Test runtime database privilege boundaries
+        env:
+          PGPASSWORD: academy
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/runtime-role-privileges.sql
+
+      - name: Test tenant RLS isolation
+        env:
+          PGPASSWORD: academy
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/tenant-rls.sql
+
+      - name: Test onboarding and invitation security boundaries
+        env:
+          PGPASSWORD: academy
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/onboarding-and-invitations.sql
+
+      # Phase 3A.2: catalog-level security state (policies, grants, definer functions, triggers, RLS flags), then the
+      # access boundaries of M2/M3 exercised as the runtime role on synthetic fixtures.
+      - name: Verify security catalog
+        env:
+          PGPASSWORD: academy
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U academy -d academy -f packages/database/tests/security-catalog.sql
+
+      - name: Test Phase 3A.2, K6, account-link and provisioned-account access boundaries
+        env:
+          PGPASSWORD: academy
+        run: >-
+          psql -v ON_ERROR_STOP=1 -v runtime_role=academy_runtime_ci -h localhost -U academy -d academy
+          -f packages/database/tests/phase3a2-fixtures.sql -f packages/database/tests/phase3a2-boundaries.sql
+          -f packages/database/tests/k6-join-request-boundaries.sql
+          -f packages/database/tests/account-links-boundaries.sql
+          -f packages/database/tests/provisioned-accounts-boundaries.sql
+          -f packages/database/tests/platform-staff-boundaries.sql
+          -f packages/database/tests/portal-enrollment-boundaries.sql
+          -f packages/database/tests/weekly-report-boundaries.sql
+          -f packages/database/tests/saas-plan-codes.sql
+          -f packages/database/tests/platform-create-academy.sql
 
       - name: Format check
         run: pnpm format:check
@@ -136,182 +165,3 @@ jobs:
 
       - name: Verify Frontend Docker Build
         run: docker build -f Dockerfile.web -t sportexus-web:release .
-
-  release:
-    name: Sync Deployment Branches & Verify Live Deployments
-    needs: [gate]
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Checkout main with full history
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Configure Git Author Identity
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: '.nvmrc'
-
-      - name: Determine Target Deployments
-        id: targets
-        run: |
-          MANUAL_TARGET="${{ github.event.inputs.target }}"
-          if [ -n "$MANUAL_TARGET" ]; then
-            echo "backend=$([ "$MANUAL_TARGET" = "all" ] || [ "$MANUAL_TARGET" = "backend" ] && echo "true" || echo "false")" >> "$GITHUB_OUTPUT"
-            echo "frontend=$([ "$MANUAL_TARGET" = "all" ] || [ "$MANUAL_TARGET" = "frontend" ] && echo "true" || echo "false")" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # Issue #7: Detect changed files across multi-commit pushes and merges
-          BEFORE_SHA="${{ github.event.before }}"
-          AFTER_SHA="${{ github.sha }}"
-
-          CHANGED_FILES=""
-          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            echo "Inspecting git diff across multi-commit range: $BEFORE_SHA .. $AFTER_SHA"
-            CHANGED_FILES=$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" 2>/dev/null || echo "")
-          fi
-
-          if [ -z "$CHANGED_FILES" ]; then
-            echo "Fallback inspecting git diff against HEAD~1..."
-            CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
-          fi
-
-          echo "Changed files in release commit range:"
-          echo "$CHANGED_FILES"
-
-          DEPLOY_BACKEND="false"
-          DEPLOY_FRONTEND="false"
-
-          if echo "$CHANGED_FILES" | grep -qE "^(backend|packages/database|packages/shared|Dockerfile|package\.json|pnpm-lock\.yaml|turbo\.json)"; then
-            DEPLOY_BACKEND="true"
-          fi
-
-          if echo "$CHANGED_FILES" | grep -qE "^(frontend|packages/shared|Dockerfile\.web|package\.json|pnpm-lock\.yaml|turbo\.json)"; then
-            DEPLOY_FRONTEND="true"
-          fi
-
-          # If no files matched or root change, deploy both for safety
-          if [ "$DEPLOY_BACKEND" = "false" ] && [ "$DEPLOY_FRONTEND" = "false" ]; then
-            echo "No granular targets matched; defaulting to full deployment (both backend and frontend)."
-            DEPLOY_BACKEND="true"
-            DEPLOY_FRONTEND="true"
-          fi
-
-          echo "backend=$DEPLOY_BACKEND" >> "$GITHUB_OUTPUT"
-          echo "frontend=$DEPLOY_FRONTEND" >> "$GITHUB_OUTPUT"
-
-      - name: Sync Backend Deployment Branch
-        if: steps.targets.outputs.backend == 'true'
-        run: |
-          echo "Executing deterministic backend deployment branch sync..."
-          node scripts/sync-release-branches.js --target=backend
-
-      - name: Verify Backend Deployment Health & Readiness
-        if: steps.targets.outputs.backend == 'true'
-        run: |
-          echo "Waiting for Hostless to build and deploy sportexus-backend-staging..."
-          BACKEND_URL="https://sportexus-backend-staging.hostless.app/v1/health"
-          BACKEND_READY_URL="https://sportexus-backend-staging.hostless.app/v1/health/ready"
-          MAX_ATTEMPTS=40
-          ATTEMPT=1
-          SUCCESS=0
-
-          while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
-            echo "Checking backend health (Attempt $ATTEMPT/$MAX_ATTEMPTS)..."
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_READY_URL" || echo "000")
-            if [ "$STATUS" = "200" ]; then
-              BODY=$(curl -s "$BACKEND_READY_URL")
-              if echo "$BODY" | grep -q '"status":"ok"'; then
-                echo "Backend readiness check PASSED: $BODY"
-                SUCCESS=1
-                break
-              fi
-            fi
-            echo "Backend returned HTTP $STATUS. Waiting 15s..."
-            sleep 15
-            ATTEMPT=$((ATTEMPT + 1))
-          done
-
-          if [ $SUCCESS -ne 1 ]; then
-            echo "ERROR: Backend health check failed after $MAX_ATTEMPTS attempts."
-            exit 1
-          fi
-
-      - name: Sync Frontend Deployment Branch
-        if: steps.targets.outputs.frontend == 'true'
-        run: |
-          echo "Executing deterministic frontend deployment branch sync..."
-          node scripts/sync-release-branches.js --target=frontend
-
-      - name: Verify Frontend Deployment & Build Identifier
-        if: steps.targets.outputs.frontend == 'true'
-        run: |
-          echo "Waiting for Hostless to build and deploy sportexus-web-staging..."
-          WEB_URL="https://sportexus-web-staging.hostless.app/"
-          PROXY_URL="https://sportexus-web-staging.hostless.app/v1/health"
-          VERSION_URL="https://sportexus-web-staging.hostless.app/version.json"
-          EXPECTED_SHA=$(git rev-parse --short=12 HEAD)
-          MAX_ATTEMPTS=40
-          ATTEMPT=1
-          SUCCESS=0
-
-          echo "Target commit SHA to verify: $EXPECTED_SHA"
-
-          while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
-            echo "Checking frontend deployment (Attempt $ATTEMPT/$MAX_ATTEMPTS)..."
-            STATUS_WEB=$(curl -s -o /dev/null -w "%{http_code}" "$WEB_URL" || echo "000")
-            STATUS_PROXY=$(curl -s -o /dev/null -w "%{http_code}" "$PROXY_URL" || echo "000")
-            
-            # Issue #2: Verify deployed commit/build identifier from version.json
-            VERSION_DATA=$(curl -s "$VERSION_URL" 2>/dev/null || echo "{}")
-            DEPLOYED_SHA=$(node -e 'try{const d=JSON.parse(process.argv[1]);console.log(d.commitSha||"")}catch{console.log("")}' "$VERSION_DATA")
-            DEPLOYED_BUILD=$(node -e 'try{const d=JSON.parse(process.argv[1]);console.log(d.buildId||"")}catch{console.log("")}' "$VERSION_DATA")
-
-            echo "Health: Web=$STATUS_WEB | Proxy=$STATUS_PROXY | Deployed SHA=$DEPLOYED_SHA (Expected: $EXPECTED_SHA)"
-
-            if [ "$STATUS_WEB" = "200" ] && [ "$STATUS_PROXY" = "200" ]; then
-              if [ -n "$DEPLOYED_SHA" ] && [ "$DEPLOYED_SHA" = "$EXPECTED_SHA" ]; then
-                echo "SUCCESS: Deployed commit $DEPLOYED_SHA matches release $EXPECTED_SHA (build: $DEPLOYED_BUILD)."
-                SUCCESS=1
-                break
-              else
-                echo "Container is responding HTTP 200, but running previous or in-progress build ($DEPLOYED_SHA). Waiting for new Hostless container..."
-              fi
-            fi
-
-            sleep 15
-            ATTEMPT=$((ATTEMPT + 1))
-          done
-
-          if [ $SUCCESS -ne 1 ]; then
-            echo "ERROR: Frontend deployment verification failed or timed out after $MAX_ATTEMPTS attempts."
-            exit 1
-          fi
-
-      - name: Generate Release Audit Summary
-        if: always()
-        run: |
-          cat << 'EOF' >> "$GITHUB_STEP_SUMMARY"
-          # 🚀 SPORTEXUS — Automated Release Deployment Summary
-
-          | Metric | Value |
-          | :--- | :--- |
-          | **Source Commit** | `${{ github.sha }}` |
-          | **Ref / Trigger** | `${{ github.ref }}` by `${{ github.actor }}` |
-          | **Backend Deployed** | `${{ steps.targets.outputs.backend }}` (branch: `feat/email-system-hardening-and-e2e`) |
-          | **Frontend Deployed** | `${{ steps.targets.outputs.frontend }}` (branch: `deploy/sportexus-web-staging`) |
-          | **Backend Health** | `https://sportexus-backend-staging.hostless.app/v1/health` |
-          | **Frontend Live** | `https://sportexus-web-staging.hostless.app` |
-          | **Timestamp** | $(date -u +"%Y-%m-%dT%H:%M:%SZ") |
-
-          > [!NOTE]
-          > All quality gates, security regression tests, Docker builds, and live build identifier checks passed.
-          EOF
