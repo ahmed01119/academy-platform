@@ -87,9 +87,11 @@ client), no form library, no component library (custom `components/ui`).
 - `.github/workflows/ci.yml`: Postgres 16 + Redis services → install → Prisma validate /
   migrate deploy / migrate status / drift diff → SQL security tests (`packages/database/tests/*.sql`)
   → `format:check` → `lint` → `typecheck` → `test` → `build` → compose config check.
-- `deploy.yml`, `release.yml`: deployment and release-branch synchronization
-  (`scripts/sync-release-branches.js`).
-- `render.yaml`: Render.com blueprint (staging option).
+- `deploy.yml`: release quality gate on every push to `main` (same database suites as CI, plus Docker builds). Railway
+  deploys `main` itself (`Dockerfile` for the API, `Dockerfile.web` for the web) and reports each deployment on the
+  commit. The Hostless branch-sync job and its scripts were removed on 2026-11-30.
+- `release.yml`: manual container-image build check.
+- `render.yaml`: Render.com blueprint, kept as an alternative host (production runs on Railway).
 
 ## 8. Common commands
 

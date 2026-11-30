@@ -272,15 +272,29 @@ CMD ["node", "frontend/server.js"]
 
 describe('generate-version: local builds do not rewrite tracked version files', () => {
   // scripts/generate-version.js is CommonJS and only runs main() when executed directly.
-  const { shouldWriteManifest, RELEASE_ENV_KEYS } = createRequire(import.meta.url)(
+  const { shouldWriteManifest, getCommitSha, RELEASE_ENV_KEYS } = createRequire(import.meta.url)(
     '../../../scripts/generate-version.js',
   ) as {
     shouldWriteManifest: (input: {
       env: Record<string, string | undefined>;
       manifestExists: boolean;
     }) => boolean;
+    getCommitSha: (env: Record<string, string | undefined>) => string;
     RELEASE_ENV_KEYS: string[];
   };
+
+  it("labels a Railway image build with Railway's commit (no .git in the image)", () => {
+    expect(RELEASE_ENV_KEYS).toContain('RAILWAY_GIT_COMMIT_SHA');
+    expect(
+      getCommitSha({ RAILWAY_GIT_COMMIT_SHA: 'ce2c860a1b2c3d4e5f60718293a4b5c6d7e8f901' }),
+    ).toBe('ce2c860a1b2c');
+  });
+
+  it('prefers an explicit COMMIT_SHA over the builder variables', () => {
+    expect(
+      getCommitSha({ COMMIT_SHA: 'aaaaaaaaaaaaaaaa', RAILWAY_GIT_COMMIT_SHA: 'bbbbbbbbbbbb' }),
+    ).toBe('aaaaaaaaaaaa');
+  });
 
   it('keeps an existing manifest on a plain local build', () => {
     expect(shouldWriteManifest({ env: {}, manifestExists: true })).toBe(false);
@@ -290,13 +304,17 @@ describe('generate-version: local builds do not rewrite tracked version files', 
     expect(shouldWriteManifest({ env: {}, manifestExists: false })).toBe(true);
   });
 
-  it.each(['COMMIT_SHA', 'GITHUB_SHA', 'BUILD_ID', 'CI', 'SPORTEXUS_STAMP_VERSION'])(
-    'regenerates for release builds identified by %s',
-    (key) => {
-      expect(RELEASE_ENV_KEYS).toContain(key);
-      expect(shouldWriteManifest({ env: { [key]: 'abc123' }, manifestExists: true })).toBe(true);
-    },
-  );
+  it.each([
+    'COMMIT_SHA',
+    'RAILWAY_GIT_COMMIT_SHA',
+    'GITHUB_SHA',
+    'BUILD_ID',
+    'CI',
+    'SPORTEXUS_STAMP_VERSION',
+  ])('regenerates for release builds identified by %s', (key) => {
+    expect(RELEASE_ENV_KEYS).toContain(key);
+    expect(shouldWriteManifest({ env: { [key]: 'abc123' }, manifestExists: true })).toBe(true);
+  });
 
   it.each(['', '  ', '0', 'false'])('treats %j as not set', (value) => {
     expect(shouldWriteManifest({ env: { CI: value }, manifestExists: true })).toBe(false);

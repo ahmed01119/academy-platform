@@ -21,13 +21,19 @@ FROM deps AS builder
 WORKDIR /app
 COPY . .
 
+# Release metadata (see Dockerfile.web): a new build id on every image build, with the commit when one is passed.
+ARG RAILWAY_GIT_COMMIT_SHA=""
+ARG COMMIT_SHA=""
+ENV SPORTEXUS_STAMP_VERSION=1
+
 # Set build-time environment flags
 ENV BUILD_STANDALONE=true
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
-# Compile shared library and build standalone Next.js app
-RUN pnpm --filter @academy/shared build && \
+# Stamp the release, then compile the shared library and build the standalone Next.js app
+RUN node scripts/generate-version.js && \
+    pnpm --filter @academy/shared build && \
     pnpm --filter @academy/web build
 
 # =============================================================================
