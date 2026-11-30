@@ -7,6 +7,7 @@ import { useToast } from '../ui/Toast';
 import { Database, HardDrive, ShieldCheck, RefreshCw, Play, Eye, Layers } from 'lucide-react';
 import type { StorageMetrics, StorageMaintenanceDryRunResponse } from '@academy/shared';
 import { ErrorState } from '../ui/ErrorState';
+import { StatCardsGridSkeleton, TableSkeleton } from '../ui/skeleton';
 
 export function StorageTab() {
   const { locale } = useLocale();
@@ -95,6 +96,15 @@ export function StorageTab() {
           message={fetchError}
           onRetry={fetchMetrics}
         />
+      </div>
+    );
+  }
+
+  if (isLoading && !metrics) {
+    return (
+      <div className="space-y-6">
+        <StatCardsGridSkeleton count={4} />
+        <TableSkeleton rows={5} cols={4} />
       </div>
     );
   }

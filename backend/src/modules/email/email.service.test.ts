@@ -502,8 +502,13 @@ describe('EmailService', () => {
       });
       const mail = emailService.getSentEmails()[0]!;
       expect(mail.subject).toContain('تقرير الأسبوع');
-      expect(mail.html).toContain('+2 عن الأسبوع اللي فات');
-      expect(mail.html).toContain('85%');
+      // Signed numbers are isolated as LTR so Arabic text does not show "+5%" as "%5+".
+      expect(mail.html).toContain('<span dir="ltr">+2</span> عن الأسبوع اللي فات');
+      expect(mail.html).toContain('(<span dir="ltr">+5%</span> عن الأسبوع اللي فات)');
+      expect(mail.html).toContain('<span dir="ltr">85%</span>');
+      // Arabic e-mails carry the Arabic wordmark.
+      expect(mail.html).toContain('سبورت</span><span style="color:#16A34A;">كسس');
+      expect(mail.html).not.toContain('ACADEMY PLATFORM');
       expect(mail.html).toContain('فرع &lt;التجمع&gt;');
       expect(mail.html).toContain('/reports?period=week&amp;date=2026-12-11');
     });

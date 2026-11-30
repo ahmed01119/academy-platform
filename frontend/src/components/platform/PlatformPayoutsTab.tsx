@@ -11,6 +11,7 @@ import { Input } from '../ui/Input';
 import { Modal } from '../ui/Modal';
 import { ErrorState } from '../ui/ErrorState';
 import { useToast } from '../ui/Toast';
+import { TableRowSkeleton } from '../ui/skeleton';
 
 /** Today's date in the viewer's own time zone (YYYY-MM-DD), not UTC. */
 const today = () => {
@@ -167,6 +168,9 @@ export function PlatformPayoutsTab() {
             </tr>
           </thead>
           <tbody className="divide-y divide-(--border-subtle)">
+            {isLoading &&
+              balances.length === 0 &&
+              Array.from({ length: 4 }).map((_, i) => <TableRowSkeleton key={i} cols={6} />)}
             {!isLoading && balances.length === 0 && (
               <tr>
                 <td colSpan={6} className="p-6 text-center text-xs text-(--text-muted)">

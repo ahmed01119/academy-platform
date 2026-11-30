@@ -1291,6 +1291,59 @@ end of the Egyptian week, covering Saturday to Friday; the owner can change it).
 - Public header: compact logo (no subtitle, smaller wordmark) and no chevrons on phones; landing footer links wrap;
   storage/governance action bars stack below `lg`; staff rows wrap long e-mails.
 
+## 9zg. Found while recording the demo videos (2026-11-30)
+
+Fixed:
+
+- Evaluations: the page required a criteria template although the API does not; a new academy has none, so no
+  evaluation could be written there (the error showed off-screen). The template is optional now ("basic criteria").
+- Group form: the age field's placeholder said "group name".
+- New player: the enrollment start date defaulted to the UTC date (yesterday after midnight in Egypt); it is the
+  device's date now.
+
+Open (not changed yet):
+
+- E-mails are English unless `MAIL_LOCALE=ar` is set on the API (deployment setting).
+
+The other four issues found here were fixed on 2026-11-30 (§9zh).
+
+## 9zh. Menu that stays put, faster navigation, open issues closed (owner request 2026-11-30)
+
+Problem: clicking a menu entry looked like a small page refresh and the menu jumped back to the top. Cause: every
+page rendered its own `AppShell` (menu + top bar), and every route's `loading.tsx` rendered another one, so a single
+click unmounted and rebuilt the frame twice: the menu lost its scroll and briefly showed expanded, the notification
+badge reset to 0 and was fetched again, and the entrance animation replayed.
+
+- **Persistent frame.** `AppShellFrame` (root layout) owns the menu, the top bar and the scrolling content area and
+  stays mounted across pages. A page's `<AppShell breadcrumbs>` keeps its API but only registers with the frame (layout
+  effect, before paint). The server render decides from the route list `SHELL_ROUTES` (`components/layout/AppShell.tsx`)
+  so the first paint already has the frame; afterwards the registered pages decide (login, landing, etc. never
+  register). The wrappers around the page are the same elements with or without the frame, so showing or hiding it
+  never remounts the page. A new pathname scrolls the content to the top and closes the mobile drawer (both used to
+  come from the remount). Outside the frame (a page rendered alone) `AppShell` still renders the full frame.
+- Menu scroll position and collapsed state are also remembered across remounts (module scope), so a full reload does
+  not flash the expanded menu after the first page.
+- **Platform console:** the 7 data sources fill their own tab as each arrives (`loaded` set) instead of every tab
+  waiting for the slowest; a tab shows a skeleton until its data is in, instead of an empty "no data" state. The tab
+  is read from `?tab=` during render (no first paint of the Academies tab).
+- **Skeletons** where loading showed blank or text: platform payouts table, storage tab, coach's week schedule.
+- **Measured** (production build, local API and database, owner account): menu clicks render the next page in
+  65–140 ms; every API call of the owner, platform, coach and guardian pages answers in under 150 ms; route bundles are
+  ~190–230 kB first load. Slowness on the hosted site is therefore network distance (browser ↔ Railway, Railway ↔
+  Neon), not the code; the hosted latency was not measured here (no production URL in the docs).
+- **Open issues from §9zg closed:** evaluations without a date are dated on the academy's day (tenant time zone);
+  the web's "today" defaults and filters use the device date (`lib/dates.ts`; quick attendance, scanner, new session,
+  add to group, transfer, subscription due date, new player); `academySlugFromName` (shared) writes Arabic academy
+  names in Latin letters (`أكاديمية النسور` → `academy-alnsor`) for registration and the platform form; the weekly
+  e-mail isolates signed numbers as LTR and carries the Arabic wordmark in Arabic; the dashboard Reports tile shows this
+  week's attendance rate.
+
+Files: `frontend/src/components/layout/{AppShell,Sidebar}.tsx`, `frontend/src/app/{layout,platform/page,dashboard/page}.tsx`,
+`frontend/src/components/platform/{PlatformPayoutsTab,StorageTab,CreateAcademyModal}.tsx`,
+`frontend/src/features/coach/components/CoachWeekSchedule.tsx`, `frontend/src/lib/dates.ts`, the pages listed above,
+`packages/shared/src/schemas/academy-slug.ts`, `backend/src/modules/{evaluations,email,auth}`.
+No API, database or business-rule change.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
@@ -1340,6 +1393,7 @@ with e-mail verification, so invitees can accept invitations.
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Files                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-30 | Persistent app frame (menu and top bar no longer rebuilt on each click), progressive platform tabs, skeletons, academy-local dates, Arabic academy links, weekly e-mail numbers and logo, Reports tile (§9zh).                                                                                                                                                                                                                                                                                             | `frontend/src/{components/layout,app,components/platform,lib}`, `packages/shared/src/schemas/academy-slug.ts`, `backend/src/modules/{evaluations,email,auth}`                                                                                                                                                                                                                         |
 | 2026-11-22 | E-mail confirmation by code before a new account is created (§9n): academy registration and join forms; domain check for the guardian e-mail.                                                                                                                                                                                                                                                                                                                                                              |
 | 2026-11-24 | One shared set of player fields for the landing and staff forms; birth year only; no emergency section; guardian name + phone (§9o).                                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-11-22 | Owner test-list fixes (§9m): landing at `/`, join-request e-mails in the platform design, separate player/guardian e-mails and forms, placeholders, single password eye, remember me, no sudden sign-outs, scanner stop button and live counter.                                                                                                                                                                                                                                                           |

@@ -2,6 +2,8 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { coachPlayerWhere, coachSessionWhere, isCoachContext } from '../../common/coach-scope';
 import { AuditService } from '../audit/audit.service';
+import { todayIn } from '../attendance/attendance-window';
+import type { TenantTransactionClient } from '@academy/database';
 import {
   ErrorCode,
   type CreateEvaluationTemplateRequest,
@@ -125,7 +127,11 @@ export class EvaluationsService {
           ).toFixed(2),
         );
 
-        const evaluationDate = dto.evaluationDate ? new Date(dto.evaluationDate) : new Date();
+        // The column is a calendar date: "today" is the academy's day, not UTC's (after midnight in Cairo UTC is
+        // still on yesterday). A YYYY-MM-DD string parses as UTC midnight, which Prisma stores as that same day.
+        const evaluationDate = new Date(
+          dto.evaluationDate ?? (await this.academyToday(tx, tenantContext.tenantId)),
+        );
 
         const evaluation = await tx.playerEvaluation.create({
           data: {
@@ -579,5 +585,14 @@ export class EvaluationsService {
         };
       },
     );
+  }
+
+  /** Today's date (YYYY-MM-DD) in the academy's time zone. */
+  private async academyToday(tx: TenantTransactionClient, tenantId: string): Promise<string> {
+    const tenant = await tx.tenant.findUnique({
+      where: { id: tenantId },
+      select: { timezone: true },
+    });
+    return todayIn(tenant?.timezone);
   }
 }

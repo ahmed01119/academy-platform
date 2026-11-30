@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { apiClient } from '@/api/client';
 import type { PlayerSubscriptionPlanItem } from '@academy/shared';
 import { PlusCircle } from 'lucide-react';
+import { localDateString } from '@/lib/dates';
 
 export interface CreateSubscriptionModalProps {
   isOpen: boolean;
@@ -37,7 +38,7 @@ export function CreateSubscriptionModal({
   const [subDueDate, setSubDueDate] = useState<string>(() => {
     const d = new Date();
     d.setMonth(d.getMonth() + 1);
-    return d.toISOString().slice(0, 10);
+    return localDateString(d);
   });
   const [subNotes, setSubNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);

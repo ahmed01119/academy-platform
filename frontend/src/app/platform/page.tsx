@@ -10,7 +10,7 @@ import { apiClient, clearApiCache } from '@/api/client';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatCard } from '../../components/ui/StatCard';
-import { TableSkeleton, PageSkeleton } from '@/components/ui/skeleton';
+import { PageSkeleton, StatCardsGridSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Building2, Users, Activity, RefreshCw, DollarSign } from 'lucide-react';
@@ -64,6 +64,28 @@ import {
 import { translateStatus } from '@/utils/data-translator';
 import { PromptModal, type PromptModalConfig } from '../../components/ui/PromptModal';
 
+const PLATFORM_TABS = [
+  'academies',
+  'applications',
+  'users',
+  'plans',
+  'payouts',
+  'storage',
+  'governance',
+  'coowner',
+  'security',
+  'audit',
+] as const;
+type PlatformTab = (typeof PLATFORM_TABS)[number];
+
+function isPlatformTab(value: string | null): value is PlatformTab {
+  return value !== null && (PLATFORM_TABS as readonly string[]).includes(value);
+}
+
+/** The page's data sources; each tab shows as soon as the ones it needs have arrived. */
+type PlatformDataKey =
+  'metrics' | 'academies' | 'applications' | 'users' | 'plans' | 'audit' | 'security';
+
 function PlatformSuperAdminContent() {
   const { user, switchTenant } = useAuth();
   const router = useRouter();
@@ -72,37 +94,10 @@ function PlatformSuperAdminContent() {
   const requestConfirmation = useConfirm();
   const searchParams = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<
-    | 'academies'
-    | 'applications'
-    | 'users'
-    | 'plans'
-    | 'payouts'
-    | 'storage'
-    | 'governance'
-    | 'coowner'
-    | 'security'
-    | 'audit'
-  >('academies');
-
-  useEffect(() => {
-    const tabParam = searchParams.get('tab');
-    const validTabs = [
-      'academies',
-      'applications',
-      'users',
-      'plans',
-      'payouts',
-      'storage',
-      'governance',
-      'coowner',
-      'security',
-      'audit',
-    ];
-    if (tabParam && validTabs.includes(tabParam)) {
-      setActiveTab(tabParam as typeof activeTab);
-    }
-  }, [searchParams]);
+  // The tab comes straight from the address (?tab=…): reading it during render avoids a first paint of the
+  // Academies tab before an effect switched to the requested one.
+  const tabParam = searchParams.get('tab');
+  const activeTab: PlatformTab = isPlatformTab(tabParam) ? tabParam : 'academies';
 
   const [metrics, setMetrics] = useState<PlatformOverviewMetrics | null>(null);
   const [academies, setAcademies] = useState<PlatformAcademyItem[]>([]);
@@ -113,6 +108,11 @@ function PlatformSuperAdminContent() {
   const [securityEvents, setSecurityEvents] = useState<PlatformSecurityEvent[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [loaded, setLoaded] = useState<ReadonlySet<PlatformDataKey>>(() => new Set());
+  const markLoaded = useCallback((key: PlatformDataKey) => {
+    setLoaded((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
+  }, []);
+  const isReady = (...keys: PlatformDataKey[]) => keys.every((key) => loaded.has(key));
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{
     type: 'success' | 'error';
@@ -139,22 +139,28 @@ function PlatformSuperAdminContent() {
       setIsLoading(true);
       setFeedbackMessage(null);
       try {
-        const [m, a, apps, u, p, l, s] = await Promise.all([
-          apiClient.platform.getMetrics().catch(() => null),
-          apiClient.platform.listAcademies().catch(() => []),
-          apiClient.platform.listAcademyApplications().catch(() => []),
-          apiClient.platform.listUsers({ limit: 50 }).catch(() => []),
-          apiClient.platform.listSaaSPlans().catch(() => []),
-          apiClient.platform.listAuditLogs({ limit: 50 }).catch(() => []),
-          apiClient.platform.getSecurityEvents().catch(() => []),
+        // Each source fills its own tab as it arrives instead of every tab waiting for the slowest one.
+        const track = <T,>(
+          key: PlatformDataKey,
+          request: Promise<T>,
+          fallback: T,
+          apply: (v: T) => void,
+        ) =>
+          request
+            .catch(() => fallback)
+            .then((value) => {
+              apply(value);
+              markLoaded(key);
+            });
+        await Promise.all([
+          track('metrics', apiClient.platform.getMetrics(), null, setMetrics),
+          track('academies', apiClient.platform.listAcademies(), [], setAcademies),
+          track('applications', apiClient.platform.listAcademyApplications(), [], setApplications),
+          track('users', apiClient.platform.listUsers({ limit: 50 }), [], setUsersList),
+          track('plans', apiClient.platform.listSaaSPlans(), [], setPlans),
+          track('audit', apiClient.platform.listAuditLogs({ limit: 50 }), [], setAuditLogs),
+          track('security', apiClient.platform.getSecurityEvents(), [], setSecurityEvents),
         ]);
-        setMetrics(m);
-        setAcademies(a);
-        setApplications(apps);
-        setUsersList(u);
-        setPlans(p);
-        setAuditLogs(l);
-        setSecurityEvents(s);
       } catch (err: unknown) {
         setFeedbackMessage({
           type: 'error',
@@ -166,7 +172,7 @@ function PlatformSuperAdminContent() {
         setIsLoading(false);
       }
     },
-    [locale],
+    [locale, markLoaded],
   );
 
   useEffect(() => {
@@ -455,7 +461,8 @@ function PlatformSuperAdminContent() {
         )}
 
         {/* Global KPI Stat Cards - Displayed on overview (Academies) tab only */}
-        {activeTab === 'academies' && (
+        {activeTab === 'academies' && !isReady('metrics') && <StatCardsGridSkeleton count={4} />}
+        {activeTab === 'academies' && isReady('metrics') && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label={locale === 'ar' ? 'إجمالي الأكاديميات' : 'Total Academies'}
@@ -511,7 +518,7 @@ function PlatformSuperAdminContent() {
         {activeTab === 'academies' && (
           <PlatformAcademiesTab
             academies={academies}
-            isLoading={isLoading}
+            isLoading={!isReady('academies')}
             actionLoading={actionLoading}
             onToggleStatus={handleToggleStatus}
             onOpenAcademy={(academy) => void handleOpenAcademy(academy)}
@@ -524,7 +531,8 @@ function PlatformSuperAdminContent() {
         )}
 
         {/* Tab 2: Users & Sessions Administration */}
-        {activeTab === 'users' && (
+        {activeTab === 'users' && !isReady('users') && <TabLoadingFallback />}
+        {activeTab === 'users' && isReady('users') && (
           <PlatformUsersTab
             users={usersList}
             actionLoading={actionLoading}
@@ -535,16 +543,30 @@ function PlatformSuperAdminContent() {
         )}
 
         {/* Tab 3: SaaS Plans Configuration */}
-        {activeTab === 'plans' && <PlatformPlansTab plans={plans} onReload={loadData} />}
+        {activeTab === 'plans' &&
+          (isReady('plans') ? (
+            <PlatformPlansTab plans={plans} onReload={loadData} />
+          ) : (
+            <TabLoadingFallback />
+          ))}
 
         {/* Tab 4: Security Operations & Incidents */}
-        {activeTab === 'security' && <PlatformSecurityTab securityEvents={securityEvents} />}
+        {activeTab === 'security' &&
+          (isReady('security') ? (
+            <PlatformSecurityTab securityEvents={securityEvents} />
+          ) : (
+            <TabLoadingFallback />
+          ))}
 
         {/* Tab 5: Centralized Audit Trail */}
-        {activeTab === 'audit' && <PlatformAuditTab auditLogs={auditLogs} />}
+        {activeTab === 'audit' &&
+          (isReady('audit') ? <PlatformAuditTab auditLogs={auditLogs} /> : <TabLoadingFallback />)}
 
         {/* Tab: Applications */}
-        {activeTab === 'applications' && (
+        {activeTab === 'applications' && !isReady('applications', 'plans') && (
+          <TabLoadingFallback />
+        )}
+        {activeTab === 'applications' && isReady('applications', 'plans') && (
           <ApplicationsTab
             plans={plans}
             applications={applications}
@@ -561,7 +583,8 @@ function PlatformSuperAdminContent() {
         {activeTab === 'storage' && <StorageTab />}
 
         {/* Tab: Governance & Sovereign Roles */}
-        {activeTab === 'governance' && (
+        {activeTab === 'governance' && !isReady('users', 'academies') && <TabLoadingFallback />}
+        {activeTab === 'governance' && isReady('users', 'academies') && (
           <GovernanceTab
             users={usersList}
             academies={academies}
