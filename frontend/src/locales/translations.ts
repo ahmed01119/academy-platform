@@ -58,6 +58,8 @@ export const translations = {
       athletics: 'اللاعبين والفرق',
       administration: 'الإدارة والنظام',
       requestDemo: 'طلب عرض تجريبي',
+      requestDemoShort: 'جولة',
+      loginShort: 'دخول',
       contactSales: 'تواصل مع المبيعات',
     },
     nav: {
@@ -97,8 +99,7 @@ export const translations = {
       registerCta: 'طلب الانضمام للمنصة',
       requestDemoCta: 'طلب عرض تجريبي',
       tourTitle: 'جولة في سبورتكسس',
-      tourDesc:
-        'في أقل من 3 دقايق: إزاي المنصة بتدير أكاديميتك من أول تسجيل اللاعب لحد التقرير الأسبوعي.',
+      tourDesc: 'في 3 دقائق: كيف تدير المنصة أكاديميتك، من تسجيل اللاعب حتى التقرير الأسبوعي.',
       tourRegisterCta: 'سجّل أكاديميتك الآن',
       tourReplay: 'شاهد تاني',
       tourClose: 'إغلاق',
@@ -445,6 +446,8 @@ export const translations = {
       athletics: 'Athletes & Squads',
       administration: 'System & Security',
       requestDemo: 'Request a Demo',
+      requestDemoShort: 'Tour',
+      loginShort: 'Sign In',
       contactSales: 'Contact Sales',
     },
     nav: {
@@ -485,12 +488,12 @@ export const translations = {
       requestDemoCta: 'Request a Live Demo',
       tourTitle: 'A tour of Sportexus',
       tourDesc:
-        'In under 3 minutes: how the platform runs your academy, from registering a player to the weekly report (Arabic narration).',
+        'In just over 2 minutes: how the platform runs your academy, from registering a player to the weekly report.',
       tourRegisterCta: 'Register your academy',
       tourReplay: 'Watch again',
       tourClose: 'Close',
       tourEndTitle: 'Ready to start with your academy?',
-      tourCaptions: 'Arabic',
+      tourCaptions: 'English',
       contactSalesCta: 'Contact Sales',
       loginCta: 'Sign In',
       apiHealth: 'API & Microservices Health:',

@@ -1398,8 +1398,31 @@ reports each deployment on the commit, so that job was removed and the workflow 
 - **Tests:** `ProductTourModal.test.tsx` (4); browser check in Edge (H.264, like visitors' browsers), Arabic/light and
   English/dark: opens full screen, plays with sound, full length, 30 caption cues, end screen, watch again, Esc closes,
   link to `/register`, no page errors (20/20). Web suite 455 passing.
-- **Open:** the header button is hidden on phones (`hidden sm:flex`, unchanged), so phone visitors don't see the tour
-  yet; the demo data shows a few English names (seed data), which appear in the video.
+- **Open (first cut):** the header button was hidden on phones; English names in the seed data appear in the video.
+
+### 9zk.1 Arabic and English cuts, clearer voices, button on phones (2026-11-30)
+
+- **Owner request:** "a real person's voice, clear speech, once in Arabic and once in English, and show the button on
+  mobile". A real voice needs a human recording; the owner chose the clearest available synthetic voices instead:
+  Arabic in **Modern Standard Arabic** (`ar-SA-HamedNeural`, rate -2%) instead of the Egyptian dialect, English in
+  `en-US-AndrewMultilingualNeural`. Only the narration text goes to the speech service. The Arabic script was rewritten
+  in MSA; the closing line now matches the end screen ("register your academy") instead of "request a demo".
+- **Media (replaces the first cut):** `frontend/public/media/sportexus-tour.{ar,en}.mp4` (Arabic 3:05 / 9.3 MB over the
+  Arabic interface; English 2:19 / 9.0 MB over the English interface), `sportexus-tour-poster.{ar,en}.jpg`,
+  `sportexus-tour.{ar,en}.vtt` (24 cues each, timed from the speech service's sentence boundaries). Same 13 scenes;
+  the scene pacing scales to each narration's length.
+- **Web:** `ProductTourModal.tsx` picks the cut, poster and captions by interface language (`productTourMedia`); the
+  `<video>` is keyed by language so switching language loads the other cut. The navbar button is now shown on phones:
+  below `sm` it reads "جولة" / "Tour" and the login link "دخول" / "Sign In" (full labels stay as `aria-label`), and below
+  400px the header logo keeps only its symbol (`SportexusLogo compactOnMobile`, `max-[399px]:hidden` on the wordmark)
+  so the actions fit; checked at 320 / 360 / 375 / 390 / 412 px in both languages, no horizontal overflow. New labels:
+  `common.requestDemoShort`, `common.loginShort`; `landing.tourDesc` updated, `landing.tourCaptions` is "English" in
+  English.
+- **Tests:** `ProductTourModal.test.tsx` (6: both cuts, their files, labels); Edge browser check 40/40 (Arabic and
+  English, desktop 1366x768 and phone 390x844: button, opens, plays with sound, correct cut and length, captions in the
+  same language, end screen, watch again, Esc, `/register`, no page errors). Web suite 457 passing; tsc and ESLint clean.
+- **Open:** a recorded human voice can replace either narration later without re-recording the picture; the seed data
+  still has some English names in the Arabic cut and Arabic names in the English cut.
 
 ## 10. Backend requirements (recorded by owner decisions)
 

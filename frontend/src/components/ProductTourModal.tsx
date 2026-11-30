@@ -6,10 +6,20 @@ import { RotateCcw, Sparkles } from 'lucide-react';
 import { Modal } from './ui/Modal';
 import { useLocale } from '@/contexts/locale-context';
 
-/** The narrated product tour (Arabic voice-over, Arabic captions), served from /public/media. */
-export const PRODUCT_TOUR_VIDEO = '/media/sportexus-tour.mp4';
-const PRODUCT_TOUR_POSTER = '/media/sportexus-tour-poster.jpg';
-const PRODUCT_TOUR_CAPTIONS = '/media/sportexus-tour.ar.vtt';
+export type TourLanguage = 'ar' | 'en';
+
+/**
+ * The narrated product tour, one cut per interface language (owner request 2026-11-30): the Arabic cut is narrated in
+ * Modern Standard Arabic over the Arabic interface, the English cut in English over the English one. Each has its own
+ * poster and captions in /public/media.
+ */
+export function productTourMedia(language: TourLanguage) {
+  return {
+    video: `/media/sportexus-tour.${language}.mp4`,
+    poster: `/media/sportexus-tour-poster.${language}.jpg`,
+    captions: `/media/sportexus-tour.${language}.vtt`,
+  };
+}
 
 interface ProductTourModalProps {
   isOpen: boolean;
@@ -21,7 +31,9 @@ interface ProductTourModalProps {
  * is offered the academy application (/register), which is how an academy actually joins (owner request 2026-11-30).
  */
 export function ProductTourModal({ isOpen, onClose }: ProductTourModalProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const language: TourLanguage = locale === 'ar' ? 'ar' : 'en';
+  const media = productTourMedia(language);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [hasEnded, setHasEnded] = useState(false);
 
@@ -67,11 +79,13 @@ export function ProductTourModal({ isOpen, onClose }: ProductTourModalProps) {
     >
       {/* 16:9, but never taller than ~60% of the screen, so the actions below stay visible on laptop screens. */}
       <div className="relative mx-auto w-full max-w-[calc(60vh*16/9)] overflow-hidden rounded-2xl bg-black aspect-video">
+        {/* Keyed by language: switching the interface language while open loads the other cut from the start. */}
         <video
+          key={language}
           ref={videoRef}
           className="h-full w-full"
-          src={PRODUCT_TOUR_VIDEO}
-          poster={PRODUCT_TOUR_POSTER}
+          src={media.video}
+          poster={media.poster}
           controls
           autoPlay
           playsInline
@@ -81,8 +95,8 @@ export function ProductTourModal({ isOpen, onClose }: ProductTourModalProps) {
         >
           <track
             kind="captions"
-            src={PRODUCT_TOUR_CAPTIONS}
-            srcLang="ar"
+            src={media.captions}
+            srcLang={language}
             label={t('landing.tourCaptions')}
           />
         </video>

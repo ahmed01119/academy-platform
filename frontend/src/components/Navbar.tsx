@@ -52,20 +52,25 @@ export function Navbar() {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/login"
-                  className="rounded-lg border border-(--border-app) px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all whitespace-nowrap"
+                  aria-label={t('common.login')}
+                  className="rounded-lg border border-(--border-app) px-2 sm:px-3 py-1.5 text-xs font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all whitespace-nowrap"
                 >
-                  {t('common.login')}
+                  <span className="sm:hidden">{t('common.loginShort')}</span>
+                  <span className="hidden sm:inline">{t('common.login')}</span>
                 </Link>
                 <button
                   type="button"
                   onClick={() => setIsTourOpen(true)}
-                  className="hidden sm:flex items-center gap-1.5 rounded-lg bg-(--accent-primary) px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-emerald-500/20 hover:opacity-90 transition-all whitespace-nowrap cursor-pointer"
+                  aria-label={t('common.requestDemo')}
+                  className="flex items-center gap-1 sm:gap-1.5 rounded-lg bg-(--accent-primary) px-2 sm:px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-emerald-500/20 hover:opacity-90 transition-all whitespace-nowrap cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>{t('common.requestDemo')}</span>
+                  {/* Phones get the short label so the header never runs past the screen edge. */}
+                  <span className="sm:hidden">{t('common.requestDemoShort')}</span>
+                  <span className="hidden sm:inline">{t('common.requestDemo')}</span>
                 </button>
               </div>
             )}
