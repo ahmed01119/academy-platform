@@ -296,13 +296,13 @@ function EvaluationsCenterContent() {
         {activeTab === 'rankings' && (
           <div className="space-y-6">
             {/* Criteria Formula Banner */}
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-4 flex items-start gap-3">
-              <HelpCircle className="h-5 w-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-start gap-3">
+              <HelpCircle className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
               <div>
-                <h4 className="font-bold text-sm text-emerald-300">
+                <h4 className="font-bold text-sm text-(--text-main)">
                   {ar ? 'معيار ومعادلة التصنيف العادل للاعبين' : 'Fair Evaluation Matrix & Formula'}
                 </h4>
-                <p className="text-xs text-emerald-200 mt-1 leading-relaxed">
+                <p className="text-xs text-(--text-muted) mt-1 leading-relaxed">
                   {ar
                     ? 'يتم الترتيب بناءً على: المعدل التراكمي = (المهارات الفنية + الوعي التكتيكي + الجاهزية البدنية + الانضباط والسلوك) / 4 بناءً على تقييمات المدربين الرسمية لكل فئة عمرية أو مجموعة تدريبية، لمنع مقارنة الفئات العمرية غير المتكافئة.'
                     : 'Rankings are computed as: Cumulative GPA = (Technical + Tactical + Physical + Behavioral) / 4 across age groups to prevent unbalanced comparisons.'}
