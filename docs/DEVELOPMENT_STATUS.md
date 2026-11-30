@@ -1376,6 +1376,31 @@ reports each deployment on the commit, so that job was removed and the workflow 
   `docker-compose.prod.yml` requires (as `ci.yml` already did); the step had never run because earlier gate steps
   failed first.
 
+## 9zk. Narrated product tour behind "Request a demo" (2026-11-30)
+
+- **Owner request:** the landing header's "طلب عرض تجريبي" should open a video that explains the whole application, with
+  a male voice. Owner choices: Microsoft's Egyptian neural voice *Shakir* (edge-tts; only the narration text is sent to
+  the speech service), and "video, then the form".
+- **Before:** the button linked to `#demo-request`, an anchor that no longer exists (the old demo form was removed), so
+  it did nothing. There is no demo-request form; the academy application (`/register`) is the real "form", so the tour
+  ends on it.
+- **Video:** `frontend/public/media/sportexus-tour.mp4` (2:58, 1280x720 H.264 + AAC, 9.2 MB), 13 scenes recorded from
+  the local demo data: landing, platform owner (academies, applications, plans), academy dashboard, branches / groups /
+  sessions, player profile, live quick attendance, evaluations, finance, reports, staff and roles, coach (phone),
+  player + guardian (phones), outro and an end card. Arabic captions `sportexus-tour.ar.vtt`, poster
+  `sportexus-tour-poster.jpg`. Recording and assembly scripts are not part of the repo (scratchpad, Playwright + an
+  ffmpeg container); to remake the video, record again against demo data.
+- **Web:** `components/ProductTourModal.tsx` (video with controls, captions track, end screen with "register your
+  academy" / "watch again", footer actions; the video is capped at ~60% of the screen height so the actions stay
+  visible on laptops). `Navbar.tsx` renders it **outside** the header, whose backdrop blur would otherwise trap the
+  fixed overlay inside the bar. New `landing.tour*` labels in both languages. The service worker does not cache
+  `/media` (network only), so the video is never stored in the offline cache.
+- **Tests:** `ProductTourModal.test.tsx` (4); browser check in Edge (H.264, like visitors' browsers), Arabic/light and
+  English/dark: opens full screen, plays with sound, full length, 30 caption cues, end screen, watch again, Esc closes,
+  link to `/register`, no page errors (20/20). Web suite 455 passing.
+- **Open:** the header button is hidden on phones (`hidden sm:flex`, unchanged), so phone visitors don't see the tour
+  yet; the demo data shows a few English names (seed data), which appear in the video.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
