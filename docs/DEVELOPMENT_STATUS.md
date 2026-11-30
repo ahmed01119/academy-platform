@@ -1369,8 +1369,12 @@ reports each deployment on the commit, so that job was removed and the workflow 
   `.env.staging.example` (only the removed deploy job and each other used them). The API's default `CORS_ORIGIN` no
   longer trusts the old Hostless staging domain (that domain is not ours any more); deployments set `CORS_ORIGIN`.
 - **CI runs on `develop`** too (it ran only on `main` / `feat/**`), so the working branch is checked before a merge.
-- Not changed (needs the owner): 19 old remote branches (sprints, features, the two Hostless deploy branches);
-  `render.yaml` stays as the alternative host (decision 2026-11-27).
+- Old branches deleted (owner, 2026-11-30): the 17 old remote branches and 3 local ones; only `main` and `develop`
+  remain. Every commit not on `main` was a merge commit or a Hostless sync. `render.yaml` stays as the alternative host
+  (decision 2026-11-27).
+- **Release gate, Compose step:** `deploy.yml` and `release.yml` now pass the placeholder `INTERNAL_PROXY_SECRET` that
+  `docker-compose.prod.yml` requires (as `ci.yml` already did); the step had never run because earlier gate steps
+  failed first.
 
 ## 10. Backend requirements (recorded by owner decisions)
 
