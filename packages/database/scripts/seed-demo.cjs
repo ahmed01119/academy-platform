@@ -167,9 +167,9 @@ async function academy(spec) {
       },
     });
     staff[s.key] = u;
-    if (s.role === 'BRANCH_MANAGER' && s.branch) {
+    if (s.managesBranch) {
       await prisma.branch.update({
-        where: { id: branches[s.branch].id },
+        where: { id: branches[s.managesBranch].id },
         data: { managerUserId: u.id },
       });
     }
@@ -507,17 +507,19 @@ async function main() {
         name: 'منى عادل',
         phone: '+201022220002',
       },
+      // Owner decision 2026-11-24: an academy has three staff roles (OWNER, MANAGER, COACH). The former branch
+      // manager, receptionist and accountant are admins (MANAGER, not branch-scoped); Karim still manages the Nasr
+      // City branch on the branch record. There is no viewer role any more.
       {
         key: 'bm',
-        role: 'BRANCH_MANAGER',
-        branch: 'NSR',
+        role: 'MANAGER',
+        managesBranch: 'NSR',
         email: 'karim.branch@example.com',
         name: 'كريم فؤاد',
       },
       {
         key: 'reception',
-        role: 'RECEPTIONIST',
-        branch: 'NSR',
+        role: 'MANAGER',
         email: 'sara.reception@example.com',
         name: 'سارة حسن',
       },
@@ -538,15 +540,9 @@ async function main() {
       },
       {
         key: 'accountant',
-        role: 'ACCOUNTANT',
+        role: 'MANAGER',
         email: 'hala.accounts@example.com',
         name: 'هالة مصطفى',
-      },
-      {
-        key: 'viewer',
-        role: 'VIEWER',
-        email: 'youssef.viewer@example.com',
-        name: 'Youssef Nabil (Viewer)',
       },
     ],
     groups: [

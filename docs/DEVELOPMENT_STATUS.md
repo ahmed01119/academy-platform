@@ -1424,6 +1424,19 @@ reports each deployment on the commit, so that job was removed and the workflow 
 - **Open:** a recorded human voice can replace either narration later without re-recording the picture; the seed data
   still has some English names in the Arabic cut and Arabic names in the English cut.
 
+### 9zk.2 Staff scene follows the three staff roles (2026-12-01)
+
+- **Owner report:** the tour's staff scene still showed branch manager, receptionist, accountant and a "Viewer", and the
+  narration listed "manager, accountant, reception and coach", although the 2026-11-24 decision (migration
+  `20261124110000_simplify_tenant_roles`) left three roles: OWNER, MANAGER (admin, no money) and COACH.
+- **Root cause:** `packages/database/scripts/seed-demo.cjs` still created the retired roles, so every demo database
+  (and the video recorded from it) showed them.
+- **Fix:** the seed now mirrors the migration: Karim, Sara and Hala are MANAGER (no branch on the membership; Karim stays
+  the Nasr City branch manager on the branch record via `managesBranch`), and the viewer account is no longer created
+  (17 demo accounts instead of 18; `youssef.viewer@example.com` is gone). Scene 10 of both cuts was re-recorded with new
+  narration: "three clear roles: the owner sees everything, money included; admins run branches, players and sessions;
+  coaches see only their own groups". New lengths: Arabic 3:06, English 2:22; captions regenerated. Edge check 40/40.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
