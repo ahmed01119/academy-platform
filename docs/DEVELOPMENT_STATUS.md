@@ -1437,6 +1437,24 @@ reports each deployment on the commit, so that job was removed and the workflow 
   narration: "three clear roles: the owner sees everything, money included; admins run branches, players and sessions;
   coaches see only their own groups". New lengths: Arabic 3:06, English 2:22; captions regenerated. Edge check 40/40.
 
+### 9zk.3 The tour tells the academy's story: from registration to the first attendance (2026-12-01)
+
+- **Owner request:** the video should show, while narrating, how an academy registers and how it starts operating with
+  staff, branches, groups and sessions, and should show the attendance feature.
+- **New scenes (both cuts, recorded on a fresh demo academy per language, "أكاديمية النسور الرياضية" / "Eagles Sports
+  Academy"):** intro; registration on `/register` with the e-mail code; platform approval; the owner adds a branch; adds
+  an admin and a coach (with branch); adds players; creates a group, assigns its head coach and players and sets the
+  fixed weekly timetable; the coming weeks' sessions on the group page (with cancel / move one week); the coach on a phone
+  during the attendance window taps "quick attendance" and marks present / late / absent; the office sees the session
+  sheet, and the QR scanner. Kept from the previous cut: evaluations, finance, reports, player + guardian, outro.
+- **Note for future recordings:** timetable sessions are listed on the group page and in today's sessions; the
+  attendance session record is created only when attendance opens in its window (`AttendanceTodayService`), so the
+  sessions page is empty for a brand-new group. Registration e-mails must be on a domain that receives mail (the form
+  checks it), so the demo addresses are invented `*.demo@gmail.com` ones; the local stack never sends mail
+  (`MAIL_PROVIDER=dev`).
+- **Media:** Arabic 4:17 (11.6 MB), English 3:26 (10.6 MB), captions 36 cues each; long actions are played up to 1.6x so
+  the picture follows the narration. `landing.tourDesc` updated. Web suite 457 passing; Edge check 40/40.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

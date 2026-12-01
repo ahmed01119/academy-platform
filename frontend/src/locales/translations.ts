@@ -99,7 +99,8 @@ export const translations = {
       registerCta: 'طلب الانضمام للمنصة',
       requestDemoCta: 'طلب عرض تجريبي',
       tourTitle: 'جولة في سبورتكسس',
-      tourDesc: 'في 3 دقائق: كيف تدير المنصة أكاديميتك، من تسجيل اللاعب حتى التقرير الأسبوعي.',
+      tourDesc:
+        'في 4 دقائق: من تسجيل الأكاديمية وتجهيز فروعها وموظفيها ومجموعاتها، حتى تسجيل حضور أول حصة.',
       tourRegisterCta: 'سجّل أكاديميتك الآن',
       tourReplay: 'شاهد تاني',
       tourClose: 'إغلاق',
@@ -488,7 +489,7 @@ export const translations = {
       requestDemoCta: 'Request a Live Demo',
       tourTitle: 'A tour of Sportexus',
       tourDesc:
-        'In just over 2 minutes: how the platform runs your academy, from registering a player to the weekly report.',
+        'In about 3 minutes: from registering your academy and setting up its branches, staff and groups to taking attendance at its first session.',
       tourRegisterCta: 'Register your academy',
       tourReplay: 'Watch again',
       tourClose: 'Close',
