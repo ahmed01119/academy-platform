@@ -137,8 +137,11 @@ export function SportexusLogo({
       </div>
 
       {/* Sportexus Wordmark */}
+      {/* On phones narrower than 400px a compact header keeps only the symbol, so its actions still fit. */}
       {variant !== 'symbol' && (
-        <div className="flex flex-col leading-none">
+        <div
+          className={`flex flex-col leading-none ${compactOnMobile ? 'max-[399px]:hidden' : ''}`}
+        >
           <div className="flex items-baseline">
             <span
               className={`font-black ${isAr ? 'font-[family-name:var(--font-plex-arabic)]' : 'tracking-tight'} ${
