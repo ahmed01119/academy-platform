@@ -1379,7 +1379,7 @@ reports each deployment on the commit, so that job was removed and the workflow 
 ## 9zk. Narrated product tour behind "Request a demo" (2026-11-30)
 
 - **Owner request:** the landing header's "طلب عرض تجريبي" should open a video that explains the whole application, with
-  a male voice. Owner choices: Microsoft's Egyptian neural voice *Shakir* (edge-tts; only the narration text is sent to
+  a male voice. Owner choices: Microsoft's Egyptian neural voice _Shakir_ (edge-tts; only the narration text is sent to
   the speech service), and "video, then the form".
 - **Before:** the button linked to `#demo-request`, an anchor that no longer exists (the old demo form was removed), so
   it did nothing. There is no demo-request form; the academy application (`/register`) is the real "form", so the tour
