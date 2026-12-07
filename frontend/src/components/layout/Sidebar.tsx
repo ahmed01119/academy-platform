@@ -17,6 +17,7 @@ import {
   CalendarCheck,
   BarChart3,
   QrCode,
+  Zap,
   GitBranch,
   Settings,
   ChevronLeft,
@@ -265,6 +266,14 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
         anyOf: [Permission.SESSIONS_READ],
       },
       {
+        // Owner request 2026-12-07: today's sessions in order of time; attendance opens only near the session's time.
+        href: '/sessions?tab=today',
+        label: locale === 'ar' ? 'الحضور السريع' : 'Quick attendance',
+        icon: Zap,
+        id: 'sidebar-nav-quick-attendance',
+        anyOf: [Permission.ATTENDANCE_MARK],
+      },
+      {
         href: '/attendance/scanner',
         label: t('nav.scanner', 'ماسح الحضور QR'),
         icon: QrCode,
@@ -425,6 +434,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
                     key={item.href}
                     href={item.href}
                     id={item.id}
+                    aria-current={isNavActive ? 'page' : undefined}
                     prefetch={true}
                     scroll={false}
                     onClick={() => {

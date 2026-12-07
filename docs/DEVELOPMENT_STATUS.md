@@ -1455,6 +1455,28 @@ reports each deployment on the commit, so that job was removed and the workflow 
 - **Media:** Arabic 4:17 (11.6 MB), English 3:26 (10.6 MB), captions 36 cues each; long actions are played up to 1.6x so
   the picture follows the narration. `landing.tourDesc` updated. Web suite 457 passing; Edge check 40/40.
 
+## 9zl. Quick attendance in the side menu, dark date fields, pinned top bar on phones (2026-12-07)
+
+- **Owner request:** a "quick attendance" entry in the side menu for whoever may take attendance, opening the sessions
+  page with today's sessions in order of time and the take-attendance action only for the session whose time is near;
+  the sessions filters' text white in dark mode; the top bar pinned while scrolling on phones.
+- **Quick attendance:** `Sidebar.tsx` entry "الحضور السريع" → `/sessions?tab=today`, shown with `attendance.mark`
+  (owner, admin, coach; platform staff never take attendance, so they don't see it). `/sessions?tab=today` shows
+  `TodayAttendanceSection` (new) instead of the full list: `GET /attendance/today` through the existing
+  `TodaySessionsList`, now sorted by start time (previously open → upcoming → ended; this also applies to the coach
+  workspace). The take-attendance button still appears only inside the attendance window (15 minutes before the start
+  until the end); other sessions show "opens at …" or "closed". A coach sees only his groups (API scope). Sidebar links
+  now carry `aria-current="page"`.
+- **Dark date fields:** `globals.css` sets `color-scheme` from the app theme (`:root` light, `[data-theme='dark']` dark)
+  instead of the device's (`select { color-scheme: light dark }` removed), so native fields (date / time, pickers)
+  draw light text in the app's dark mode everywhere. The sessions date filters also got visible "من / إلى" labels:
+  an empty date field on iPhone shows no hint at all.
+- **Pinned top bar:** `AppShell` uses `h-dvh` instead of `h-screen`; on iPhone 100vh is taller than the visible screen
+  under Safari's bars, so the page itself scrolled and took the top bar with it.
+- **Tests:** `TodaySessionsList.test.tsx` (order by time; only the open session gets the button); web suite 459 passing;
+  local browser check 17/17 (owner desktop, coach phone in dark mode, English, platform owner without the entry, top bar
+  after scrolling on a 390x844 phone, date-field colour scheme in both themes).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
