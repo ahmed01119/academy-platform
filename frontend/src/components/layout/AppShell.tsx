@@ -111,7 +111,7 @@ export function AppShellFrame({ children }: { children: React.ReactNode }) {
       <div
         className={
           showFrame
-            ? 'h-screen flex w-full bg-(--bg-base) text-(--text-main) overflow-hidden transition-colors print:block print:h-auto print:overflow-visible print:bg-white'
+            ? 'h-dvh flex w-full bg-(--bg-base) text-(--text-main) overflow-hidden transition-colors print:block print:h-auto print:overflow-visible print:bg-white'
             : 'contents'
         }
       >
@@ -128,11 +128,13 @@ export function AppShellFrame({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Main view: pinned top bar and an independently scrolling content area. */}
+        {/* Main view: pinned top bar and an independently scrolling content area. h-dvh (the visible height) rather than
+            h-screen: on iPhone 100vh is taller than the screen under Safari's bars, so the page itself scrolled and
+            took the top bar with it (dvh: iOS 15.4+, Chrome 108+). */}
         <div
           className={
             showFrame
-              ? 'flex flex-1 flex-col min-w-0 h-screen overflow-hidden print:block print:h-auto print:overflow-visible'
+              ? 'flex flex-1 flex-col min-w-0 h-dvh overflow-hidden print:block print:h-auto print:overflow-visible'
               : 'contents'
           }
         >

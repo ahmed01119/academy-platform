@@ -26,6 +26,9 @@
 
 :root {
   /* Light Theme — Modern Sportexus Athletic SaaS */
+  /* Native controls (date/time fields, pickers, scrollbars) follow the app's theme, not the device's: on a phone in
+     light mode with the app in dark mode, a date field otherwise draws dark text on the dark surface. */
+  color-scheme: light;
   --bg-base: #f8fafc;
   --bg-surface: #ffffff;
   --bg-surface-subtle: #f1f5f9;
@@ -79,6 +82,7 @@
 [data-theme='dark'],
 .dark {
   /* Dark Theme — Sportexus Stadium Night Deep Navy */
+  color-scheme: dark;
   --bg-base: #070c18;
   --bg-surface: #0f172a;
   --bg-surface-subtle: #141e33;
@@ -124,11 +128,7 @@
   --ambient-glow-green: rgba(34, 197, 94, 0.12);
 }
 
-/* Universal Accessible Select & Option Contrast Rules */
-select {
-  color-scheme: light dark;
-}
-
+/* Universal Accessible Select & Option Contrast Rules (the color-scheme itself comes from the theme above) */
 [data-theme='dark'] select option,
 .dark select option {
   background-color: #0f172a !important;

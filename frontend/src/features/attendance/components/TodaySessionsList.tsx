@@ -73,12 +73,9 @@ export function TodaySessionsList({ items, locale, onChanged }: TodaySessionsLis
     );
   }
 
-  // What the coach can act on comes first: open now, then coming up, then ended.
-  const order = { OPEN: 0, UPCOMING: 1, ENDED: 2 } as const;
+  // In order of their time (owner request 2026-12-07); the open one is highlighted and is the only one with the button.
   const sorted = [...items].sort(
-    (a, b) =>
-      order[windowStateAt(a, now)] - order[windowStateAt(b, now)] ||
-      a.startTime.localeCompare(b.startTime),
+    (a, b) => a.startTime.localeCompare(b.startTime) || a.groupName.localeCompare(b.groupName),
   );
 
   return (
