@@ -28,6 +28,7 @@ import {
   type SupportAccessResponse,
   type PlatformUserItem,
   type UpdateUserSecurityPolicyRequest,
+  type EraseUserRequest,
   type SaaSPlanItem,
   type CreateSaaSPlanRequest,
   type UpdateSaaSPlanRequest,
@@ -71,6 +72,11 @@ const PLATFORM_FUNCTION_MESSAGES = {
   ACADEMY_HAS_HISTORY:
     'Academies with players, attendance or financial history can only be archived',
   PLATFORM_ROLE_INVALID: 'Unknown platform role',
+  CANNOT_ERASE_SELF: 'You cannot erase your own account',
+  CANNOT_ERASE_PLATFORM_STAFF:
+    'Remove the platform owner or administrator role first, then erase the account',
+  USER_ALREADY_ERASED: 'This account has already been erased',
+  ERASE_REASON_REQUIRED: 'A reason of at least 3 characters is required',
   EMAIL_INVALID: 'A valid e-mail address is required',
   NAME_INVALID: 'A name of at most 120 characters is required',
   ACADEMY_DATA_INVALID:
@@ -80,6 +86,12 @@ const PLATFORM_FUNCTION_MESSAGES = {
 } as const;
 type PlatformFunctionError = keyof typeof PLATFORM_FUNCTION_MESSAGES;
 const PLATFORM_FUNCTION_ERRORS = Object.keys(PLATFORM_FUNCTION_MESSAGES) as PlatformFunctionError[];
+
+/** "sara@gmail.com" → "s***@gmail.com": enough to recognise an erased account in the audit log, not to contact it. */
+export function maskEmail(email: string): string {
+  const [local = '', domain = ''] = email.split('@');
+  return `${local.slice(0, 1)}***@${domain}`;
+}
 
 /** How a review reads in the other platform admins' notification (translated on screen). */
 const REVIEW_OUTCOME_TEXT: Record<ReviewAcademyApplicationRequest['status'], string> = {
@@ -576,6 +588,7 @@ export class PlatformService {
         mustResetPassword: u.mustResetPassword,
         isSuspended: u.isSuspended,
         suspendedReason: u.suspendedReason,
+        erasedAt: u.erasedAt ? u.erasedAt.toISOString() : null,
         activeSessionsCount: u._count.refreshTokens,
         createdAt: u.createdAt.toISOString(),
         memberships: u.memberships.map((m) => ({
@@ -642,6 +655,51 @@ export class PlatformService {
       });
 
       return { success: true, revokedCount: res.count };
+    });
+  }
+
+  /**
+   * Erases an account for good (platform owner only, owner decision 2026-12-28). platform_erase_user wipes the person's
+   * data in one transaction and keeps the history; the audit entry keeps only a masked address and the reason.
+   */
+  async eraseUser(
+    actorUserId: string,
+    targetUserId: string,
+    dto: EraseUserRequest,
+  ): Promise<{ success: true; erasedAt: string }> {
+    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: targetUserId },
+        select: { id: true, email: true, erasedAt: true },
+      });
+      if (!target) {
+        throw new NotFoundException({
+          code: ErrorCode.NOT_FOUND,
+          message: 'Target user not found',
+        });
+      }
+      if (!target.erasedAt && target.email.toLowerCase() !== dto.confirmEmail.toLowerCase()) {
+        throw new BadRequestException({
+          code: ErrorCode.VALIDATION_FAILED,
+          message: 'The typed e-mail does not match the account',
+        });
+      }
+
+      const erasedAt = await this.callPlatformFunction(async () => {
+        const rows = await tx.$queryRaw<Array<{ erased_at: Date }>>`
+          SELECT public.platform_erase_user(${targetUserId}::uuid, ${dto.reason}) AS erased_at`;
+        return singleRow(rows).erased_at;
+      });
+
+      await this.auditService.logEvent({
+        actorUserId,
+        action: 'PLATFORM_USER_ERASED',
+        resourceType: 'User',
+        resourceId: targetUserId,
+        metadata: { targetEmail: maskEmail(target.email), reason: dto.reason },
+      });
+
+      return { success: true, erasedAt: new Date(erasedAt).toISOString() };
     });
   }
 
@@ -744,6 +802,7 @@ export class PlatformService {
         mustResetPassword: updated.mustResetPassword,
         isSuspended: updated.isSuspended,
         suspendedReason: updated.suspendedReason,
+        erasedAt: updated.erasedAt ? updated.erasedAt.toISOString() : null,
         activeSessionsCount: updated._count.refreshTokens,
         createdAt: updated.createdAt.toISOString(),
         memberships: updated.memberships.map((m) => ({

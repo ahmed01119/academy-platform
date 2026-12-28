@@ -257,6 +257,8 @@ model User {
   mustResetPassword          Boolean   @default(false) @map("must_reset_password")
   isSuspended                Boolean   @default(false) @map("is_suspended")
   suspendedReason            String?   @map("suspended_reason")
+  /// Set when the platform owner erased the account (owner decision 2026-12-28): personal data wiped, history kept.
+  erasedAt                   DateTime? @map("erased_at") @db.Timestamptz(3)
   createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

@@ -9,3 +9,4 @@ export * from './PlatformSecurityTab';
 export * from './PlatformAuditTab';
 export * from './ChangePlanModal';
 export * from './CreateAcademyModal';
+export * from './EraseAccountModal';

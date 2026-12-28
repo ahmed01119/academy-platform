@@ -65,6 +65,8 @@ export const PlatformUserItemSchema = z.object({
   mustResetPassword: z.boolean(),
   isSuspended: z.boolean(),
   suspendedReason: z.string().nullable().optional(),
+  /** Set when the platform owner erased the account (owner decision 2026-12-28). */
+  erasedAt: z.string().nullable().optional(),
   activeSessionsCount: z.number(),
   createdAt: z.string().or(z.date()),
   memberships: z.array(
@@ -86,6 +88,17 @@ export const UpdateUserSecurityPolicyRequestSchema = z.object({
 });
 
 export type UpdateUserSecurityPolicyRequest = z.infer<typeof UpdateUserSecurityPolicyRequestSchema>;
+
+/**
+ * Erases an account for good (platform owner only, owner decision 2026-12-28): the person's data is wiped, the history
+ * kept. The account's current e-mail must be typed again to confirm.
+ */
+export const EraseUserRequestSchema = z.object({
+  confirmEmail: z.string().trim().min(3).max(320),
+  reason: z.string().trim().min(3, 'A reason of at least 3 characters is required').max(500),
+});
+
+export type EraseUserRequest = z.infer<typeof EraseUserRequestSchema>;
 
 export const SaaSPlanItemSchema = z.object({
   id: z.string().uuid(),

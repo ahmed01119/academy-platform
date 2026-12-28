@@ -283,6 +283,67 @@ describe('PlatformService', () => {
     });
   });
 
+  describe('eraseUser (owner decision 2026-12-28)', () => {
+    it('erases through platform_erase_user after the e-mail is typed again, and logs a masked address', async () => {
+      mockTx.user.findUnique.mockResolvedValue({
+        id: targetUserId,
+        email: 'Sara.Coach@gmail.com',
+        erasedAt: null,
+      });
+      mockTx.$queryRaw.mockResolvedValue([{ erased_at: new Date('2026-12-28T18:00:00Z') }]);
+
+      const res = await service.eraseUser(actorUserId, targetUserId, {
+        confirmEmail: 'sara.coach@gmail.com',
+        reason: 'Left the academy',
+      });
+
+      expect(res).toEqual({ success: true, erasedAt: '2026-12-28T18:00:00.000Z' });
+      expect(sqlText(mockTx.$queryRaw.mock.calls[0])).toContain('public.platform_erase_user');
+      expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([targetUserId, 'Left the academy']);
+      // The service never rewrites the user row itself: the database function does it in one transaction.
+      expect(mockTx.user.update).not.toHaveBeenCalled();
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'PLATFORM_USER_ERASED',
+          resourceId: targetUserId,
+          metadata: { targetEmail: 'S***@gmail.com', reason: 'Left the academy' },
+        }),
+      );
+    });
+
+    it('refuses when the typed e-mail does not match, before touching anything', async () => {
+      mockTx.user.findUnique.mockResolvedValue({
+        id: targetUserId,
+        email: 'a@b.com',
+        erasedAt: null,
+      });
+      await expect(
+        service.eraseUser(actorUserId, targetUserId, { confirmEmail: 'x@b.com', reason: 'test' }),
+      ).rejects.toThrow('The typed e-mail does not match the account');
+      expect(mockTx.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('maps the database rules to clear errors', async () => {
+      mockTx.user.findUnique.mockResolvedValue({
+        id: targetUserId,
+        email: 'a@b.com',
+        erasedAt: null,
+      });
+      mockTx.$queryRaw.mockRejectedValueOnce(
+        new Error('Raw query failed. Message: `ERROR: CANNOT_ERASE_PLATFORM_STAFF`'),
+      );
+      await expect(
+        service.eraseUser(actorUserId, targetUserId, { confirmEmail: 'a@b.com', reason: 'test' }),
+      ).rejects.toThrow('Remove the platform owner or administrator role first');
+      mockTx.$queryRaw.mockRejectedValueOnce(
+        new Error('Raw query failed. Message: `ERROR: PLATFORM_OWNER_REQUIRED`'),
+      );
+      await expect(
+        service.eraseUser(actorUserId, targetUserId, { confirmEmail: 'a@b.com', reason: 'test' }),
+      ).rejects.toThrow('Only a Platform Owner can perform this action');
+    });
+  });
+
   describe('updateUserSecurityPolicy', () => {
     const updatedUser = {
       id: targetUserId,

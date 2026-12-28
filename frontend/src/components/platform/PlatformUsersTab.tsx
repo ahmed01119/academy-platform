@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { useLocale } from '@/contexts/locale-context';
 import type { PlatformUserItem } from '@academy/shared';
-import { Search, LogOut, KeyRound, CheckCircle2, XCircle } from 'lucide-react';
+import { Search, LogOut, KeyRound, CheckCircle2, XCircle, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 export interface PlatformUsersTabProps {
@@ -12,6 +12,10 @@ export interface PlatformUsersTabProps {
   onForceLogout: (user: PlatformUserItem) => void;
   onTogglePasswordReset: (user: PlatformUserItem) => void;
   onToggleUserSuspension: (user: PlatformUserItem) => void;
+  /** Erasing an account is offered to the platform owner only (owner decision 2026-12-28). */
+  canErase?: boolean;
+  currentUserId?: string;
+  onEraseUser?: (user: PlatformUserItem) => void;
 }
 
 export function PlatformUsersTab({
@@ -20,6 +24,9 @@ export function PlatformUsersTab({
   onForceLogout,
   onTogglePasswordReset,
   onToggleUserSuspension,
+  canErase = false,
+  currentUserId,
+  onEraseUser,
 }: PlatformUsersTabProps) {
   const { t, locale } = useLocale();
   const isAr = locale === 'ar';
@@ -115,7 +122,12 @@ export function PlatformUsersTab({
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {u.isSuspended ? (
+                    {u.erasedAt ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-(--bg-surface-subtle) text-(--text-muted) border border-(--border-subtle)">
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {isAr ? 'محذوف' : 'Erased'}
+                      </span>
+                    ) : u.isSuspended ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
                         <XCircle className="w-3.5 h-3.5" />
                         {isAr ? 'حساب معلق' : 'Suspended'}
@@ -133,53 +145,74 @@ export function PlatformUsersTab({
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onForceLogout(u)}
-                        disabled={actionLoading === `user-logout-${u.id}`}
-                        startIcon={<LogOut className="w-3 h-3 text-rose-600" />}
-                        title={
-                          isAr
-                            ? 'إنهاء كافة الجلسات النشطة للمستخدم فوراً'
-                            : 'Force logout user from all devices'
-                        }
-                      >
-                        {isAr ? 'طرد من الجلسات' : 'Force Logout'}
-                      </Button>
+                    {u.erasedAt ? (
+                      <span className="text-xs text-(--text-muted)">—</span>
+                    ) : (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onForceLogout(u)}
+                          disabled={actionLoading === `user-logout-${u.id}`}
+                          startIcon={<LogOut className="w-3 h-3 text-rose-600" />}
+                          title={
+                            isAr
+                              ? 'إنهاء كافة الجلسات النشطة للمستخدم فوراً'
+                              : 'Force logout user from all devices'
+                          }
+                        >
+                          {isAr ? 'طرد من الجلسات' : 'Force Logout'}
+                        </Button>
 
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onTogglePasswordReset(u)}
-                        disabled={actionLoading === `user-pwd-${u.id}`}
-                        startIcon={<KeyRound className="w-3 h-3 text-amber-500" />}
-                      >
-                        {u.mustResetPassword
-                          ? isAr
-                            ? 'إلغاء الإلزام'
-                            : 'Clear Reset'
-                          : isAr
-                            ? 'إلزام تغيير المرور'
-                            : 'Force Reset'}
-                      </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onTogglePasswordReset(u)}
+                          disabled={actionLoading === `user-pwd-${u.id}`}
+                          startIcon={<KeyRound className="w-3 h-3 text-amber-500" />}
+                        >
+                          {u.mustResetPassword
+                            ? isAr
+                              ? 'إلغاء الإلزام'
+                              : 'Clear Reset'
+                            : isAr
+                              ? 'إلزام تغيير المرور'
+                              : 'Force Reset'}
+                        </Button>
 
-                      <Button
-                        size="sm"
-                        variant={u.isSuspended ? 'outline' : 'ghost'}
-                        onClick={() => onToggleUserSuspension(u)}
-                        disabled={actionLoading === `user-suspend-${u.id}`}
-                      >
-                        {u.isSuspended
-                          ? isAr
-                            ? 'فك التجميد'
-                            : 'Unsuspend'
-                          : isAr
-                            ? 'تجميد الحساب'
-                            : 'Suspend'}
-                      </Button>
-                    </div>
+                        <Button
+                          size="sm"
+                          variant={u.isSuspended ? 'outline' : 'ghost'}
+                          onClick={() => onToggleUserSuspension(u)}
+                          disabled={actionLoading === `user-suspend-${u.id}`}
+                        >
+                          {u.isSuspended
+                            ? isAr
+                              ? 'فك التجميد'
+                              : 'Unsuspend'
+                            : isAr
+                              ? 'تجميد الحساب'
+                              : 'Suspend'}
+                        </Button>
+
+                        {canErase &&
+                          onEraseUser &&
+                          u.id !== currentUserId &&
+                          !u.isPlatformOwner &&
+                          !u.isPlatformSuperAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => onEraseUser(u)}
+                              disabled={actionLoading === `user-erase-${u.id}`}
+                              startIcon={<Trash2 className="w-3 h-3 text-rose-600" />}
+                              data-testid={`erase-user-${u.id}`}
+                            >
+                              {isAr ? 'مسح الحساب' : 'Erase account'}
+                            </Button>
+                          )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))
