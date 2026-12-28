@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import type { QuickRosterGroup, QuickRosterPlayer } from '@academy/shared';
+import {
+  autoGroupFor,
+  buildFinishPlan,
+  groupForPlayer,
+  groupOptionsFor,
+  matchesSearch,
+  mergeDraft,
+  previewFinish,
+} from './quick-roster';
+
+const G1 = '00000000-0000-4000-8000-000000000001'; // trains today
+const G2 = '00000000-0000-4000-8000-000000000002'; // trains today
+const G3 = '00000000-0000-4000-8000-000000000003'; // not today
+const G4 = '00000000-0000-4000-8000-000000000004'; // another branch
+const B1 = '00000000-0000-4000-8000-0000000000b1';
+const B2 = '00000000-0000-4000-8000-0000000000b2';
+
+const groups: QuickRosterGroup[] = [
+  { id: G1, name: 'U10', branchId: B1, trainsToday: true, todayTimes: ['17:00-18:30'] },
+  { id: G2, name: 'U12', branchId: B1, trainsToday: true, todayTimes: ['18:30-20:00'] },
+  { id: G3, name: 'U14', branchId: B1, trainsToday: false, todayTimes: [] },
+  { id: G4, name: 'Zayed U12', branchId: B2, trainsToday: true, todayTimes: ['17:00-18:30'] },
+];
+
+const player = (
+  id: string,
+  groupIds: string[],
+  today: QuickRosterPlayer['today'] = null,
+  branchIds: string[] = [B1],
+) => ({
+  id,
+  name: `Player ${id}`,
+  photoUrl: null,
+  branchIds,
+  groupIds,
+  today,
+});
+
+/** Owner decision 2026-12-28. */
+describe('branch-wide quick attendance rules', () => {
+  it('puts a player in the one of his groups that trains today, or his only group; otherwise the coach picks', () => {
+    expect(autoGroupFor(player('a', [G1, G3]), groups)).toBe(G1);
+    expect(autoGroupFor(player('b', [G3]), groups)).toBe(G3);
+    expect(autoGroupFor(player('c', [G1, G2]), groups)).toBeNull(); // two groups train today
+    expect(autoGroupFor(player('d', []), groups)).toBeNull(); // no group
+  });
+
+  it('builds the marks to save and lists the marked players whose group is missing', () => {
+    const players = [player('a', [G1]), player('c', [G1, G2]), player('d', []), player('e', [G1])];
+    const plan = buildFinishPlan(players, groups, {
+      marks: { a: 'PRESENT', c: 'LATE', d: 'PRESENT' },
+      groups: { d: G3 },
+    });
+    expect(plan.marks).toEqual([
+      { playerId: 'a', groupId: G1, status: 'PRESENT' },
+      { playerId: 'd', groupId: G3, status: 'PRESENT' },
+    ]);
+    expect(plan.needGroup).toEqual(['c']);
+  });
+
+  it('previews per group, counting unmarked members who will be recorded absent', () => {
+    const players = [player('a', [G1]), player('b', [G1]), player('c', [G1, G2])];
+    const plan = buildFinishPlan(players, groups, {
+      marks: { a: 'PRESENT', c: 'PRESENT' },
+      groups: { c: G2 },
+    });
+    const preview = previewFinish(players, groups, plan);
+    expect(preview).toEqual([
+      // c trained with U12, so U10 does not count him absent.
+      {
+        groupId: G1,
+        groupName: 'U10',
+        present: 1,
+        late: 0,
+        absent: 0,
+        excused: 0,
+        unmarkedMembers: 1,
+      },
+      {
+        groupId: G2,
+        groupName: 'U12',
+        present: 1,
+        late: 0,
+        absent: 0,
+        excused: 0,
+        unmarkedMembers: 0,
+      },
+    ]);
+  });
+
+  it("resumes from today's records, with the device's unsaved marks on top", () => {
+    const players = [player('a', [G1], { groupId: G1, status: 'LATE' }), player('b', [G1])];
+    expect(mergeDraft(players, { marks: { b: 'PRESENT', gone: 'PRESENT' }, groups: {} })).toEqual({
+      marks: { a: 'LATE', b: 'PRESENT' },
+      groups: { a: G1 },
+    });
+  });
+
+  it("offers only the groups of the player's branches, and ignores a choice outside them", () => {
+    const local = player('x', []);
+    expect(groupOptionsFor(local, groups).map((g) => g.id)).toEqual([G1, G2, G3]);
+    const both = player('y', [], null, [B1, B2]);
+    expect(groupOptionsFor(both, groups).map((g) => g.id)).toEqual([G1, G2, G3, G4]);
+    expect(groupForPlayer(local, groups, { marks: {}, groups: { x: G4 } })).toBeNull();
+    expect(groupForPlayer(both, groups, { marks: {}, groups: { y: G4 } })).toBe(G4);
+  });
+
+  it('finds names regardless of Arabic letter forms and case', () => {
+    expect(matchesSearch('أحمد علي', 'احمد')).toBe(true);
+    expect(matchesSearch('مريم', 'مريم')).toBe(true);
+    expect(matchesSearch('Omar Khaled', 'omar')).toBe(true);
+    expect(matchesSearch('Omar Khaled', 'zz')).toBe(false);
+  });
+});

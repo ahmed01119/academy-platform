@@ -290,10 +290,10 @@ export default function DashboardPage() {
                 <span>{t('common.refresh')}</span>
               </button>
 
-              {/* Prominent Quick Attendance Button (Owner / Manager / Branch Manager / Receptionist; Coaches strictly excluded) */}
+              {/* Quick attendance (academy-wide, owner decision 2026-12-28); coaches reach it from their menu (no dashboard). */}
               {activeTenant?.role !== 'COACH' && canMarkAttendance && (
                 <Link
-                  href="/attendance/quick"
+                  href="/attendance/branch"
                   id="btn-quick-attendance"
                   className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
                 >

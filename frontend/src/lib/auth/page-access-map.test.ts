@@ -31,6 +31,8 @@ const PAGE_RULES: Record<string, string> = {
   'groups/page.tsx': 'anyOf:Permission.GROUPS_READ',
   'sessions/page.tsx': 'anyOf:Permission.SESSIONS_READ',
   'attendance/quick/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
+  // 2026-12-28: branch-wide quick attendance.
+  'attendance/branch/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   'attendance/scanner/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   'finance/page.tsx': 'anyOf:Permission.PAYMENTS_READ',
   'reports/page.tsx': 'anyOf:Permission.REPORTS_READ',
@@ -63,6 +65,9 @@ describe('page access map', () => {
 
   it('attendance-marking pages explain a refused visit', () => {
     expect(read('attendance/quick/page.tsx')).toContain(
+      'Your role does not include recording attendance.',
+    );
+    expect(read('attendance/branch/page.tsx')).toContain(
       'Your role does not include recording attendance.',
     );
     expect(read('attendance/scanner/page.tsx')).toContain(

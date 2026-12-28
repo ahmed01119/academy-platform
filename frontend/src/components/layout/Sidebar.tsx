@@ -266,8 +266,8 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
         anyOf: [Permission.SESSIONS_READ],
       },
       {
-        // Owner request 2026-12-07: today's sessions in order of time; attendance opens only near the session's time.
-        href: '/sessions?tab=today',
+        // Branch-wide quick attendance (owner decision 2026-12-28): every player of the branch, split by group on finish.
+        href: '/attendance/branch',
         label: locale === 'ar' ? 'الحضور السريع' : 'Quick attendance',
         icon: Zap,
         id: 'sidebar-nav-quick-attendance',

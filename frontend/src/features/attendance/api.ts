@@ -22,6 +22,11 @@ import type {
   ScanPlayerQrResponse,
   OfflineAttendanceBatchSyncRequest,
   OfflineAttendanceBatchSyncResponse,
+  QuickAddPlayerRequest,
+  QuickAttendanceFinishRequest,
+  QuickAttendanceFinishResponse,
+  QuickRosterPlayer,
+  QuickRosterResponse,
   StartTimetableSessionRequest,
   TodaySession,
 } from '@academy/shared';
@@ -71,6 +76,21 @@ export const attendanceApi = {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  },
+
+  /** Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch, today's groups. */
+  async quickRoster(): Promise<QuickRosterResponse> {
+    return request('/attendance/quick/roster', { method: 'GET', skipCache: true });
+  },
+
+  /** Registers a new player from the quick attendance screen and adds him to the chosen group. */
+  async quickAddPlayer(data: QuickAddPlayerRequest): Promise<QuickRosterPlayer> {
+    return request('/attendance/quick/players', { method: 'POST', body: JSON.stringify(data) });
+  },
+
+  /** Splits the quick attendance by group into each group's session of today. */
+  async quickFinish(data: QuickAttendanceFinishRequest): Promise<QuickAttendanceFinishResponse> {
+    return request('/attendance/quick/finish', { method: 'POST', body: JSON.stringify(data) });
   },
 
   async createSession(data: CreateAttendanceSession): Promise<SessionSummary> {

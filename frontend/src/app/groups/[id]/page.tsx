@@ -31,6 +31,10 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { localDateString } from '@/lib/dates';
+import { getErrorMessage } from '@/lib/http/api-error';
+import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
+import { buildCreatePlayerPayload } from '@/features/players/new-player-form';
+import type { PlayerProfileFieldValues } from '@/features/players/player-profile-fields';
 
 const DAYS_OF_WEEK_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const DAYS_OF_WEEK_EN = [
@@ -60,6 +64,7 @@ export default function GroupDetailsPage() {
 
   // Modals state
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
+  const [isNewPlayerModalOpen, setIsNewPlayerModalOpen] = useState(false);
   const [isAddCoachModalOpen, setIsAddCoachModalOpen] = useState(false);
   const [isAddScheduleModalOpen, setIsAddScheduleModalOpen] = useState(false);
 
@@ -148,6 +153,30 @@ export default function GroupDetailsPage() {
     } catch (err) {
       console.error('Failed to load players:', err);
     }
+  };
+
+  // Owner decision 2026-12-28: a new player can join the group straight from here (register + join in one step).
+  const canRegisterIntoGroup =
+    can(user, activeTenant, Permission.PLAYERS_CREATE) &&
+    can(user, activeTenant, Permission.GROUPS_MANAGE);
+
+  const handleRegisterIntoGroup = async (values: PlayerProfileFieldValues) => {
+    if (!group) return;
+    const created = await api.players.create(
+      buildCreatePlayerPayload(
+        { ...values, branchId: group.branchId, enrollmentStartDate: '' },
+        isAr ? 'ar' : 'en',
+        group.sport,
+      ),
+    );
+    await api.groups.assignPlayer(groupId, { playerId: created.id, startDate: localDateString() });
+    setIsNewPlayerModalOpen(false);
+    toast.success(
+      isAr
+        ? `اتسجل ${created.firstName} ${created.lastName} واتضاف للمجموعة`
+        : `${created.firstName} ${created.lastName} registered and added to the group`,
+    );
+    await loadGroupDetails();
   };
 
   const handleAssignMember = async (e: React.FormEvent) => {
@@ -508,15 +537,28 @@ export default function GroupDetailsPage() {
                     : 'These players are added to the attendance roster automatically whenever a session of this group starts.'}
                 </p>
               </div>
-              <button
-                type="button"
-                id="btn-open-add-member"
-                onClick={handleOpenAddMemberModal}
-                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-white px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
-              >
-                <UserPlus className="h-4 w-4" />
-                <span>{isAr ? 'إضافة لاعب للمجموعة' : 'Add Athlete to Squad'}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {canRegisterIntoGroup && (
+                  <button
+                    type="button"
+                    id="btn-open-new-player"
+                    onClick={() => setIsNewPlayerModalOpen(true)}
+                    className="flex items-center gap-1.5 rounded-xl border border-(--accent-primary) text-(--accent-primary) px-3.5 py-2 text-xs font-semibold hover:bg-(--accent-primary)/10 transition-all cursor-pointer"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>{isAr ? 'لاعب جديد' : 'New player'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  id="btn-open-add-member"
+                  onClick={handleOpenAddMemberModal}
+                  className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-white px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>{isAr ? 'إضافة لاعب للمجموعة' : 'Add Athlete to Squad'}</span>
+                </button>
+              </div>
             </div>
 
             {group.members.length === 0 ? (
@@ -1100,6 +1142,25 @@ export default function GroupDetailsPage() {
             </form>
           </div>
         </div>
+      )}
+      {group && (
+        <QuickNewPlayerModal
+          isOpen={isNewPlayerModalOpen}
+          onClose={() => setIsNewPlayerModalOpen(false)}
+          locale={isAr ? 'ar' : 'en'}
+          groups={[{ id: group.id, name: group.name }]}
+          defaultGroupId={group.id}
+          idPrefix="group-new-player"
+          onSubmit={async (values) => {
+            try {
+              await handleRegisterIntoGroup(values);
+            } catch (err) {
+              throw new Error(
+                getErrorMessage(err, isAr ? 'تعذر تسجيل اللاعب' : 'Could not register the player'),
+              );
+            }
+          }}
+        />
       )}
     </AppShell>
   );

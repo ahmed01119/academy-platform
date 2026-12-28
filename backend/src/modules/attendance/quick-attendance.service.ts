@@ -1,0 +1,574 @@
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  ErrorCode,
+  type CreatePlayerRequest,
+  type GroupOccurrence,
+  type QuickAddPlayerRequest,
+  type QuickAttendanceFinishRequest,
+  type QuickAttendanceFinishResponse,
+  type QuickAttendanceStatus,
+  type QuickRosterPlayer,
+  type QuickRosterResponse,
+  type TenantContext,
+} from '@academy/shared';
+import type { TenantTransactionClient } from '@academy/database';
+import { PrismaService } from '../database/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { PlayersService } from '../players/players.service';
+import { GroupsService } from '../groups/groups.service';
+import { isCoachContext } from '../../common/coach-scope';
+import { buildGroupCalendar, formatDay } from '../groups/group-calendar';
+import {
+  attendanceWindow,
+  attendanceWindowState,
+  closedByStaff,
+  todayIn,
+} from './attendance-window';
+
+const TAKES_ATTENDANCE = new Set(['SCHEDULED', 'RESCHEDULED', 'EXTRA']);
+const MARKED = new Set(['PRESENT', 'LATE', 'ABSENT', 'EXCUSED']);
+/** Length given to the session of a group that has no timetable slot today (owner decision 2026-12-28). */
+const UNSCHEDULED_SESSION_MINUTES = 90;
+
+type Occurrence = Pick<GroupOccurrence, 'startTime' | 'endTime' | 'status'>;
+
+/**
+ * The context used on this screen: academy-wide, so a coach (normally pinned to his branch) can register and mark
+ * players of every branch here, and only here (owner decision 2026-12-28).
+ */
+export function academyWideContext(tenantContext: TenantContext): TenantContext {
+  const { branchId: _branchId, ...rest } = tenantContext;
+  return rest;
+}
+
+/** HH:MM now in the academy's time zone. */
+export function clockNow(timeZone: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now);
+}
+
+/** HH:MM plus minutes, never past 23:59 (a quick session stays on its day). */
+export function addMinutesSameDay(time: string, minutes: number): string {
+  const [h, m] = time.split(':').map(Number) as [number, number];
+  const total = Math.min(h * 60 + m + minutes, 23 * 60 + 59);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Today's slot a group's quick attendance belongs to: the one whose attendance window is open now, else the one whose
+ * start is nearest to now. Null when the group has no slot today.
+ */
+export function pickOccurrence<T extends Occurrence>(
+  occurrences: T[],
+  today: string,
+  timeZone: string,
+  now: Date = new Date(),
+): T | null {
+  const usable = occurrences.filter((o) => TAKES_ATTENDANCE.has(o.status));
+  if (usable.length === 0) return null;
+  const open = usable.find(
+    (o) =>
+      attendanceWindowState(attendanceWindow(today, o.startTime, o.endTime, timeZone), now) ===
+      'OPEN',
+  );
+  if (open) return open;
+  const distance = (o: T) =>
+    Math.abs(
+      attendanceWindow(today, o.startTime, o.endTime, timeZone).opensAt.getTime() - now.getTime(),
+    );
+  return [...usable].sort((a, b) => distance(a) - distance(b))[0] ?? null;
+}
+
+/**
+ * Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch on one list, for everyone
+ * who takes attendance (a coach too, beyond his own branch on this screen only); finishing splits the marks by group
+ * into each group's session of today (the timetable slot's time, else the session already held today, else the time
+ * it was taken), and a group's members who were not marked are recorded absent. A player is recorded only in a group
+ * of a branch he is enrolled in. Available any time today on this screen; the per-session sheet keeps its 15-minute
+ * window. A new player may be registered here by anyone who takes attendance (coaches nowhere else).
+ */
+@Injectable()
+export class QuickAttendanceService {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(AuditService) private readonly auditService: AuditService,
+    @Inject(PlayersService) private readonly playersService: PlayersService,
+    @Inject(GroupsService) private readonly groupsService: GroupsService,
+  ) {}
+
+  async roster(tenantContext: TenantContext): Promise<QuickRosterResponse> {
+    return this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const tenantId = tenantContext.tenantId;
+        const timeZone = await this.timeZone(tx, tenantId);
+        const today = todayIn(timeZone);
+        const day = new Date(`${today}T00:00:00Z`);
+
+        const branches = await tx.branch.findMany({
+          where: { tenantId, status: 'ACTIVE' },
+          select: { id: true, name: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        const branchIds = branches.map((b) => b.id);
+
+        const [groups, players, sessions] = await Promise.all([
+          tx.trainingGroup.findMany({
+            where: { tenantId, branchId: { in: branchIds }, status: 'ACTIVE' },
+            select: { id: true, name: true, branchId: true, schedules: true },
+            orderBy: { name: 'asc' },
+          }),
+          tx.player.findMany({
+            where: {
+              tenantId,
+              status: 'ACTIVE',
+              enrollments: { some: { branchId: { in: branchIds }, status: 'ACTIVE' } },
+            },
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              photoUrl: true,
+              enrollments: {
+                where: { status: 'ACTIVE', branchId: { in: branchIds } },
+                select: { branchId: true },
+              },
+              groupMemberships: {
+                where: { status: 'ACTIVE', group: { status: 'ACTIVE' } },
+                select: { groupId: true, group: { select: { branchId: true } } },
+              },
+            },
+            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+          }),
+          tx.attendanceSession.findMany({
+            where: { tenantId, sessionDate: day, groupId: { not: null } },
+            select: {
+              groupId: true,
+              updatedAt: true,
+              records: { select: { playerId: true, status: true, updatedAt: true } },
+            },
+          }),
+        ]);
+
+        const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
+
+        // The latest mark of each player today, so the screen resumes where it was left.
+        const todayMark = new Map<
+          string,
+          { groupId: string; status: QuickAttendanceStatus; at: number }
+        >();
+        for (const s of sessions) {
+          for (const r of s.records) {
+            if (!MARKED.has(r.status) || !s.groupId) continue;
+            const at = r.updatedAt.getTime();
+            const prev = todayMark.get(r.playerId);
+            if (!prev || prev.at < at) {
+              todayMark.set(r.playerId, {
+                groupId: s.groupId,
+                status: r.status as QuickAttendanceStatus,
+                at,
+              });
+            }
+          }
+        }
+
+        return {
+          date: today,
+          branches,
+          groups: groups.map((g) => {
+            const slots = occurrences.get(g.id) ?? [];
+            return {
+              id: g.id,
+              name: g.name,
+              branchId: g.branchId,
+              trainsToday: slots.length > 0,
+              todayTimes: slots.map((o) => `${o.startTime}-${o.endTime}`),
+            };
+          }),
+          players: players.map((p): QuickRosterPlayer => {
+            const mark = todayMark.get(p.id);
+            const enrolledIn = new Set(p.enrollments.map((e) => e.branchId));
+            return {
+              id: p.id,
+              name: `${p.firstName} ${p.lastName}`.trim(),
+              photoUrl: p.photoUrl,
+              branchIds: [...enrolledIn],
+              // Only groups of branches he is enrolled in can take his marks.
+              groupIds: p.groupMemberships
+                .filter((m) => enrolledIn.has(m.group.branchId))
+                .map((m) => m.groupId),
+              today: mark ? { groupId: mark.groupId, status: mark.status } : null,
+            };
+          }),
+        };
+      },
+    );
+  }
+
+  /**
+   * Registers a new player from the quick attendance screen: the regular registration (guardian, branch enrollment,
+   * audit) in the chosen group's branch, followed by joining the group. Everyone who takes attendance may do it here,
+   * in any branch (owner decision 2026-12-28); coaches nowhere else.
+   */
+  async addPlayer(
+    tenantContext: TenantContext,
+    dto: QuickAddPlayerRequest,
+  ): Promise<QuickRosterPlayer> {
+    const academyWide = academyWideContext(tenantContext);
+
+    // Check the group before creating anything, so a full or foreign group never leaves a player without a group.
+    const group = await this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const g = await tx.trainingGroup.findUnique({
+          where: { tenantId_id: { tenantId: tenantContext.tenantId, id: dto.groupId } },
+          select: {
+            id: true,
+            branchId: true,
+            status: true,
+            sport: true,
+            capacity: true,
+            _count: { select: { members: { where: { status: 'ACTIVE' } } } },
+          },
+        });
+        if (!g || g.status !== 'ACTIVE') {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'Training group not found or inactive',
+          });
+        }
+        if (g.capacity !== null && g._count.members >= g.capacity) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message:
+              'بلغت المجموعة طاقتها الاستيعابية القصوى (Training group has reached maximum capacity)',
+          });
+        }
+        return g;
+      },
+    );
+
+    const [guardianFirst, ...guardianRest] = dto.guardianName.trim().split(/\s+/);
+    const created = await this.playersService.createPlayer(academyWide, {
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      gender: dto.gender,
+      birthYear: dto.birthYear ?? null,
+      jerseyNumber: dto.jerseyNumber ?? null,
+      emergencyContactName: dto.guardianName,
+      emergencyContactPhone: dto.guardianPhone,
+      primaryGuardian: {
+        firstName: guardianFirst ?? dto.guardianName,
+        lastName: guardianRest.join(' ') || dto.lastName,
+        relationship: 'FATHER',
+        phone: dto.guardianPhone,
+        isPrimary: true,
+      },
+      initialBranchId: group.branchId,
+      sport: group.sport as CreatePlayerRequest['sport'],
+    });
+
+    await this.groupsService.assignPlayer(academyWide, group.id, { playerId: created.id });
+
+    return {
+      id: created.id,
+      name: `${created.firstName} ${created.lastName}`.trim(),
+      photoUrl: created.photoUrl ?? null,
+      branchIds: [group.branchId],
+      groupIds: [group.id],
+      today: null,
+    };
+  }
+
+  async finish(
+    tenantContext: TenantContext,
+    dto: QuickAttendanceFinishRequest,
+  ): Promise<QuickAttendanceFinishResponse> {
+    return this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const tenantId = tenantContext.tenantId;
+        const timeZone = await this.timeZone(tx, tenantId);
+        const today = todayIn(timeZone);
+        if (dto.date !== today) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'Quick attendance can only be saved for today',
+          });
+        }
+        const day = new Date(`${today}T00:00:00Z`);
+
+        // One mark per player: the last one sent wins.
+        const marks = new Map<string, { groupId: string; status: QuickAttendanceStatus }>();
+        for (const m of dto.marks) marks.set(m.playerId, { groupId: m.groupId, status: m.status });
+
+        const groupIds = [...new Set([...marks.values()].map((m) => m.groupId))];
+        const groups = await tx.trainingGroup.findMany({
+          where: { tenantId, id: { in: groupIds }, status: 'ACTIVE' },
+          include: {
+            branch: { select: { name: true, status: true } },
+            schedules: true,
+            coaches: { select: { coachUserId: true, isHeadCoach: true } },
+            members: { where: { status: 'ACTIVE' }, select: { playerId: true } },
+          },
+        });
+        if (groups.length !== groupIds.length || groups.some((g) => g.branch.status !== 'ACTIVE')) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'Every mark needs an active group of an active branch',
+          });
+        }
+
+        // A player is recorded only in a group of a branch he is enrolled in (reports and fees follow the branch).
+        const branchOfGroup = new Map(groups.map((g) => [g.id, g.branchId]));
+        const playerIds = [...marks.keys()];
+        const enrolled = await tx.playerEnrollment.findMany({
+          where: { tenantId, status: 'ACTIVE', playerId: { in: playerIds } },
+          select: { playerId: true, branchId: true },
+        });
+        const enrolledPairs = new Set(enrolled.map((e) => `${e.playerId}|${e.branchId}`));
+        const outside = playerIds.filter(
+          (id) => !enrolledPairs.has(`${id}|${branchOfGroup.get(marks.get(id)!.groupId)}`),
+        );
+        if (outside.length > 0) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message:
+              'اللاعب غير مسجل بنشاط في فرع هذه المجموعة (Player is not actively enrolled in the group branch)',
+            details: { playerIds: outside },
+          });
+        }
+
+        const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
+        const now = new Date();
+        const result: QuickAttendanceFinishResponse['sessions'] = [];
+
+        for (const group of groups) {
+          const slot = pickOccurrence(occurrences.get(group.id) ?? [], today, timeZone, now);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`attendance|${tenantId}|${group.id}|${today}|quick`}))`;
+
+          // The group's session of today: the one of its timetable slot, else the one already used today.
+          let session = slot
+            ? await tx.attendanceSession.findFirst({
+                where: { tenantId, groupId: group.id, sessionDate: day, startTime: slot.startTime },
+              })
+            : await tx.attendanceSession.findFirst({
+                where: { tenantId, groupId: group.id, sessionDate: day },
+                orderBy: { createdAt: 'desc' },
+              });
+          if (session && closedByStaff(session)) {
+            throw new BadRequestException({
+              code: ErrorCode.VALIDATION_FAILED,
+              message: `The session of ${group.name} was closed by staff; corrections go through the session sheet`,
+              details: { groupId: group.id, sessionId: session.id },
+            });
+          }
+
+          const created = !session;
+          if (!session) {
+            const startTime = slot?.startTime ?? clockNow(timeZone, now);
+            const isGroupCoach = group.coaches.some(
+              (c) => c.coachUserId === tenantContext.actorUserId,
+            );
+            const headCoach =
+              group.coaches.find((c) => c.isHeadCoach)?.coachUserId ??
+              group.coaches[0]?.coachUserId;
+            session = await tx.attendanceSession.create({
+              data: {
+                tenantId,
+                branchId: group.branchId,
+                groupId: group.id,
+                coachUserId:
+                  isCoachContext(tenantContext) || isGroupCoach
+                    ? tenantContext.actorUserId
+                    : (headCoach ?? null),
+                sport: group.sport,
+                groupName: group.name,
+                sessionDate: day,
+                startTime,
+                endTime: slot?.endTime ?? addMinutesSameDay(startTime, UNSCHEDULED_SESSION_MINUTES),
+                status: 'SCHEDULED',
+              },
+            });
+          }
+
+          // Roster: the group's active members plus whoever was marked into it today. A member of two groups who was
+          // marked with his other group trained today, so he is not added here (nor recorded absent).
+          const marked = [...marks.entries()].filter(([, m]) => m.groupId === group.id);
+          const markedElsewhere = (playerId: string) => {
+            const m = marks.get(playerId);
+            return Boolean(m && m.groupId !== group.id);
+          };
+          const rosterIds = new Set([
+            ...group.members.map((m) => m.playerId).filter((id) => !markedElsewhere(id)),
+            ...marked.map(([id]) => id),
+          ]);
+          const existing = await tx.attendanceRecord.findMany({
+            where: { sessionId: session.id },
+          });
+          const byPlayer = new Map(existing.map((r) => [r.playerId, r]));
+          const missing = [...rosterIds].filter((id) => !byPlayer.has(id));
+          if (missing.length > 0) {
+            await tx.attendanceRecord.createMany({
+              data: missing.map((playerId) => ({
+                tenantId,
+                sessionId: session!.id,
+                playerId,
+                status: 'UNMARKED' as const,
+                version: 1,
+              })),
+            });
+            const fresh = await tx.attendanceRecord.findMany({
+              where: { sessionId: session.id, playerId: { in: missing } },
+            });
+            for (const r of fresh) byPlayer.set(r.playerId, r);
+          }
+
+          // Marked players get their mark; members left unmarked are recorded absent (owner decision 2026-12-28).
+          const counts = { PRESENT: 0, LATE: 0, ABSENT: 0, EXCUSED: 0 };
+          for (const [playerId, record] of byPlayer) {
+            const mark = marks.get(playerId);
+            if (record.status === 'UNMARKED' && markedElsewhere(playerId)) continue;
+            const target =
+              mark && mark.groupId === group.id
+                ? mark.status
+                : record.status === 'UNMARKED'
+                  ? 'ABSENT'
+                  : (record.status as QuickAttendanceStatus);
+            if (target in counts) counts[target as keyof typeof counts] += 1;
+            if (target === record.status) continue;
+            const isPresentOrLate = target === 'PRESENT' || target === 'LATE';
+            await tx.attendanceRecord.update({
+              where: { id: record.id },
+              data: {
+                status: target,
+                version: record.version + 1,
+                checkInTime: isPresentOrLate ? record.checkInTime || now : null,
+                markedByUserId: tenantContext.actorUserId,
+              },
+            });
+            await tx.attendanceEvent.create({
+              data: {
+                tenantId,
+                recordId: record.id,
+                sessionId: session.id,
+                playerId,
+                actorUserId: tenantContext.actorUserId,
+                previousStatus: record.status,
+                newStatus: target,
+                source: 'BULK_MARK',
+                reason: mark ? 'Quick attendance' : 'Quick attendance: not marked, recorded absent',
+              },
+            });
+          }
+
+          await this.auditService.logEvent(
+            {
+              tenantId,
+              actorUserId: tenantContext.actorUserId,
+              action: created ? 'ATTENDANCE_SESSION_CREATED' : 'ATTENDANCE_QUICK_RECORDED',
+              resourceType: 'AttendanceSession',
+              resourceId: session.id,
+              metadata: {
+                source: 'QUICK_BRANCH',
+                groupId: group.id,
+                sessionDate: today,
+                startTime: session.startTime,
+                marked: marked.length,
+                ...counts,
+              },
+            },
+            tx,
+          );
+
+          result.push({
+            sessionId: session.id,
+            groupId: group.id,
+            groupName: group.name,
+            branchName: group.branch.name,
+            startTime: session.startTime,
+            endTime: session.endTime,
+            created,
+            canOpenSheet: !tenantContext.branchId || tenantContext.branchId === group.branchId,
+            present: counts.PRESENT,
+            late: counts.LATE,
+            absent: counts.ABSENT,
+            excused: counts.EXCUSED,
+          });
+        }
+
+        result.sort(
+          (a, b) =>
+            a.startTime.localeCompare(b.startTime) || a.groupName.localeCompare(b.groupName),
+        );
+        return { date: today, sessions: result };
+      },
+    );
+  }
+
+  /** Today's timetable occurrences (one-off changes applied) of each group. */
+  private async todayOccurrences(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    groups: Array<{
+      id: string;
+      schedules: Array<{
+        id: string;
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        location: string | null;
+        status: string;
+      }>;
+    }>,
+    today: string,
+  ): Promise<Map<string, GroupOccurrence[]>> {
+    const day = new Date(`${today}T00:00:00Z`);
+    const changes = groups.length
+      ? await tx.scheduleException.findMany({
+          where: {
+            tenantId,
+            groupId: { in: groups.map((g) => g.id) },
+            OR: [{ originalDate: day }, { sessionDate: day }],
+          },
+        })
+      : [];
+    const out = new Map<string, GroupOccurrence[]>();
+    for (const g of groups) {
+      out.set(
+        g.id,
+        buildGroupCalendar(
+          g.schedules.map((s) => ({ ...s, status: s.status as 'ACTIVE' | 'INACTIVE' })),
+          changes
+            .filter((c) => c.groupId === g.id)
+            .map((c) => ({
+              id: c.id,
+              kind: c.kind,
+              scheduleId: c.scheduleId,
+              originalDate: c.originalDate ? formatDay(c.originalDate.getTime()) : null,
+              sessionDate: c.sessionDate ? formatDay(c.sessionDate.getTime()) : null,
+              startTime: c.startTime,
+              endTime: c.endTime,
+              location: c.location,
+              reason: c.reason,
+            })),
+          today,
+          today,
+        ).filter((o) => TAKES_ATTENDANCE.has(o.status)),
+      );
+    }
+    return out;
+  }
+
+  private async timeZone(tx: TenantTransactionClient, tenantId: string): Promise<string> {
+    const tenant = await tx.tenant.findUnique({
+      where: { id: tenantId },
+      select: { timezone: true },
+    });
+    return tenant?.timezone || 'Africa/Cairo';
+  }
+}

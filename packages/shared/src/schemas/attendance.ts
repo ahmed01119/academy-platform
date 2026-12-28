@@ -216,6 +216,106 @@ export const StartTimetableSessionRequestSchema = z.object({
 
 export type StartTimetableSessionRequest = z.infer<typeof StartTimetableSessionRequestSchema>;
 
+/*
+ * Academy-wide quick attendance (owner decisions 2026-12-28): one list of every player of every branch, for everyone
+ * who takes attendance, marked in one go; on finish the marks are split by group into each group's session of today,
+ * and a group's unmarked members are recorded absent. Available any time today (this screen only; the per-session
+ * sheet keeps its 15-minute window). A player is recorded only in a group of a branch he is enrolled in.
+ */
+
+/** The status a player can be given on the quick attendance screen. */
+export const QuickAttendanceStatusSchema = z.enum(['PRESENT', 'LATE', 'ABSENT', 'EXCUSED']);
+export type QuickAttendanceStatus = z.infer<typeof QuickAttendanceStatusSchema>;
+
+export const QuickRosterGroupSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  branchId: z.string().uuid(),
+  /** The group has a timetable session (not cancelled) today. */
+  trainsToday: z.boolean(),
+  /** Today's timetable times, e.g. "17:00-18:30". */
+  todayTimes: z.array(z.string()),
+});
+export type QuickRosterGroup = z.infer<typeof QuickRosterGroupSchema>;
+
+export const QuickRosterPlayerSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  photoUrl: z.string().nullable(),
+  /** The branches the player is actively enrolled in: his marks can go to their groups only. */
+  branchIds: z.array(z.string().uuid()),
+  /** The groups the player is an active member of (may be empty). */
+  groupIds: z.array(z.string().uuid()),
+  /** What was already recorded for him today on this screen or a session sheet, so the screen resumes from it. */
+  today: z
+    .object({
+      groupId: z.string().uuid(),
+      status: QuickAttendanceStatusSchema,
+    })
+    .nullable(),
+});
+export type QuickRosterPlayer = z.infer<typeof QuickRosterPlayerSchema>;
+
+export const QuickRosterResponseSchema = z.object({
+  date: z.string(),
+  branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
+  groups: z.array(QuickRosterGroupSchema),
+  players: z.array(QuickRosterPlayerSchema),
+});
+export type QuickRosterResponse = z.infer<typeof QuickRosterResponseSchema>;
+
+/** A new player registered from the quick attendance screen (everyone who takes attendance, owner decision 2026-12-28). */
+export const QuickAddPlayerRequestSchema = z.object({
+  /** The player is enrolled in this group's branch and joins the group. */
+  groupId: z.string().uuid(),
+  firstName: z.string().trim().min(2, 'First name must be at least 2 characters').max(50),
+  lastName: z.string().trim().min(2, 'Last name must be at least 2 characters').max(50),
+  gender: z.enum(['MALE', 'FEMALE']).default('MALE'),
+  birthYear: z.number().int().min(1950).max(2035).optional().nullable(),
+  jerseyNumber: z.number().int().min(1).max(99).optional().nullable(),
+  guardianName: z.string().trim().min(2, 'Guardian name is required').max(100),
+  guardianPhone: z.string().trim().min(8, 'Valid phone number is required').max(20),
+});
+export type QuickAddPlayerRequest = z.infer<typeof QuickAddPlayerRequestSchema>;
+
+export const QuickAttendanceFinishRequestSchema = z.object({
+  /** Must be today in the academy's timezone. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  marks: z
+    .array(
+      z.object({
+        playerId: z.string().uuid(),
+        groupId: z.string().uuid(),
+        status: QuickAttendanceStatusSchema,
+      }),
+    )
+    .min(1, 'Mark at least one player')
+    .max(1000),
+});
+export type QuickAttendanceFinishRequest = z.infer<typeof QuickAttendanceFinishRequestSchema>;
+
+export const QuickAttendanceFinishResponseSchema = z.object({
+  date: z.string(),
+  sessions: z.array(
+    z.object({
+      sessionId: z.string().uuid(),
+      groupId: z.string().uuid(),
+      groupName: z.string(),
+      branchName: z.string(),
+      startTime: z.string(),
+      endTime: z.string(),
+      created: z.boolean(),
+      /** False when the user's role cannot open this session's sheet (a coach, for another branch). */
+      canOpenSheet: z.boolean(),
+      present: z.number(),
+      late: z.number(),
+      absent: z.number(),
+      excused: z.number(),
+    }),
+  ),
+});
+export type QuickAttendanceFinishResponse = z.infer<typeof QuickAttendanceFinishResponseSchema>;
+
 export const SessionDetailsSchema = SessionSummarySchema.extend({
   roster: z.array(AttendanceRosterItemSchema),
 });
