@@ -45,6 +45,7 @@ import {
   Monitor,
   Languages,
   Trophy,
+  ClipboardCheck,
 } from 'lucide-react';
 
 interface StaffMemberItem {
@@ -52,6 +53,7 @@ interface StaffMemberItem {
   role: string;
   status: string;
   canReviewApplications?: boolean;
+  canCorrectAttendance?: boolean;
   user?: { id: string; email: string; name: string; phone?: string | null };
   branch?: { id: string; name: string; code?: string | null } | null;
 }
@@ -369,6 +371,34 @@ function SettingsContent() {
       setErrorMessage(msg);
     } finally {
       setProcessingInvId(null);
+    }
+  };
+
+  // A coach allowed to change closed sessions directly; without it his changes go to an admin (owner decision 2026-12-28).
+  const handleToggleAttendanceCorrection = async (membershipId: string, currentStatus: boolean) => {
+    setDelegatingId(`att-${membershipId}`);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await apiClient.tenancy.updateCoachAttendanceCorrection(membershipId, {
+        canCorrectAttendance: !currentStatus,
+      });
+      setSuccessMessage(
+        !currentStatus
+          ? ar
+            ? 'المدرب بقى يقدر يعدل الحضور بعد قفل الحصة'
+            : 'The coach can now change closed sessions'
+          : ar
+            ? 'المدرب مبقاش يعدل الحضور بعد القفل، وتعديلاته هتروح طلب للإداري'
+            : 'The coach no longer changes closed sessions; his changes go to an admin',
+      );
+      await loadData();
+    } catch (err: unknown) {
+      setErrorMessage(
+        (err as Error)?.message || (ar ? 'تعذر تحديث الصلاحية' : 'Could not update the permission'),
+      );
+    } finally {
+      setDelegatingId(null);
     }
   };
 
@@ -918,7 +948,38 @@ function SettingsContent() {
                                       : 'Enable Review Delegation'}
                               </span>
                             </button>
-                          ) : isCoach ? (
+                          ) : null}
+                          {isCoach && canManageStaff && (
+                            <button
+                              type="button"
+                              data-testid={`attendance-correction-${member.id}`}
+                              aria-pressed={Boolean(member.canCorrectAttendance)}
+                              onClick={() =>
+                                void handleToggleAttendanceCorrection(
+                                  member.id,
+                                  Boolean(member.canCorrectAttendance),
+                                )
+                              }
+                              disabled={delegatingId === `att-${member.id}`}
+                              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
+                                member.canCorrectAttendance
+                                  ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25'
+                                  : 'bg-[var(--bg-base)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--accent-primary)]'
+                              }`}
+                            >
+                              <ClipboardCheck className="h-3.5 w-3.5" />
+                              <span>
+                                {member.canCorrectAttendance
+                                  ? ar
+                                    ? 'يعدل الحضور بعد القفل'
+                                    : 'Changes closed sessions'
+                                  : ar
+                                    ? 'السماح بتعديل الحضور بعد القفل'
+                                    : 'Allow changing closed sessions'}
+                              </span>
+                            </button>
+                          )}
+                          {isCoach && !canManageStaff ? (
                             <span
                               className={`text-[11px] font-medium px-2 py-1 rounded-lg ${
                                 canReview

@@ -6,6 +6,7 @@ import type {
   TenantMembershipSummary,
   UpdateAcademySettings,
   DelegateCoachReviewRequest,
+  CoachAttendanceCorrectionRequest,
   UpdateMembershipBranchRequest,
   InviteStaffRequest,
   CreateStaffAccountRequest,
@@ -50,6 +51,17 @@ export const tenancyApi = {
     data: DelegateCoachReviewRequest,
   ): Promise<{ message: string; membership: unknown }> {
     return request(`/tenants/memberships/${membershipId}/coach-delegation`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /** Lets a coach change closed sessions directly instead of sending requests (owner decision 2026-12-28). */
+  async updateCoachAttendanceCorrection(
+    membershipId: string,
+    data: CoachAttendanceCorrectionRequest,
+  ): Promise<{ membership: unknown }> {
+    return request(`/tenants/memberships/${membershipId}/attendance-correction`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     });

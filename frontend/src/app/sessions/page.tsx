@@ -33,7 +33,6 @@ import {
   ChevronRight,
   X,
   CheckCircle2,
-  QrCode,
 } from 'lucide-react';
 import { localDateString } from '@/lib/dates';
 
@@ -264,14 +263,6 @@ function SessionsContent() {
           actions={
             canMark ? (
               <div className="flex items-center gap-2.5">
-                <Link
-                  href="/attendance/scanner"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-(--border-app) bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)] transition-all shadow-sm"
-                >
-                  <QrCode className="h-4 w-4" />
-                  <span>{locale === 'ar' ? 'ماسح QR' : 'QR Scanner'}</span>
-                </Link>
-
                 <button
                   type="button"
                   id="btn-create-session"

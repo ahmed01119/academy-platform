@@ -514,6 +514,15 @@ export const DelegateCoachReviewRequestSchema = z.object({
 
 export type DelegateCoachReviewRequest = z.infer<typeof DelegateCoachReviewRequestSchema>;
 
+/** Lets a coach change closed sessions directly instead of sending requests (owner decision 2026-12-28). */
+export const CoachAttendanceCorrectionRequestSchema = z.object({
+  canCorrectAttendance: z.boolean(),
+});
+
+export type CoachAttendanceCorrectionRequest = z.infer<
+  typeof CoachAttendanceCorrectionRequestSchema
+>;
+
 /** Moves a coach to a branch of the academy (owner decision 2026-11-29: every coach works in one branch). */
 export const UpdateMembershipBranchRequestSchema = z.object({
   branchId: z.string().uuid(),

@@ -79,7 +79,6 @@ export default function DashboardPage() {
   // dashboard neither offers dead links nor shows a "0" that is really a refused request.
   const canReadGroups = can(user, activeTenant, Permission.GROUPS_READ);
   const canReadSessions = can(user, activeTenant, Permission.SESSIONS_READ);
-  const canMarkAttendance = can(user, activeTenant, Permission.ATTENDANCE_MARK);
   const canCreatePlayers = can(user, activeTenant, Permission.PLAYERS_CREATE);
   const canReadAttendanceReports = canAll(user, activeTenant, [
     Permission.ATTENDANCE_READ,
@@ -290,18 +289,6 @@ export default function DashboardPage() {
               </button>
 
               {/* Quick attendance lives in the top bar on every page (owner request 2026-12-28). */}
-              {/* QR Scanner button */}
-              {activeTenant?.role !== 'COACH' && canMarkAttendance && (
-                <Link
-                  href="/attendance/scanner"
-                  id="btn-quick-scanner"
-                  className="flex items-center gap-2 rounded-xl border border-(--border-app) bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)] transition-all cursor-pointer shadow-sm"
-                >
-                  <CalendarCheck className="h-4 w-4" />
-                  <span>{t('nav.scanner')}</span>
-                </Link>
-              )}
-
               {canCreatePlayers && (
                 <Link
                   href="/players/new"

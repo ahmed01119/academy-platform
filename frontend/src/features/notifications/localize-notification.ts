@@ -6,6 +6,10 @@
 type Locale = 'ar' | 'en';
 
 const TITLES: Record<string, string> = {
+  // Attendance change requests (owner decision 2026-12-28).
+  'Attendance change request': 'طلب تعديل حضور',
+  'Attendance change approved': 'اتوافق على تعديل الحضور',
+  'Attendance change rejected': 'اترفض تعديل الحضور',
   'New Academy Application': 'طلب تسجيل أكاديمية جديد',
   'Academy Approved & Ready': 'تم اعتماد الأكاديمية',
   'Academy Application Update': 'تحديث على طلب الأكاديمية',
@@ -40,7 +44,23 @@ const day = (d: string) => DAYS[d] ?? d;
 const reason = (r?: string) => (r ? ` السبب: ${r}` : '');
 
 /** [pattern, Arabic text from the captured values] */
+const ATTENDANCE_STATUS: Record<string, string> = {
+  PRESENT: 'حاضر',
+  LATE: 'متأخر',
+  ABSENT: 'غائب',
+  EXCUSED: 'معذور',
+};
+const status = (s: string | undefined) => ATTENDANCE_STATUS[s ?? ''] ?? s ?? '';
+
 const BODIES: Array<[RegExp, (m: string[]) => string]> = [
+  [
+    /^(.+) asks to change (.+) to (PRESENT|LATE|ABSENT|EXCUSED) in (.+) \((\S+)\)\.$/,
+    (m) => `${m[1]} بيطلب تعديل ${m[2]} إلى ${status(m[3])} في ${m[4]} (${m[5]}).`,
+  ],
+  [
+    /^(.+) in (.+) \((\S+)\): (PRESENT|LATE|ABSENT|EXCUSED)\.(?: Note: (.*))?$/s,
+    (m) => `${m[1]} في ${m[2]} (${m[3]}): ${status(m[4])}.${m[5] ? ` ملاحظة: ${m[5]}` : ''}`,
+  ],
   [
     /^"(.+)" was (approved|rejected|sent back for more details) by (.+)\.$/,
     (m) => {

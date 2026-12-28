@@ -61,6 +61,8 @@ own children and their progress).
 
 _\*Note: Coaches may only review player applications if explicitly granted `canReviewApplications: true` on their `TenantMembership`._
 
+_\*Note (2026-12-28): a closed session is changed directly by the owner, admins and a coach granted `canCorrectAttendance: true` on his `TenantMembership`; any other coach sends a change request that an admin or the owner approves (`/attendance/change-requests`)._
+
 COACH rows are limited to the coach's own groups (their sessions and active players; `common/coach-scope.ts`), and
 `attendance.mark` to the sessions the coach is assigned to (session coach or group coach).
 This table is the source of truth (owner decisions 2026-11-16 and 2026-11-24); `packages/shared/src/constants/roles-permissions.test.ts`

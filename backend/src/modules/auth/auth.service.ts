@@ -441,6 +441,7 @@ export class AuthService {
         branchId: m.branchId,
         branchName: m.branch?.name,
         canReviewApplications: Boolean((m as any).canReviewApplications),
+        canCorrectAttendance: Boolean((m as any).canCorrectAttendance),
       }));
 
     // Choose active tenant: prefer requested activeTenantId if valid, otherwise default to first active membership
@@ -563,6 +564,7 @@ export class AuthService {
         branchId: m.branchId,
         branchName: m.branch?.name,
         canReviewApplications: Boolean((m as any).canReviewApplications),
+        canCorrectAttendance: Boolean((m as any).canCorrectAttendance),
       }));
 
     // Choose active tenant: prefer requested activeTenantId if valid, otherwise default to first active membership
@@ -1038,6 +1040,7 @@ export class AuthService {
           branchId: m.branchId,
           branchName: m.branch?.name,
           canReviewApplications: Boolean((m as any).canReviewApplications),
+          canCorrectAttendance: Boolean((m as any).canCorrectAttendance),
         }));
 
       const activeTenant = activeTenantId

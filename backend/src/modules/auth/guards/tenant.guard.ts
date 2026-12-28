@@ -96,6 +96,7 @@ export class TenantGuard implements CanActivate {
         status: 'ACTIVE',
         branchId: null,
         canReviewApplications: false,
+        canCorrectAttendance: false,
         platformView: true,
       };
       return true;

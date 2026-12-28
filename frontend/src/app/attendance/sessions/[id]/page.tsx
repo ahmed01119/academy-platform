@@ -22,7 +22,10 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { api } from '@/api/client';
 import { QrCheckInSimulator } from '@/features/attendance/components/QrCheckInSimulator';
 import { useAttendanceWindow, windowNotice } from '@/features/attendance/attendance-window';
-import { AttendanceCorrectionDialog } from '@/features/attendance/components/AttendanceCorrectionDialog';
+import {
+  AttendanceCorrectionDialog,
+  type CorrectionTarget,
+} from '@/features/attendance/components/AttendanceCorrectionDialog';
 import type {
   AttendanceEventSummary,
   AttendanceRosterItem,
@@ -66,14 +69,18 @@ export default function SessionAttendancePage() {
   // Cashier actions follow the permission matrix (the API checks the same permissions).
   const canCloseCashier = can(user, activeTenant, Permission.SESSION_CASHIER_CLOSE);
   const canClaimExpense = can(user, activeTenant, Permission.SESSION_EXPENSES_CREATE);
-  // Who does what on the sheet (owner decision 2026-11-28): coaches/admins/owner take attendance in its window; after
-  // it, admins, the owner and platform staff correct with a reason; platform staff never take attendance; only the
-  // owner collects money.
+  // Who does what on the sheet: coaches/admins/owner take attendance in its window (owner decision 2026-11-28); once
+  // the session is closed, the owner, the admins and a coach given the permission change it directly and any other
+  // coach sends a request an admin approves (owner decisions 2026-12-28); platform staff never take attendance; only
+  // the owner collects money.
   const canMark = can(user, activeTenant, Permission.ATTENDANCE_MARK);
-  const canCorrect = can(user, activeTenant, Permission.ATTENDANCE_CORRECT);
+  const canApplyDirectly =
+    activeTenant?.role === 'OWNER' ||
+    activeTenant?.role === 'MANAGER' ||
+    Boolean(activeTenant?.canCorrectAttendance);
   const canCloseSheet = can(user, activeTenant, Permission.ATTENDANCE_CLOSE);
   const canCollect = can(user, activeTenant, Permission.PAYMENTS_CREATE);
-  const [correcting, setCorrecting] = useState<AttendanceRosterItem | null>(null);
+  const [correcting, setCorrecting] = useState<CorrectionTarget | null>(null);
   const { locale, t } = useLocale();
   const { label: currencyLabel } = useAcademyCurrency();
   const { toast } = useToast();
@@ -500,7 +507,7 @@ export default function SessionAttendancePage() {
             <div className="flex flex-wrap items-center gap-2.5">
               {!isMarkLocked && (
                 <Link
-                  href={`/attendance/scanner?sessionId=${sessionId}`}
+                  href="/attendance/branch?scan=1"
                   id="btn-open-scanner"
                   className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
                 >
@@ -1255,15 +1262,28 @@ export default function SessionAttendancePage() {
                     </div>
                   </div>
 
-                  {/* After the window (or for platform staff): correct with a reason */}
-                  {isMarkLocked && canCorrect && (
+                  {/* Closed session: a change request (the owner's own applies at once) */}
+                  {isClosed && canMark && (
                     <button
                       type="button"
                       id={`btn-correct-${item.playerId}`}
-                      onClick={() => setCorrecting(item)}
+                      onClick={() =>
+                        setCorrecting({
+                          sessionId: session.id,
+                          playerId: item.playerId,
+                          playerName: item.playerName,
+                          status: item.status,
+                        })
+                      }
                       className="self-end sm:self-center rounded-xl border border-(--border-subtle) px-3.5 py-2 text-xs font-bold text-(--accent-primary) hover:border-(--accent-primary) transition-all cursor-pointer"
                     >
-                      {locale === 'en' ? 'Correct' : 'تصحيح'}
+                      {canApplyDirectly
+                        ? locale === 'en'
+                          ? 'Change'
+                          : 'تعديل'
+                        : locale === 'en'
+                          ? 'Request change'
+                          : 'طلب تعديل'}
                     </button>
                   )}
                 </div>
@@ -1892,6 +1912,7 @@ export default function SessionAttendancePage() {
       <AttendanceCorrectionDialog
         item={correcting}
         locale={locale}
+        canApplyDirectly={canApplyDirectly}
         onClose={() => setCorrecting(null)}
         onCorrected={() => void loadSessionDetails()}
       />

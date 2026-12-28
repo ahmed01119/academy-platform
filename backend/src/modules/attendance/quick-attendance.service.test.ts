@@ -136,6 +136,7 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
       attendanceSession: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn(({ data }) => Promise.resolve({ id: `session-${data.groupId}`, ...data })),
+        update: vi.fn().mockResolvedValue({}),
       },
       attendanceRecord: {
         findMany: vi.fn(({ where }) =>
@@ -203,6 +204,30 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
     expect(tx.attendanceSession.create.mock.calls[0][0].data.coachUserId).toBe(COACH);
     // Every change is in the append-only stream.
     expect(tx.attendanceEvent.create).toHaveBeenCalledTimes(4);
+    // Finishing closes each session for good (owner decision 2026-12-28).
+    const closes = tx.attendanceSession.update.mock.calls.map((c: any[]) => c[0]);
+    expect(closes).toHaveLength(2);
+    for (const c of closes) {
+      expect(c.data).toMatchObject({ status: 'CLOSED', closedByUserId: COACH });
+    }
+  });
+
+  it('refuses a session already closed, even one closed automatically at its end', async () => {
+    tx.attendanceSession.findFirst.mockResolvedValue({
+      id: 'auto-closed',
+      groupId: G_TODAY,
+      startTime: '17:00',
+      endTime: '19:00',
+      status: 'CLOSED',
+      closedByUserId: null,
+    });
+    await expect(
+      service.finish(coach, {
+        date: TODAY,
+        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+      }),
+    ).rejects.toMatchObject({ response: { code: 'ATTENDANCE_CLOSED' } });
+    expect(tx.attendanceSession.update).not.toHaveBeenCalled();
   });
 
   it("reuses today's session of the slot and keeps marks made on the sheet", async () => {

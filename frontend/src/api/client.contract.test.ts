@@ -11,7 +11,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
     ' ',
   ),
   tenancy:
-    'getMyMemberships switchTenant listStaff updateCoachDelegation updateMembershipBranch listBranches getProfile updateProfile createStaffAccount inviteStaff listInvitations resendInvitation revokeInvitation revokeMembership acceptInvitation'.split(
+    'getMyMemberships switchTenant listStaff updateCoachDelegation updateCoachAttendanceCorrection updateMembershipBranch listBranches getProfile updateProfile createStaffAccount inviteStaff listInvitations resendInvitation revokeInvitation revokeMembership acceptInvitation'.split(
       ' ',
     ),
   branches: 'list get create update getDeletionImpact archive'.split(' '),
@@ -25,7 +25,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
       ' ',
     ),
   attendance:
-    'listSessions getSession today startTimetableSession quickRoster quickAddPlayer quickFinish createSession closeSession generateQr checkInViaQr scanPlayerQr syncOfflineBatch recordAttendance bulkRecordAttendance correctAttendance getSessionEvents getReports'.split(
+    'listSessions getSession today startTimetableSession quickRoster quickAddPlayer quickFinish quickScan createChangeRequest listChangeRequests approveChangeRequest rejectChangeRequest createSession closeSession generateQr checkInViaQr scanPlayerQr syncOfflineBatch recordAttendance bulkRecordAttendance correctAttendance getSessionEvents getReports'.split(
       ' ',
     ),
   platform:

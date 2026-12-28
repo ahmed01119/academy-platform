@@ -15,6 +15,7 @@ import type { Request } from 'express';
 import { AttendanceService } from './attendance.service';
 import { AttendanceTodayService } from './attendance-today.service';
 import { QuickAttendanceService } from './quick-attendance.service';
+import { AttendanceChangeRequestService } from './attendance-change-request.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -32,6 +33,10 @@ import {
   ScanPlayerQrRequestSchema,
   OfflineAttendanceBatchSyncRequestSchema,
   QuickAddPlayerRequestSchema,
+  QuickScanRequestSchema,
+  CreateAttendanceChangeRequestSchema,
+  AttendanceChangeRequestQuerySchema,
+  DecideAttendanceChangeRequestSchema,
   QuickAttendanceFinishRequestSchema,
   SessionQuerySchema,
   StartTimetableSessionRequestSchema,
@@ -54,7 +59,62 @@ export class AttendanceController {
     @Inject(AttendanceService) private readonly attendanceService: AttendanceService,
     @Inject(AttendanceTodayService) private readonly todayService: AttendanceTodayService,
     @Inject(QuickAttendanceService) private readonly quickService: QuickAttendanceService,
+    @Inject(AttendanceChangeRequestService)
+    private readonly changeRequests: AttendanceChangeRequestService,
   ) {}
+
+  /** A player card scanned on the quick attendance screen (QR merged into it, owner decision 2026-12-28). */
+  @Post('quick/scan')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  @HttpCode(HttpStatus.OK)
+  async quickScan(@Body() body: unknown, @Req() req: Request) {
+    const dto = QuickScanRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.quickService.scan(tenantContext, dto);
+  }
+
+  /** Change requests for closed sessions: the coach or the admin asks, the owner decides (owner decision 2026-12-28). */
+  @Post('change-requests')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  @HttpCode(HttpStatus.CREATED)
+  async createChangeRequest(@Body() body: unknown, @Req() req: Request) {
+    const dto = CreateAttendanceChangeRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.changeRequests.create(tenantContext, dto);
+  }
+
+  @Get('change-requests')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  async listChangeRequests(@Query() query: unknown, @Req() req: Request) {
+    const dto = AttendanceChangeRequestQuerySchema.parse(query);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.changeRequests.list(tenantContext, dto);
+  }
+
+  @Post('change-requests/:id/approve')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  @HttpCode(HttpStatus.OK)
+  async approveChangeRequest(@Param('id') id: string, @Body() body: unknown, @Req() req: Request) {
+    const requestId = UuidParamSchema.parse(id);
+    const dto = DecideAttendanceChangeRequestSchema.parse(body ?? {});
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.changeRequests.approve(tenantContext, requestId, dto);
+  }
+
+  @Post('change-requests/:id/reject')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  @HttpCode(HttpStatus.OK)
+  async rejectChangeRequest(@Param('id') id: string, @Body() body: unknown, @Req() req: Request) {
+    const requestId = UuidParamSchema.parse(id);
+    const dto = DecideAttendanceChangeRequestSchema.parse(body ?? {});
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.changeRequests.reject(tenantContext, requestId, dto);
+  }
 
   /** Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch, today's groups. */
   @Get('quick/roster')

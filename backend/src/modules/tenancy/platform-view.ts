@@ -43,6 +43,7 @@ export async function platformViewMembership(
     branchId: null,
     branchName: null,
     canReviewApplications: false,
+    canCorrectAttendance: false,
     platformView: true,
   };
 }

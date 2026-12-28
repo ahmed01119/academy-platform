@@ -27,6 +27,10 @@ import type {
   QuickAttendanceFinishResponse,
   QuickRosterPlayer,
   QuickRosterResponse,
+  QuickScanResponse,
+  AttendanceChangeRequestItem,
+  AttendanceChangeRequestStatus,
+  CreateAttendanceChangeRequest,
   StartTimetableSessionRequest,
   TodaySession,
 } from '@academy/shared';
@@ -91,6 +95,42 @@ export const attendanceApi = {
   /** Splits the quick attendance by group into each group's session of today. */
   async quickFinish(data: QuickAttendanceFinishRequest): Promise<QuickAttendanceFinishResponse> {
     return request('/attendance/quick/finish', { method: 'POST', body: JSON.stringify(data) });
+  },
+
+  /** A player card scanned on the quick attendance screen: who it is, present or late (nothing is saved). */
+  async quickScan(qrCardCode: string): Promise<QuickScanResponse> {
+    return request('/attendance/quick/scan', {
+      method: 'POST',
+      body: JSON.stringify({ qrCardCode }),
+    });
+  },
+
+  /** Asks to change a closed session (the owner's own request applies at once). */
+  async createChangeRequest(
+    data: CreateAttendanceChangeRequest,
+  ): Promise<AttendanceChangeRequestItem> {
+    return request('/attendance/change-requests', { method: 'POST', body: JSON.stringify(data) });
+  },
+
+  async listChangeRequests(
+    status?: AttendanceChangeRequestStatus,
+  ): Promise<AttendanceChangeRequestItem[]> {
+    const qs = status ? `?status=${status}` : '';
+    return request(`/attendance/change-requests${qs}`, { method: 'GET', skipCache: true });
+  },
+
+  async approveChangeRequest(id: string, note?: string): Promise<AttendanceChangeRequestItem> {
+    return request(`/attendance/change-requests/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(note ? { note } : {}),
+    });
+  },
+
+  async rejectChangeRequest(id: string, note?: string): Promise<AttendanceChangeRequestItem> {
+    return request(`/attendance/change-requests/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(note ? { note } : {}),
+    });
   },
 
   async createSession(data: CreateAttendanceSession): Promise<SessionSummary> {

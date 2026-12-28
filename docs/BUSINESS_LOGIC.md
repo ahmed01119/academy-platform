@@ -367,12 +367,25 @@ Whoever creates an account for someone else types (or generates) its first passw
     group is recorded in the chosen group's session without changing his memberships).
   - **Finish** splits the marks by group: each group gets its session of today (its timetable slot's time, else the one
     already held today, else the time it was taken for 90 minutes); the group's **unmarked members are recorded
-    absent**, except a member of two groups who trained with his other group. Finishing again updates the same
-    sessions; a session closed by staff is refused (corrections go through the sheet). A coach is not offered the
-    sheet of another branch's session (the sheet keeps the branch scope).
+    absent**, except a member of two groups who trained with his other group. Finishing **closes** those sessions
+    (2026-12-28b); a closed session is refused and its players are locked on the screen (change request instead). A
+    coach is not offered the sheet of another branch's session (the sheet keeps the branch scope).
   - **A new player can be registered from this screen by anyone who takes attendance, coaches included**, into the
     chosen group and its branch (no sign-in accounts); this is the only place a coach registers a player. A group page
     offers the same one-step "new player" to users with `players.create` + `groups.manage`.
+- **QR inside quick attendance (owner decision 2026-12-28b):** the camera panel is open from the start on the quick
+  attendance screen, next to manual marking (both at once; it can be closed). A scanned player card (or a typed code)
+  shows the player's status at once and marks him PRESENT, or LATE when scanned past the academy's grace minutes after
+  the start of his group that trains today; the mark is saved with the others on finish. The old scanner page opens
+  quick attendance.
+- **Finishing closes for good (2026-12-28b):** "Finish attendance" closes each group's session at once; finishing is
+  refused for a session already closed (also by the automatic end-of-session close). A closed session is final.
+- **Changing a closed session (2026-12-28b, revised the same day):** the **owner**, the **admins** and a **coach given
+  the permission** (`tenant_memberships.can_correct_attendance`, set by the owner or an admin from the staff list)
+  change it directly; any other coach sends a change request (new status + reason ≥ 3; one open request per player and
+  session) that reaches the admins and the owner, and an admin or the owner approves or rejects it (the requester is
+  notified). Every change goes through `attendance_corrections` + `attendance_events` + audit. Platform staff, who never
+  take attendance, neither request nor change.
 - Marking requires the player to have an **ACTIVE enrollment in the session's branch**.
 - **Optimistic concurrency**: records carry `version`; mismatched `expectedVersion` → `CONCURRENCY_CONFLICT`.
 - **Idempotency**: mutation `idempotencyKey` unique per tenant; replays return the stored response.

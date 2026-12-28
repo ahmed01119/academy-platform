@@ -332,7 +332,7 @@ function QuickAttendanceContent() {
               )}
               {selectedSessionId && !isLocked && (
                 <Link
-                  href={`/attendance/scanner?sessionId=${selectedSessionId}`}
+                  href="/attendance/branch?scan=1"
                   className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700 transition-all cursor-pointer"
                 >
                   <QrCode className="h-4 w-4" />

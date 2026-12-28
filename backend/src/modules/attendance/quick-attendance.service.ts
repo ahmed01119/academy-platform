@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ErrorCode,
   type CreatePlayerRequest,
@@ -9,6 +9,8 @@ import {
   type QuickAttendanceStatus,
   type QuickRosterPlayer,
   type QuickRosterResponse,
+  type QuickScanRequest,
+  type QuickScanResponse,
   type TenantContext,
 } from '@academy/shared';
 import type { TenantTransactionClient } from '@academy/database';
@@ -21,8 +23,8 @@ import { buildGroupCalendar, formatDay } from '../groups/group-calendar';
 import {
   attendanceWindow,
   attendanceWindowState,
-  closedByStaff,
   todayIn,
+  zonedInstant,
 } from './attendance-window';
 
 const TAKES_ATTENDANCE = new Set(['SCHEDULED', 'RESCHEDULED', 'EXTRA']);
@@ -147,7 +149,11 @@ export class QuickAttendanceService {
           tx.attendanceSession.findMany({
             where: { tenantId, sessionDate: day, groupId: { not: null } },
             select: {
+              id: true,
               groupId: true,
+              status: true,
+              startTime: true,
+              createdAt: true,
               updatedAt: true,
               records: { select: { playerId: true, status: true, updatedAt: true } },
             },
@@ -159,7 +165,13 @@ export class QuickAttendanceService {
         // The latest mark of each player today, so the screen resumes where it was left.
         const todayMark = new Map<
           string,
-          { groupId: string; status: QuickAttendanceStatus; at: number }
+          {
+            groupId: string;
+            sessionId: string;
+            status: QuickAttendanceStatus;
+            locked: boolean;
+            at: number;
+          }
         >();
         for (const s of sessions) {
           for (const r of s.records) {
@@ -169,15 +181,44 @@ export class QuickAttendanceService {
             if (!prev || prev.at < at) {
               todayMark.set(r.playerId, {
                 groupId: s.groupId,
+                sessionId: s.id,
                 status: r.status as QuickAttendanceStatus,
+                locked: s.status === 'CLOSED',
                 at,
               });
             }
           }
         }
+        // The session finishing would use for each group (its slot's, else the latest of today): closed or not.
+        const now = new Date();
+        const closedSessionOf = (groupId: string): string | null => {
+          const slot = pickOccurrence(occurrences.get(groupId) ?? [], today, timeZone, now);
+          const own = sessions
+            .filter((s) => s.groupId === groupId)
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+          const session = slot ? own.find((s) => s.startTime === slot.startTime) : own[0];
+          return session?.status === 'CLOSED' ? session.id : null;
+        };
 
+        const ownMembership =
+          tenantContext.role === 'COACH'
+            ? await tx.tenantMembership.findFirst({
+                where: {
+                  tenantId,
+                  userId: tenantContext.actorUserId,
+                  status: 'ACTIVE',
+                  role: 'COACH',
+                },
+                select: { canCorrectAttendance: true },
+              })
+            : null;
         return {
           date: today,
+          // Owner, admins and a coach given the permission change closed sessions directly (2026-12-28).
+          canCorrectDirectly:
+            tenantContext.role === 'OWNER' ||
+            tenantContext.role === 'MANAGER' ||
+            Boolean(ownMembership?.canCorrectAttendance),
           branches,
           groups: groups.map((g) => {
             const slots = occurrences.get(g.id) ?? [];
@@ -187,6 +228,8 @@ export class QuickAttendanceService {
               branchId: g.branchId,
               trainsToday: slots.length > 0,
               todayTimes: slots.map((o) => `${o.startTime}-${o.endTime}`),
+              closedToday: closedSessionOf(g.id) !== null,
+              closedSessionId: closedSessionOf(g.id),
             };
           }),
           players: players.map((p): QuickRosterPlayer => {
@@ -201,7 +244,14 @@ export class QuickAttendanceService {
               groupIds: p.groupMemberships
                 .filter((m) => enrolledIn.has(m.group.branchId))
                 .map((m) => m.groupId),
-              today: mark ? { groupId: mark.groupId, status: mark.status } : null,
+              today: mark
+                ? {
+                    groupId: mark.groupId,
+                    sessionId: mark.sessionId,
+                    status: mark.status,
+                    locked: mark.locked,
+                  }
+                : null,
             };
           }),
         };
@@ -360,10 +410,11 @@ export class QuickAttendanceService {
                 where: { tenantId, groupId: group.id, sessionDate: day },
                 orderBy: { createdAt: 'desc' },
               });
-          if (session && closedByStaff(session)) {
+          // A closed session is final (owner decision 2026-12-28): changes go through a change request.
+          if (session && session.status === 'CLOSED') {
             throw new BadRequestException({
-              code: ErrorCode.VALIDATION_FAILED,
-              message: `The session of ${group.name} was closed by staff; corrections go through the session sheet`,
+              code: ErrorCode.ATTENDANCE_CLOSED,
+              message: `The session of ${group.name} is closed; send a change request instead`,
               details: { groupId: group.id, sessionId: session.id },
             });
           }
@@ -466,6 +517,18 @@ export class QuickAttendanceService {
             });
           }
 
+          // Finishing closes the session for good (owner decision 2026-12-28).
+          await tx.attendanceSession.update({
+            where: { id: session.id },
+            data: {
+              status: 'CLOSED',
+              closedAt: now,
+              closedByUserId: tenantContext.actorUserId,
+              qrCodeSecret: null,
+              qrCodeExpiresAt: null,
+            },
+          });
+
           await this.auditService.logEvent(
             {
               tenantId,
@@ -479,6 +542,7 @@ export class QuickAttendanceService {
                 sessionDate: today,
                 startTime: session.startTime,
                 marked: marked.length,
+                closed: true,
                 ...counts,
               },
             },
@@ -506,6 +570,83 @@ export class QuickAttendanceService {
             a.startTime.localeCompare(b.startTime) || a.groupName.localeCompare(b.groupName),
         );
         return { date: today, sessions: result };
+      },
+    );
+  }
+
+  /**
+   * A player card scanned on the quick attendance screen (QR merged into it, owner decision 2026-12-28): who it is and
+   * whether he is late (past the academy's grace minutes after the start of his group that trains today). Nothing is
+   * saved here; the mark is saved with the others on finish.
+   */
+  async scan(tenantContext: TenantContext, dto: QuickScanRequest): Promise<QuickScanResponse> {
+    return this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const tenantId = tenantContext.tenantId;
+        const player = await tx.player.findFirst({
+          where: { tenantId, qrCardCode: dto.qrCardCode.trim() },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            status: true,
+            qrCardRevokedAt: true,
+            enrollments: { where: { status: 'ACTIVE' }, select: { branchId: true } },
+            groupMemberships: {
+              where: { status: 'ACTIVE', group: { status: 'ACTIVE' } },
+              select: { group: { select: { id: true, branchId: true, schedules: true } } },
+            },
+          },
+        });
+        if (!player) {
+          throw new NotFoundException({
+            code: ErrorCode.NOT_FOUND,
+            message: 'بطاقة غير صالحة أو غير مسجلة (Invalid or unregistered QR card)',
+          });
+        }
+        if (player.qrCardRevokedAt) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message:
+              'هذه البطاقة ملغاة أو تم استبدالها (This QR card has been revoked or replaced)',
+          });
+        }
+        if (player.status !== 'ACTIVE' || player.enrollments.length === 0) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'اللاعب غير نشط في الأكاديمية (Player is inactive or suspended)',
+          });
+        }
+
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantId },
+          select: { timezone: true, latenessGraceMinutes: true },
+        });
+        const timeZone = tenant?.timezone || 'Africa/Cairo';
+        const grace = tenant?.latenessGraceMinutes ?? 15;
+        const today = todayIn(timeZone);
+        const enrolled = new Set(player.enrollments.map((e) => e.branchId));
+        const groups = player.groupMemberships
+          .map((m) => m.group)
+          .filter((g) => enrolled.has(g.branchId));
+        const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
+        const training = groups.filter((g) => (occurrences.get(g.id) ?? []).length > 0);
+        const now = new Date();
+        let latenessMinutes = 0;
+        if (training.length === 1) {
+          const slot = pickOccurrence(occurrences.get(training[0]!.id) ?? [], today, timeZone, now);
+          if (slot) {
+            const startsAt = zonedInstant(today, slot.startTime, timeZone).getTime();
+            latenessMinutes = Math.max(0, Math.floor((now.getTime() - startsAt) / 60000));
+          }
+        }
+        return {
+          playerId: player.id,
+          name: `${player.firstName} ${player.lastName}`.trim(),
+          status: latenessMinutes > grace ? 'LATE' : 'PRESENT',
+          latenessMinutes: latenessMinutes > grace ? latenessMinutes : 0,
+        };
       },
     );
   }
