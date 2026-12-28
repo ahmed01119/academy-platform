@@ -149,7 +149,7 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
     Permission.PLAYER_APPLICATION_REVIEW,
     Permission.ATTENDANCE_READ,
     Permission.ATTENDANCE_MARK,
-    Permission.ATTENDANCE_CORRECT,
+    // Owner decision 2026-12-28: a closed session changes only through a request the owner approves.
     Permission.ATTENDANCE_CLOSE,
     Permission.REPORTS_READ,
     Permission.GROUPS_READ,

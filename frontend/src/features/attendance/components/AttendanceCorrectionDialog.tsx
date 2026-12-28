@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import type { AttendanceRosterItem, AttendanceStatus } from '@academy/shared';
+import type { AttendanceStatus } from '@academy/shared';
 import { Modal } from '@/components/ui/Modal';
 import { apiClient } from '@/api/client';
 import { useToast } from '@/components/ui/Toast';
@@ -9,9 +9,19 @@ import { getErrorMessage } from '@/lib/http/api-error';
 
 type CorrectableStatus = Exclude<AttendanceStatus, 'UNMARKED'>;
 
+/** The player whose attendance in a closed session should change. */
+export interface CorrectionTarget {
+  sessionId: string;
+  playerId: string;
+  playerName: string;
+  status: AttendanceStatus;
+}
+
 interface AttendanceCorrectionDialogProps {
-  item: AttendanceRosterItem | null;
+  item: CorrectionTarget | null;
   locale: string;
+  /** The academy owner approves changes: his own request applies at once. */
+  isOwner: boolean;
   onClose: () => void;
   onCorrected: () => void;
 }
@@ -19,12 +29,14 @@ interface AttendanceCorrectionDialogProps {
 const STATUSES: CorrectableStatus[] = ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
 
 /**
- * Corrects one player's attendance after the session (owner decision 2026-11-28: once attendance closes, only an
- * admin, the owner or platform staff change it, always with a reason; the change is kept in the correction log).
+ * Asks to change one player's attendance in a closed session (owner decision 2026-12-28): a closed session is final,
+ * the coach or the admin sends a request with a reason and the academy owner approves it; the owner's own request
+ * applies at once. Every change is kept in the correction log.
  */
 export function AttendanceCorrectionDialog({
   item,
   locale,
+  isOwner,
   onClose,
   onCorrected,
 }: AttendanceCorrectionDialogProps) {
@@ -54,30 +66,44 @@ export function AttendanceCorrectionDialog({
     if (!item || !reasonValid || unchanged) return;
     setIsSaving(true);
     try {
-      await apiClient.attendance.correctAttendance({
-        recordId: item.recordId,
-        newStatus: status,
+      await apiClient.attendance.createChangeRequest({
+        sessionId: item.sessionId,
+        playerId: item.playerId,
+        requestedStatus: status,
         reason: reason.trim(),
-        expectedVersion: item.version,
       });
-      toast.success(isAr ? 'اتسجل التصحيح.' : 'Correction saved.');
+      toast.success(
+        isOwner
+          ? isAr
+            ? 'اتسجل التعديل.'
+            : 'Change saved.'
+          : isAr
+            ? 'اتبعت طلب التعديل لمالك الأكاديمية، وهيتطبق بعد موافقته.'
+            : 'Change request sent to the academy owner; it applies once approved.',
+      );
       onCorrected();
       onClose();
     } catch (err) {
-      toast.error(
-        getErrorMessage(err, isAr ? 'تعذر حفظ التصحيح' : 'Could not save the correction'),
-      );
+      toast.error(getErrorMessage(err, isAr ? 'تعذر إرسال الطلب' : 'Could not send the request'));
     } finally {
       setIsSaving(false);
     }
   };
+
+  const title = isOwner
+    ? isAr
+      ? 'تعديل الحضور'
+      : 'Change attendance'
+    : isAr
+      ? 'طلب تعديل الحضور'
+      : 'Request an attendance change';
 
   return (
     <Modal
       isOpen={Boolean(item)}
       onClose={onClose}
       size="sm"
-      title={isAr ? 'تصحيح الحضور' : 'Correct attendance'}
+      title={title}
       description={item?.playerName}
       footer={
         <div className="flex justify-end gap-2">
@@ -90,16 +116,34 @@ export function AttendanceCorrectionDialog({
           </button>
           <button
             type="button"
+            id="btn-submit-change-request"
             onClick={() => void save()}
             disabled={!reasonValid || unchanged || isSaving}
             className="rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
-            {isSaving ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : isAr ? 'حفظ التصحيح' : 'Save'}
+            {isSaving
+              ? isAr
+                ? 'جارٍ الإرسال...'
+                : 'Sending...'
+              : isOwner
+                ? isAr
+                  ? 'حفظ التعديل'
+                  : 'Save change'
+                : isAr
+                  ? 'إرسال الطلب'
+                  : 'Send request'}
           </button>
         </div>
       }
     >
       <div className="space-y-4">
+        {!isOwner && (
+          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-(--text-main)">
+            {isAr
+              ? 'الحصة اتقفلت، فالتعديل محتاج موافقة مالك الأكاديمية.'
+              : 'The session is closed: the change needs the academy owner’s approval.'}
+          </p>
+        )}
         <fieldset>
           <legend className="mb-2 text-xs font-semibold text-(--text-muted)">
             {isAr ? 'الحالة الصحيحة' : 'Correct status'}
@@ -127,21 +171,21 @@ export function AttendanceCorrectionDialog({
             ))}
           </div>
         </fieldset>
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-(--text-muted)">
-            {isAr ? 'السبب (إجباري)' : 'Reason (required)'}
-          </span>
+        <div>
+          <label
+            htmlFor="correction-reason"
+            className="mb-1 block text-xs font-semibold text-(--text-muted)"
+          >
+            {isAr ? 'السبب' : 'Reason'}
+          </label>
           <textarea
+            id="correction-reason"
+            rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            rows={3}
-            maxLength={500}
-            className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface) p-2 text-sm"
-            placeholder={
-              isAr ? 'مثلاً: ولي الأمر بعت عذر طبي' : 'e.g. the parent sent a medical note'
-            }
+            className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-2 text-sm text-(--text-main) outline-none focus:border-(--accent-primary)"
           />
-        </label>
+        </div>
       </div>
     </Modal>
   );

@@ -15,13 +15,46 @@ const G2 = '00000000-0000-4000-8000-000000000002'; // trains today
 const G3 = '00000000-0000-4000-8000-000000000003'; // not today
 const G4 = '00000000-0000-4000-8000-000000000004'; // another branch
 const B1 = '00000000-0000-4000-8000-0000000000b1';
+const S1 = '00000000-0000-4000-8000-0000000000e1';
 const B2 = '00000000-0000-4000-8000-0000000000b2';
 
 const groups: QuickRosterGroup[] = [
-  { id: G1, name: 'U10', branchId: B1, trainsToday: true, todayTimes: ['17:00-18:30'] },
-  { id: G2, name: 'U12', branchId: B1, trainsToday: true, todayTimes: ['18:30-20:00'] },
-  { id: G3, name: 'U14', branchId: B1, trainsToday: false, todayTimes: [] },
-  { id: G4, name: 'Zayed U12', branchId: B2, trainsToday: true, todayTimes: ['17:00-18:30'] },
+  {
+    id: G1,
+    name: 'U10',
+    branchId: B1,
+    trainsToday: true,
+    todayTimes: ['17:00-18:30'],
+    closedToday: false,
+    closedSessionId: null,
+  },
+  {
+    id: G2,
+    name: 'U12',
+    branchId: B1,
+    trainsToday: true,
+    todayTimes: ['18:30-20:00'],
+    closedToday: false,
+    closedSessionId: null,
+  },
+  {
+    id: G3,
+    name: 'U14',
+    branchId: B1,
+    trainsToday: false,
+    todayTimes: [],
+    closedToday: false,
+    closedSessionId: null,
+  },
+  {
+    id: G4,
+    name: 'Zayed U12',
+    branchId: B2,
+    trainsToday: true,
+    todayTimes: ['17:00-18:30'],
+    closedToday: false,
+    closedSessionId: null,
+  },
 ];
 
 const player = (
@@ -58,6 +91,7 @@ describe('branch-wide quick attendance rules', () => {
       { playerId: 'd', groupId: G3, status: 'PRESENT' },
     ]);
     expect(plan.needGroup).toEqual(['c']);
+    expect(plan.closedGroup).toEqual([]);
   });
 
   it('previews per group, counting unmarked members who will be recorded absent', () => {
@@ -91,7 +125,10 @@ describe('branch-wide quick attendance rules', () => {
   });
 
   it("resumes from today's records, with the device's unsaved marks on top", () => {
-    const players = [player('a', [G1], { groupId: G1, status: 'LATE' }), player('b', [G1])];
+    const players = [
+      player('a', [G1], { groupId: G1, sessionId: S1, status: 'LATE', locked: false }),
+      player('b', [G1]),
+    ];
     expect(mergeDraft(players, { marks: { b: 'PRESENT', gone: 'PRESENT' }, groups: {} })).toEqual({
       marks: { a: 'LATE', b: 'PRESENT' },
       groups: { a: G1 },
@@ -105,6 +142,28 @@ describe('branch-wide quick attendance rules', () => {
     expect(groupOptionsFor(both, groups).map((g) => g.id)).toEqual([G1, G2, G3, G4]);
     expect(groupForPlayer(local, groups, { marks: {}, groups: { x: G4 } })).toBeNull();
     expect(groupForPlayer(both, groups, { marks: {}, groups: { y: G4 } })).toBe(G4);
+  });
+
+  it('a closed session is final: its marks are not sent again and the device copy cannot change them', () => {
+    const locked = player('l', [G1], {
+      groupId: G1,
+      sessionId: S1,
+      status: 'ABSENT',
+      locked: true,
+    });
+    const draft = mergeDraft([locked], { marks: { l: 'PRESENT' }, groups: {} });
+    expect(draft.marks.l).toBe('ABSENT');
+    expect(buildFinishPlan([locked], groups, draft).marks).toEqual([]);
+  });
+
+  it('a new mark for a group whose session of today is closed needs a change request', () => {
+    const closed = groups.map((g) => (g.id === G1 ? { ...g, closedToday: true } : g));
+    const plan = buildFinishPlan([player('n', [G1])], closed, {
+      marks: { n: 'PRESENT' },
+      groups: {},
+    });
+    expect(plan.marks).toEqual([]);
+    expect(plan.closedGroup).toEqual(['n']);
   });
 
   it('finds names regardless of Arabic letter forms and case', () => {

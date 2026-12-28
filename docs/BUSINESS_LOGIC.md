@@ -367,12 +367,24 @@ Whoever creates an account for someone else types (or generates) its first passw
     group is recorded in the chosen group's session without changing his memberships).
   - **Finish** splits the marks by group: each group gets its session of today (its timetable slot's time, else the one
     already held today, else the time it was taken for 90 minutes); the group's **unmarked members are recorded
-    absent**, except a member of two groups who trained with his other group. Finishing again updates the same
-    sessions; a session closed by staff is refused (corrections go through the sheet). A coach is not offered the
-    sheet of another branch's session (the sheet keeps the branch scope).
+    absent**, except a member of two groups who trained with his other group. Finishing **closes** those sessions
+    (2026-12-28b); a closed session is refused and its players are locked on the screen (change request instead). A
+    coach is not offered the sheet of another branch's session (the sheet keeps the branch scope).
   - **A new player can be registered from this screen by anyone who takes attendance, coaches included**, into the
     chosen group and its branch (no sign-in accounts); this is the only place a coach registers a player. A group page
     offers the same one-step "new player" to users with `players.create` + `groups.manage`.
+- **QR inside quick attendance (owner decision 2026-12-28b):** the "scan card" button reads a player card (camera, or a
+  typed code); the player is marked PRESENT, or LATE when scanned past the academy's grace minutes after the start of
+  his group that trains today; the mark is saved with the others on finish. The separate scanner page now opens quick
+  attendance with the camera.
+- **Finishing closes for good (2026-12-28b):** "Finish attendance" closes each group's session at once (also for a
+  session the automatic end-of-session close already closed, finishing is refused). A closed session is final.
+- **Changes to a closed session = request + owner approval (2026-12-28b):** the coach or the admin
+  (`attendance.mark`) sends a change request (new status + reason ≥ 3); one open request per player and session; the
+  academy **owner** is notified and approves or rejects it; only an approved request changes the record, through
+  `attendance_corrections` + `attendance_events` + audit; the requester is notified of the decision. The owner's own
+  request applies at once. The admin lost `attendance.correct` (owner only now); platform staff, who never take
+  attendance, neither request nor correct.
 - Marking requires the player to have an **ACTIVE enrollment in the session's branch**.
 - **Optimistic concurrency**: records carry `version`; mismatched `expectedVersion` → `CONCURRENCY_CONFLICT`.
 - **Idempotency**: mutation `idempotencyKey` unique per tenant; replays return the stored response.

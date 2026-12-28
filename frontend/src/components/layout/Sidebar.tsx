@@ -16,7 +16,7 @@ import {
   Award,
   CalendarCheck,
   BarChart3,
-  QrCode,
+  ClipboardCheck,
   Zap,
   GitBranch,
   Settings,
@@ -274,11 +274,11 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
         anyOf: [Permission.ATTENDANCE_MARK],
       },
       {
-        href: '/attendance/scanner',
-        label: t('nav.scanner', 'ماسح الحضور QR'),
-        icon: QrCode,
-        badge: locale === 'ar' ? 'مباشر' : 'Live',
-        id: 'sidebar-nav-scanner',
+        // QR is inside quick attendance now (owner decision 2026-12-28); closed sessions change through requests.
+        href: '/attendance/requests',
+        label: locale === 'ar' ? 'طلبات تعديل الحضور' : 'Attendance change requests',
+        icon: ClipboardCheck,
+        id: 'sidebar-nav-attendance-requests',
         anyOf: [Permission.ATTENDANCE_MARK],
       },
       {

@@ -235,6 +235,10 @@ export const QuickRosterGroupSchema = z.object({
   trainsToday: z.boolean(),
   /** Today's timetable times, e.g. "17:00-18:30". */
   todayTimes: z.array(z.string()),
+  /** Today's session of the group is already closed (finished): new marks need a change request. */
+  closedToday: z.boolean(),
+  /** That closed session, for a change request from the quick attendance screen. */
+  closedSessionId: z.string().uuid().nullable(),
 });
 export type QuickRosterGroup = z.infer<typeof QuickRosterGroupSchema>;
 
@@ -250,7 +254,10 @@ export const QuickRosterPlayerSchema = z.object({
   today: z
     .object({
       groupId: z.string().uuid(),
+      sessionId: z.string().uuid(),
       status: QuickAttendanceStatusSchema,
+      /** The session is closed: only a change request can alter it (owner decision 2026-12-28). */
+      locked: z.boolean(),
     })
     .nullable(),
 });
@@ -315,6 +322,69 @@ export const QuickAttendanceFinishResponseSchema = z.object({
   ),
 });
 export type QuickAttendanceFinishResponse = z.infer<typeof QuickAttendanceFinishResponseSchema>;
+
+/** A player card scanned on the quick attendance screen (QR merged into it, owner decision 2026-12-28). */
+export const QuickScanRequestSchema = z.object({
+  qrCardCode: z.string().trim().min(1).max(200),
+});
+export type QuickScanRequest = z.infer<typeof QuickScanRequestSchema>;
+
+export const QuickScanResponseSchema = z.object({
+  playerId: z.string().uuid(),
+  name: z.string(),
+  /** LATE when the card is scanned past the academy's grace minutes after his group's start today. */
+  status: z.enum(['PRESENT', 'LATE']),
+  latenessMinutes: z.number(),
+});
+export type QuickScanResponse = z.infer<typeof QuickScanResponseSchema>;
+
+/*
+ * Changes to a closed session (owner decision 2026-12-28): the coach or the admin requests, the academy owner approves
+ * or rejects; an approved request changes the record through the correction history. The owner's own request applies
+ * at once (he is the approver).
+ */
+export const AttendanceChangeRequestStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED']);
+export type AttendanceChangeRequestStatus = z.infer<typeof AttendanceChangeRequestStatusSchema>;
+
+export const CreateAttendanceChangeRequestSchema = z.object({
+  sessionId: z.string().uuid(),
+  playerId: z.string().uuid(),
+  requestedStatus: QuickAttendanceStatusSchema,
+  reason: z.string().trim().min(3, 'A reason of at least 3 characters is required').max(500),
+});
+export type CreateAttendanceChangeRequest = z.infer<typeof CreateAttendanceChangeRequestSchema>;
+
+export const AttendanceChangeRequestQuerySchema = z.object({
+  status: AttendanceChangeRequestStatusSchema.optional(),
+});
+export type AttendanceChangeRequestQuery = z.infer<typeof AttendanceChangeRequestQuerySchema>;
+
+export const DecideAttendanceChangeRequestSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+});
+export type DecideAttendanceChangeRequest = z.infer<typeof DecideAttendanceChangeRequestSchema>;
+
+export const AttendanceChangeRequestItemSchema = z.object({
+  id: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  groupName: z.string(),
+  branchName: z.string(),
+  sessionDate: z.string(),
+  startTime: z.string(),
+  playerId: z.string().uuid(),
+  playerName: z.string(),
+  /** The record's status when the list was read (UNMARKED when he was not on the sheet). */
+  currentStatus: AttendanceStatusSchema,
+  requestedStatus: QuickAttendanceStatusSchema,
+  reason: z.string(),
+  status: AttendanceChangeRequestStatusSchema,
+  requestedByName: z.string().nullable(),
+  decidedByName: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  decisionNote: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type AttendanceChangeRequestItem = z.infer<typeof AttendanceChangeRequestItemSchema>;
 
 export const SessionDetailsSchema = SessionSummarySchema.extend({
   roster: z.array(AttendanceRosterItemSchema),

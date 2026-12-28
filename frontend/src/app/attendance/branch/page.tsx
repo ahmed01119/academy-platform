@@ -6,6 +6,8 @@ import {
   CheckCheck,
   CheckCircle2,
   Clock,
+  Lock,
+  QrCode,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -30,6 +32,11 @@ import { AppShell } from '@/components/layout/AppShell';
 import { EmptyState, ErrorState, Modal, PageHeader, useToast } from '@/components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
+import { QrCameraScanner } from '@/features/attendance/components/QrCameraScanner';
+import {
+  AttendanceCorrectionDialog,
+  type CorrectionTarget,
+} from '@/features/attendance/components/AttendanceCorrectionDialog';
 import {
   buildFinishPlan,
   clearDraft,
@@ -112,9 +119,25 @@ export default function QuickBranchAttendancePage() {
   const [groupFilter, setGroupFilter] = useState<string>('');
   const [branchFilter, setBranchFilter] = useState<string>('');
   const [isAddOpen, setIsAddOpen] = useState(false);
+  // QR merged into quick attendance (owner decision 2026-12-28): ?scan=1 opens the camera (the old scanner link).
+  const [isScanOpen, setIsScanOpen] = useState(false);
+  const [lastScan, setLastScan] = useState<{ name: string; status: string; ok: boolean } | null>(
+    null,
+  );
+  const [requesting, setRequesting] = useState<CorrectionTarget | null>(null);
+  const isAcademyOwner = activeTenant?.role === 'OWNER';
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [result, setResult] = useState<QuickAttendanceFinishResponse | null>(null);
+
+  // The old QR scanner link lands here with ?scan=1: open the camera straight away.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('scan') === '1') {
+      setIsScanOpen(true);
+      // Drop the parameter so a reload does not open the camera again.
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
 
   const tenantId = activeTenant?.tenantId ?? '';
   const storageKey = roster ? draftKey(tenantId, roster.date) : null;
@@ -262,6 +285,47 @@ export default function QuickBranchAttendancePage() {
     }
   };
 
+  // A scanned card marks the player on the list (saved with the rest on finish).
+  const onScan = async (code: string) => {
+    try {
+      const res = await apiClient.attendance.quickScan(code);
+      const player = players.find((x) => x.id === res.playerId);
+      if (!player) {
+        // Registered after the list was loaded: reload, keeping the marks.
+        await load({ keepDraft: true });
+      }
+      if (player?.today?.locked) {
+        setLastScan({
+          name: isAr
+            ? `${res.name}: حصته اتقفلت، ابعت طلب تعديل`
+            : `${res.name}: his session is closed, send a change request`,
+          status: '',
+          ok: false,
+        });
+        return;
+      }
+      setDraft((prev) => ({ ...prev, marks: { ...prev.marks, [res.playerId]: res.status } }));
+      setLastScan({
+        name: res.name,
+        status:
+          res.status === 'LATE'
+            ? isAr
+              ? `متأخر ${res.latenessMinutes} دقيقة`
+              : `late ${res.latenessMinutes} min`
+            : isAr
+              ? 'حاضر'
+              : 'present',
+        ok: true,
+      });
+    } catch (err) {
+      setLastScan({
+        name: getErrorMessage(err, isAr ? 'كارت مش معروف' : 'Unknown card'),
+        status: '',
+        ok: false,
+      });
+    }
+  };
+
   const finish = async () => {
     if (!roster) return;
     setFinishing(true);
@@ -329,15 +393,26 @@ export default function QuickBranchAttendancePage() {
           }
           icon={Zap}
           actions={
-            <button
-              type="button"
-              id="btn-quick-add-player"
-              onClick={() => setIsAddOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
-            >
-              <UserPlus className="h-4 w-4" />
-              {isAr ? 'لاعب جديد' : 'New player'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="btn-quick-scan"
+                onClick={() => setIsScanOpen(true)}
+                className="inline-flex items-center gap-2 rounded-xl border border-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary) hover:bg-(--accent-primary)/10 transition-all cursor-pointer"
+              >
+                <QrCode className="h-4 w-4" />
+                {isAr ? 'مسح كارت' : 'Scan card'}
+              </button>
+              <button
+                type="button"
+                id="btn-quick-add-player"
+                onClick={() => setIsAddOpen(true)}
+                className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                {isAr ? 'لاعب جديد' : 'New player'}
+              </button>
+            </div>
           }
         />
 
@@ -525,16 +600,24 @@ export default function QuickBranchAttendancePage() {
               const status = draft.marks[p.id];
               const groupId = groupForPlayer(p, groups, draft);
               const needsGroup = Boolean(status) && !groupId;
+              const locked = Boolean(p.today?.locked);
+              const groupClosed =
+                !locked &&
+                Boolean(status) &&
+                Boolean(groupId) &&
+                Boolean(groups.find((g) => g.id === groupId)?.closedToday);
               return (
                 <li
                   key={p.id}
                   data-player-id={p.id}
                   className={`rounded-2xl border bg-[var(--bg-surface)] p-3 shadow-sm transition-colors ${
-                    needsGroup
-                      ? 'border-amber-500/60'
-                      : status
-                        ? 'border-emerald-500/40'
-                        : 'border-(--border-subtle)'
+                    locked
+                      ? 'border-(--border-subtle) opacity-90'
+                      : needsGroup || groupClosed
+                        ? 'border-amber-500/60'
+                        : status
+                          ? 'border-emerald-500/40'
+                          : 'border-(--border-subtle)'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -575,8 +658,9 @@ export default function QuickBranchAttendancePage() {
                           key={b.status}
                           type="button"
                           aria-pressed={on}
+                          disabled={locked}
                           onClick={() => mark(p.id, b.status)}
-                          className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                          className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-2 text-[11px] font-bold transition-colors cursor-pointer disabled:cursor-not-allowed ${
                             on
                               ? b.on
                               : 'border-(--border-subtle) bg-(--bg-surface-subtle) text-(--text-muted) hover:text-(--text-main)'
@@ -589,7 +673,48 @@ export default function QuickBranchAttendancePage() {
                     })}
                   </div>
 
-                  {status && (needsGroup || p.groupIds.length !== 1) && (
+                  {/* Closed session: final; changes go through a request the owner approves (2026-12-28). */}
+                  {(locked || groupClosed) && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-(--bg-surface-subtle) px-2.5 py-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-(--text-muted)">
+                        <Lock className="h-3.5 w-3.5" />
+                        {locked
+                          ? isAr
+                            ? 'حصته اتقفلت'
+                            : 'His session is closed'
+                          : isAr
+                            ? 'حصة المجموعة دي اتقفلت النهارده'
+                            : "This group's session is closed today"}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`request-change-${p.id}`}
+                        onClick={() => {
+                          const sessionId = locked
+                            ? p.today!.sessionId
+                            : groups.find((g) => g.id === groupId)?.closedSessionId;
+                          if (!sessionId) return;
+                          setRequesting({
+                            sessionId,
+                            playerId: p.id,
+                            playerName: p.name,
+                            status: locked ? p.today!.status : 'UNMARKED',
+                          });
+                        }}
+                        className="rounded-lg border border-(--accent-primary) px-2.5 py-1 font-bold text-(--accent-primary)"
+                      >
+                        {isAcademyOwner
+                          ? isAr
+                            ? 'تعديل'
+                            : 'Change'
+                          : isAr
+                            ? 'طلب تعديل'
+                            : 'Request change'}
+                      </button>
+                    </div>
+                  )}
+
+                  {!locked && status && (needsGroup || p.groupIds.length !== 1) && (
                     <label className="mt-2 flex items-center gap-2 text-xs">
                       <span
                         className={`shrink-0 font-semibold ${needsGroup ? 'text-amber-600' : 'text-(--text-muted)'}`}
@@ -631,11 +756,20 @@ export default function QuickBranchAttendancePage() {
                   : `${plan.needGroup.length} need a group`}
               </span>
             )}
+            {plan.closedGroup.length > 0 && (
+              <span className="block text-amber-600 font-semibold">
+                {isAr
+                  ? `${plan.closedGroup.length} في مجموعة حصتها اتقفلت: ابعت طلب تعديل`
+                  : `${plan.closedGroup.length} in a closed session: send a change request`}
+              </span>
+            )}
           </div>
           <button
             type="button"
             id="btn-quick-finish"
-            disabled={plan.marks.length === 0 || plan.needGroup.length > 0}
+            disabled={
+              plan.marks.length === 0 || plan.needGroup.length > 0 || plan.closedGroup.length > 0
+            }
             onClick={() => setIsConfirmOpen(true)}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
@@ -652,8 +786,8 @@ export default function QuickBranchAttendancePage() {
         title={isAr ? 'إنهاء التحضير' : 'Finish attendance'}
         description={
           isAr
-            ? 'هيتسجل الحضور في حصة كل مجموعة النهارده. اللي في المجموعة ومتحضّرش هيتسجل غياب.'
-            : "Attendance goes into each group's session of today. Group members who weren't marked are recorded absent."
+            ? 'هيتسجل الحضور في حصة كل مجموعة النهارده، واللي في المجموعة ومتحضّرش هيتسجل غياب. الحصص هتتقفل نهائي، وأي تعديل بعد كده محتاج موافقة مالك الأكاديمية.'
+            : "Attendance goes into each group's session of today; unmarked members are recorded absent. The sessions close for good: any later change needs the academy owner's approval."
         }
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -697,6 +831,40 @@ export default function QuickBranchAttendancePage() {
           ))}
         </ul>
       </Modal>
+
+      <Modal
+        isOpen={isScanOpen}
+        onClose={() => setIsScanOpen(false)}
+        size="md"
+        title={isAr ? 'مسح كارت اللاعب' : 'Scan player cards'}
+        description={
+          isAr
+            ? 'وجّه الكاميرا لكارت كل لاعب، وهيتعلّم حاضر أو متأخر في القايمة. بيتحفظ مع الباقي لما تخلص.'
+            : 'Point the camera at each card: the player is marked present or late on the list, saved with the rest on finish.'
+        }
+      >
+        {isScanOpen && <QrCameraScanner locale={locale} onCode={(code) => void onScan(code)} />}
+        {lastScan && (
+          <p
+            role="status"
+            className={`mt-3 rounded-xl px-3 py-2 text-xs font-semibold ${
+              lastScan.ok
+                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-500/10 text-rose-600'
+            }`}
+          >
+            {lastScan.ok ? `${lastScan.name}: ${lastScan.status}` : lastScan.name}
+          </p>
+        )}
+      </Modal>
+
+      <AttendanceCorrectionDialog
+        item={requesting}
+        locale={locale}
+        isOwner={isAcademyOwner}
+        onClose={() => setRequesting(null)}
+        onCorrected={() => void load({ keepDraft: true })}
+      />
 
       <QuickNewPlayerModal
         isOpen={isAddOpen}

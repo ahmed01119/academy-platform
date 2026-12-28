@@ -87,4 +87,30 @@ describe('reviewed application notice (owner decision 2026-11-29)', () => {
       ).body,
     ).toBe('Mona طلب تفاصيل أكتر في طلب «X».');
   });
+  it('translates attendance change requests and decisions (owner decision 2026-12-28)', () => {
+    expect(
+      localizeNotification(
+        {
+          title: 'Attendance change request',
+          body: 'Coach Hassan asks to change Omar Ali to PRESENT in U12 (2026-12-28).',
+        },
+        'ar',
+      ),
+    ).toEqual({
+      title: 'طلب تعديل حضور',
+      body: 'Coach Hassan بيطلب تعديل Omar Ali إلى حاضر في U12 (2026-12-28).',
+    });
+    expect(
+      localizeNotification(
+        {
+          title: 'Attendance change rejected',
+          body: 'Omar Ali in U12 (2026-12-28): LATE. Note: no',
+        },
+        'ar',
+      ),
+    ).toEqual({
+      title: 'اترفض تعديل الحضور',
+      body: 'Omar Ali في U12 (2026-12-28): متأخر. ملاحظة: no',
+    });
+  });
 });

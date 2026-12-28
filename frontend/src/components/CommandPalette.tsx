@@ -184,12 +184,13 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     {
       id: 'nav-scanner',
       category: 'navigation',
-      title: locale === 'ar' ? 'ماسح الحضور السريع QR' : 'QR Attendance Scanner',
-      subtitle:
+      title:
         locale === 'ar'
-          ? 'مسح فوري بالكاميرا حتى دون اتصال'
-          : 'Instant camera check-in, works offline',
-      href: '/attendance/scanner',
+          ? 'مسح كروت اللاعيبة (الحضور السريع)'
+          : 'Scan player cards (quick attendance)',
+      subtitle:
+        locale === 'ar' ? 'الكاميرا جوه شاشة الحضور السريع' : 'The camera inside quick attendance',
+      href: '/attendance/branch?scan=1',
       anyOf: [Permission.ATTENDANCE_MARK],
       icon: <QrCode className="w-4 h-4 text-teal-400" />,
     },
@@ -286,7 +287,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
       title: locale === 'ar' ? 'فتح ماسح الحضور' : 'Open Attendance Scanner',
       subtitle:
         locale === 'ar' ? 'بدء تسجيل حضور الحصة التدريبية' : 'Start scanning session attendance',
-      href: '/attendance/scanner',
+      href: '/attendance/branch',
       anyOf: [Permission.ATTENDANCE_MARK],
       icon: <QrCode className="w-4 h-4 text-teal-400" />,
     },

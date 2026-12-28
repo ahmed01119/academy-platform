@@ -61,11 +61,12 @@ export function mergeDraft(players: QuickRosterPlayer[], saved: QuickDraft | nul
     }
   }
   if (saved) {
-    const ids = new Set(players.map((p) => p.id));
+    // A player whose session is closed keeps what was saved: only a change request alters it.
+    const editable = new Set(players.filter((p) => !p.today?.locked).map((p) => p.id));
     for (const [id, status] of Object.entries(saved.marks))
-      if (ids.has(id)) draft.marks[id] = status;
+      if (editable.has(id)) draft.marks[id] = status;
     for (const [id, groupId] of Object.entries(saved.groups))
-      if (ids.has(id)) draft.groups[id] = groupId;
+      if (editable.has(id)) draft.groups[id] = groupId;
   }
   return draft;
 }
@@ -74,6 +75,8 @@ export interface FinishPlan {
   marks: QuickAttendanceFinishRequest['marks'];
   /** Marked players whose group the coach still has to pick. */
   needGroup: string[];
+  /** Marked players whose group's session of today is already closed: they need a change request instead. */
+  closedGroup: string[];
 }
 
 export function buildFinishPlan(
@@ -83,14 +86,17 @@ export function buildFinishPlan(
 ): FinishPlan {
   const marks: FinishPlan['marks'] = [];
   const needGroup: string[] = [];
+  const closedGroup: string[] = [];
   for (const p of players) {
     const status = draft.marks[p.id];
-    if (!status) continue;
+    // Recorded in a closed session: final (owner decision 2026-12-28), not sent again.
+    if (!status || p.today?.locked) continue;
     const groupId = groupForPlayer(p, groups, draft);
     if (!groupId) needGroup.push(p.id);
+    else if (groups.find((g) => g.id === groupId)?.closedToday) closedGroup.push(p.id);
     else marks.push({ playerId: p.id, groupId, status });
   }
-  return { marks, needGroup };
+  return { marks, needGroup, closedGroup };
 }
 
 export interface GroupPreview {
