@@ -35,16 +35,15 @@ const REQUEST_INCLUDE = {
   decidedBy: { select: { name: true } },
 } as const;
 
-/** Only the academy owner approves changes to a closed session (owner decision 2026-12-28). */
-export function isAcademyOwner(tenantContext: TenantContext): boolean {
-  return tenantContext.role === 'OWNER';
+/** The owner and the admins approve requests and change closed sessions directly (owner decision 2026-12-28). */
+export function isApprover(tenantContext: TenantContext): boolean {
+  return tenantContext.role === 'OWNER' || tenantContext.role === 'MANAGER';
 }
 
 /**
- * Changes to a closed session (owner decision 2026-12-28). A closed session is final: the coach or the admin asks for a
- * change with a reason, the academy owner approves or rejects it (notified both ways), and only an approved request
- * changes the record, through the usual correction history (attendance_corrections + attendance_events + audit). The
- * owner's own request applies at once, since he is the approver.
+ * Changes to a closed session (owner decisions 2026-12-28). The owner, the admins and the coaches given the permission
+ * change it directly; any other coach asks with a reason and an admin or the owner approves or rejects it (notified both
+ * ways). Every change goes through the correction history (attendance_corrections + attendance_events + audit).
  */
 @Injectable()
 export class AttendanceChangeRequestService {
@@ -100,11 +99,11 @@ export class AttendanceChangeRequestService {
           throw new ConflictException({
             code: ErrorCode.CONFLICT,
             message:
-              'A change request for this player in this session is already waiting for the owner',
+              'A change request for this player in this session is already waiting for approval',
           });
         }
 
-        const ownerApplies = isAcademyOwner(tenantContext);
+        const ownerApplies = await this.canApplyDirectly(tx, tenantContext);
         const request = await tx.attendanceChangeRequest.create({
           data: {
             tenantId,
@@ -144,7 +143,12 @@ export class AttendanceChangeRequestService {
         const owners = ownerApplies
           ? []
           : await tx.tenantMembership.findMany({
-              where: { tenantId, role: 'OWNER', status: 'ACTIVE' },
+              where: {
+                tenantId,
+                role: { in: ['OWNER', 'MANAGER'] },
+                status: 'ACTIVE',
+                userId: { not: tenantContext.actorUserId },
+              },
               select: { userId: true },
             });
         const full = await tx.attendanceChangeRequest.findUniqueOrThrow({
@@ -183,10 +187,8 @@ export class AttendanceChangeRequestService {
           where: {
             tenantId: tenantContext.tenantId,
             ...(query.status ? { status: query.status } : {}),
-            // The owner sees every request; anyone else sees his own.
-            ...(isAcademyOwner(tenantContext)
-              ? {}
-              : { requestedByUserId: tenantContext.actorUserId }),
+            // The owner and the admins see every request; a coach sees his own.
+            ...(isApprover(tenantContext) ? {} : { requestedByUserId: tenantContext.actorUserId }),
           },
           include: REQUEST_INCLUDE,
           orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
@@ -219,10 +221,10 @@ export class AttendanceChangeRequestService {
     decision: 'APPROVED' | 'REJECTED',
     dto: DecideAttendanceChangeRequest,
   ): Promise<AttendanceChangeRequestItem> {
-    if (!isAcademyOwner(tenantContext)) {
+    if (!isApprover(tenantContext)) {
       throw new ForbiddenException({
         code: ErrorCode.FORBIDDEN,
-        message: 'Only the academy owner approves or rejects attendance changes',
+        message: 'Only an admin or the academy owner approves or rejects attendance changes',
       });
     }
     const { item, requesterId } = await this.prisma.withTenantTransaction(
@@ -291,6 +293,25 @@ export class AttendanceChangeRequestService {
       );
     }
     return item;
+  }
+
+  /** The owner, the admins and a coach given the permission change closed sessions directly. */
+  async canApplyDirectly(
+    tx: TenantTransactionClient,
+    tenantContext: TenantContext,
+  ): Promise<boolean> {
+    if (isApprover(tenantContext)) return true;
+    if (tenantContext.role !== 'COACH') return false;
+    const membership = await tx.tenantMembership.findFirst({
+      where: {
+        tenantId: tenantContext.tenantId,
+        userId: tenantContext.actorUserId,
+        status: 'ACTIVE',
+        role: 'COACH',
+      },
+      select: { canCorrectAttendance: true },
+    });
+    return Boolean(membership?.canCorrectAttendance);
   }
 
   /** Writes an approved change to the record, through the correction history. */

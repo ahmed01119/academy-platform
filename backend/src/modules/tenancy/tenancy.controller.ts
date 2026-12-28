@@ -26,6 +26,7 @@ import {
   CreateStaffAccountRequestSchema,
   InviteStaffRequestSchema,
   DelegateCoachReviewRequestSchema,
+  CoachAttendanceCorrectionRequestSchema,
   UpdateMembershipBranchRequestSchema,
   UuidParamSchema,
   Permission,
@@ -155,6 +156,20 @@ export class TenancyController {
   ) {
     const dto: DelegateCoachReviewRequest = DelegateCoachReviewRequestSchema.parse(body);
     return this.tenancyService.updateCoachDelegation(tenantContext, membershipId, dto);
+  }
+
+  /** A coach allowed to change closed sessions directly (owner decision 2026-12-28). */
+  @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
+  @RequirePermissions(Permission.STAFF_MANAGE)
+  @Patch('memberships/:id/attendance-correction')
+  @HttpCode(HttpStatus.OK)
+  async updateCoachAttendanceCorrection(
+    @CurrentTenantContext() tenantContext: TenantContext,
+    @Param('id') membershipId: string,
+    @Body() body: unknown,
+  ) {
+    const dto = CoachAttendanceCorrectionRequestSchema.parse(body);
+    return this.tenancyService.updateCoachAttendanceCorrection(tenantContext, membershipId, dto);
   }
 
   /** The branch a coach works in (owner decision 2026-11-29). */

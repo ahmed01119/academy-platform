@@ -120,12 +120,12 @@ export default function QuickBranchAttendancePage() {
   const [branchFilter, setBranchFilter] = useState<string>('');
   const [isAddOpen, setIsAddOpen] = useState(false);
   // QR merged into quick attendance (owner decision 2026-12-28): ?scan=1 opens the camera (the old scanner link).
-  const [isScanOpen, setIsScanOpen] = useState(false);
+  // The camera is open from the start; tapping marks by hand at the same time (owner decision 2026-12-28).
+  const [isScanOpen, setIsScanOpen] = useState(true);
   const [lastScan, setLastScan] = useState<{ name: string; status: string; ok: boolean } | null>(
     null,
   );
   const [requesting, setRequesting] = useState<CorrectionTarget | null>(null);
-  const isAcademyOwner = activeTenant?.role === 'OWNER';
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [result, setResult] = useState<QuickAttendanceFinishResponse | null>(null);
@@ -134,7 +134,7 @@ export default function QuickBranchAttendancePage() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('scan') === '1') {
       setIsScanOpen(true);
-      // Drop the parameter so a reload does not open the camera again.
+      // Drop the parameter: the old scanner link has done its job.
       window.history.replaceState(null, '', window.location.pathname);
     }
   }, []);
@@ -396,15 +396,6 @@ export default function QuickBranchAttendancePage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                id="btn-quick-scan"
-                onClick={() => setIsScanOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary) hover:bg-(--accent-primary)/10 transition-all cursor-pointer"
-              >
-                <QrCode className="h-4 w-4" />
-                {isAr ? 'مسح كارت' : 'Scan card'}
-              </button>
-              <button
-                type="button"
                 id="btn-quick-add-player"
                 onClick={() => setIsAddOpen(true)}
                 className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
@@ -472,6 +463,54 @@ export default function QuickBranchAttendancePage() {
             </button>
           </section>
         )}
+
+        {/* Card scanning, open from the start; each scan shows its result at once and marks the list below. */}
+        <section
+          aria-labelledby="quick-scan-title"
+          className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-3 space-y-3 shadow-sm"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="quick-scan-title"
+              className="flex items-center gap-2 text-sm font-bold text-(--text-main)"
+            >
+              <QrCode className="h-4 w-4 text-(--accent-primary)" />
+              {isAr ? 'مسح كروت اللاعيبة' : 'Scan player cards'}
+            </h2>
+            <button
+              type="button"
+              id="btn-quick-scan"
+              aria-expanded={isScanOpen}
+              onClick={() => setIsScanOpen((v) => !v)}
+              className="rounded-lg border border-(--border-subtle) px-2.5 py-1 text-xs font-semibold text-(--text-main) hover:border-(--accent-primary)"
+            >
+              {isScanOpen
+                ? isAr
+                  ? 'قفل الكاميرا'
+                  : 'Close camera'
+                : isAr
+                  ? 'افتح الكاميرا'
+                  : 'Open camera'}
+            </button>
+          </div>
+          {isScanOpen && (
+            <div className="mx-auto w-full max-w-md">
+              <QrCameraScanner locale={locale} onCode={(code) => void onScan(code)} />
+            </div>
+          )}
+          {lastScan && (
+            <p
+              role="status"
+              className={`rounded-xl px-3 py-2 text-sm font-bold ${
+                lastScan.ok
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/10 text-rose-600'
+              }`}
+            >
+              {lastScan.ok ? `${lastScan.name}: ${lastScan.status}` : lastScan.name}
+            </p>
+          )}
+        </section>
 
         {/* Filters */}
         <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-3 space-y-3 shadow-sm">
@@ -703,7 +742,7 @@ export default function QuickBranchAttendancePage() {
                         }}
                         className="rounded-lg border border-(--accent-primary) px-2.5 py-1 font-bold text-(--accent-primary)"
                       >
-                        {isAcademyOwner
+                        {roster.canCorrectDirectly
                           ? isAr
                             ? 'تعديل'
                             : 'Change'
@@ -786,8 +825,8 @@ export default function QuickBranchAttendancePage() {
         title={isAr ? 'إنهاء التحضير' : 'Finish attendance'}
         description={
           isAr
-            ? 'هيتسجل الحضور في حصة كل مجموعة النهارده، واللي في المجموعة ومتحضّرش هيتسجل غياب. الحصص هتتقفل نهائي، وأي تعديل بعد كده محتاج موافقة مالك الأكاديمية.'
-            : "Attendance goes into each group's session of today; unmarked members are recorded absent. The sessions close for good: any later change needs the academy owner's approval."
+            ? 'هيتسجل الحضور في حصة كل مجموعة النهارده، واللي في المجموعة ومتحضّرش هيتسجل غياب. الحصص هتتقفل نهائي: بعد كده الإداري والمدرب المسموح له بس اللي يعدلوا، والباقي يبعت طلب تعديل.'
+            : "Attendance goes into each group's session of today; unmarked members are recorded absent. The sessions close for good: afterwards only admins and allowed coaches change them; others send a request."
         }
         footer={
           <div className="flex items-center justify-end gap-2">
@@ -832,36 +871,10 @@ export default function QuickBranchAttendancePage() {
         </ul>
       </Modal>
 
-      <Modal
-        isOpen={isScanOpen}
-        onClose={() => setIsScanOpen(false)}
-        size="md"
-        title={isAr ? 'مسح كارت اللاعب' : 'Scan player cards'}
-        description={
-          isAr
-            ? 'وجّه الكاميرا لكارت كل لاعب، وهيتعلّم حاضر أو متأخر في القايمة. بيتحفظ مع الباقي لما تخلص.'
-            : 'Point the camera at each card: the player is marked present or late on the list, saved with the rest on finish.'
-        }
-      >
-        {isScanOpen && <QrCameraScanner locale={locale} onCode={(code) => void onScan(code)} />}
-        {lastScan && (
-          <p
-            role="status"
-            className={`mt-3 rounded-xl px-3 py-2 text-xs font-semibold ${
-              lastScan.ok
-                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'bg-rose-500/10 text-rose-600'
-            }`}
-          >
-            {lastScan.ok ? `${lastScan.name}: ${lastScan.status}` : lastScan.name}
-          </p>
-        )}
-      </Modal>
-
       <AttendanceCorrectionDialog
         item={requesting}
         locale={locale}
-        isOwner={isAcademyOwner}
+        canApplyDirectly={Boolean(roster?.canCorrectDirectly)}
         onClose={() => setRequesting(null)}
         onCorrected={() => void load({ keepDraft: true })}
       />

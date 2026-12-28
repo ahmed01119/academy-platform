@@ -1583,6 +1583,24 @@ reports each deployment on the commit, so that job was removed and the workflow 
   camera, coach request pending + owner notified, duplicate 409, admin "request change" only and 403 on approve /
   correct, owner approves → record + correction + coach notified, owner's own change applies at once).
 
+### 9zo.1 Revised the same day: admins and allowed coaches change directly; camera open with manual marking
+
+- **Owner (follow-up):** "the admin edits normally, a coach too if allowed; a coach who is not allowed sends a request
+  that reaches the admin; the camera stays open and whoever is scanned shows his status at once, and what I enter by
+  hand works too: both options".
+- **Changes:** `attendance.correct` back on MANAGER (matrix unchanged). New `tenant_memberships.can_correct_attendance`
+  (in the same, not yet released migration `20261228110000`), `PATCH /tenants/memberships/:id/attendance-correction`
+  (staff.manage), a toggle on the staff list, `canCorrectAttendance` in the membership summary and
+  `canCorrectDirectly` in the quick roster. Change requests: created directly-applied for owner / admin / allowed coach,
+  otherwise pending and notified to the admins and the owner; approve / reject by an admin or the owner.
+- **Quick attendance:** the camera panel sits on the page, open from the start (closable), with the last scan's result
+  shown at once; manual marking works at the same time. The camera error message is shown in the screen's language.
+- **Fixed for CI:** the change-requests migration now matches the Prisma schema (no id default, Prisma foreign-key
+  names): `prisma migrate diff` exit 0 on a fresh database.
+- **Tests:** API 560, shared 62, web 472; browser + database run 24/24 (camera open with manual marking, scan, close on
+  finish, locked rows, coach request → admin + owner notified → admin approves, admin's own change at once, owner allows
+  the coach from the staff list → his change at once, owner's change at once).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

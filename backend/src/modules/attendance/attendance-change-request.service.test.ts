@@ -86,7 +86,11 @@ describe('AttendanceChangeRequestService', () => {
       },
       attendanceCorrection: { create: vi.fn().mockResolvedValue({}) },
       attendanceEvent: { create: vi.fn().mockResolvedValue({}) },
-      tenantMembership: { findMany: vi.fn().mockResolvedValue([{ userId: 'owner-1' }]) },
+      tenantMembership: {
+        findMany: vi.fn().mockResolvedValue([{ userId: 'owner-1' }, { userId: 'admin-1' }]),
+        // The coach's own membership: not allowed to change closed sessions unless a test says so.
+        findFirst: vi.fn().mockResolvedValue({ canCorrectAttendance: false }),
+      },
     };
     notifications = { createNotification: vi.fn().mockResolvedValue({ id: 'n1' }) };
     service = new AttendanceChangeRequestService(
@@ -103,7 +107,7 @@ describe('AttendanceChangeRequestService', () => {
     reason: 'Came late, card not scanned',
   };
 
-  it('a coach request waits for the owner, who is notified; nothing changes yet', async () => {
+  it('a coach without the permission sends a request; the owner and the admins are notified', async () => {
     const item = await service.create(coach, dto);
     expect(item).toMatchObject({
       status: 'PENDING',
@@ -114,13 +118,30 @@ describe('AttendanceChangeRequestService', () => {
     expect(notifications.createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'owner-1', href: '/attendance/requests' }),
     );
+    expect(notifications.createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'admin-1' }),
+    );
+  });
+
+  it('a coach given the permission changes it directly', async () => {
+    tx.tenantMembership.findFirst.mockResolvedValue({ canCorrectAttendance: true });
+    const item = await service.create(coach, dto);
+    expect(item.status).toBe('APPROVED');
+    expect(record?.status).toBe('PRESENT');
+    expect(notifications.createNotification).not.toHaveBeenCalled();
+  });
+
+  it('an admin changes it directly (owner decision 2026-12-28)', async () => {
+    const item = await service.create(admin, dto);
+    expect(item.status).toBe('APPROVED');
+    expect(record?.status).toBe('PRESENT');
   });
 
   it('only for a closed session, and one open request per player and session', async () => {
     tx.attendanceSession.findUnique.mockResolvedValueOnce({ id: SESSION, status: 'SCHEDULED' });
     await expect(service.create(coach, dto)).rejects.toBeInstanceOf(BadRequestException);
     await service.create(coach, dto);
-    await expect(service.create(admin, dto)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.create(coach, dto)).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('the owner approves: the record changes through the correction history', async () => {
@@ -153,10 +174,12 @@ describe('AttendanceChangeRequestService', () => {
     expect(tx.attendanceRecord.update).not.toHaveBeenCalled();
   });
 
-  it('only the owner decides', async () => {
+  it('an admin approves too; a coach never decides', async () => {
     await service.create(coach, dto);
-    await expect(service.approve(admin, REQ, {})).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.reject(coach, REQ, {})).rejects.toBeInstanceOf(ForbiddenException);
+    const item = await service.approve(admin, REQ, {});
+    expect(item.status).toBe('APPROVED');
+    expect(record?.status).toBe('PRESENT');
   });
 
   it("the owner's own request applies at once", async () => {

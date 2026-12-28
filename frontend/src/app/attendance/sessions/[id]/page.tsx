@@ -70,11 +70,14 @@ export default function SessionAttendancePage() {
   const canCloseCashier = can(user, activeTenant, Permission.SESSION_CASHIER_CLOSE);
   const canClaimExpense = can(user, activeTenant, Permission.SESSION_EXPENSES_CREATE);
   // Who does what on the sheet: coaches/admins/owner take attendance in its window (owner decision 2026-11-28); once
-  // the session is closed, the coach or the admin requests a change and the academy owner approves it, the owner's own
-  // change applying at once (owner decision 2026-12-28); platform staff never take attendance; only the owner collects
-  // money.
+  // the session is closed, the owner, the admins and a coach given the permission change it directly and any other
+  // coach sends a request an admin approves (owner decisions 2026-12-28); platform staff never take attendance; only
+  // the owner collects money.
   const canMark = can(user, activeTenant, Permission.ATTENDANCE_MARK);
-  const isAcademyOwner = activeTenant?.role === 'OWNER';
+  const canApplyDirectly =
+    activeTenant?.role === 'OWNER' ||
+    activeTenant?.role === 'MANAGER' ||
+    Boolean(activeTenant?.canCorrectAttendance);
   const canCloseSheet = can(user, activeTenant, Permission.ATTENDANCE_CLOSE);
   const canCollect = can(user, activeTenant, Permission.PAYMENTS_CREATE);
   const [correcting, setCorrecting] = useState<CorrectionTarget | null>(null);
@@ -1274,7 +1277,7 @@ export default function SessionAttendancePage() {
                       }
                       className="self-end sm:self-center rounded-xl border border-(--border-subtle) px-3.5 py-2 text-xs font-bold text-(--accent-primary) hover:border-(--accent-primary) transition-all cursor-pointer"
                     >
-                      {isAcademyOwner
+                      {canApplyDirectly
                         ? locale === 'en'
                           ? 'Change'
                           : 'تعديل'
@@ -1909,7 +1912,7 @@ export default function SessionAttendancePage() {
       <AttendanceCorrectionDialog
         item={correcting}
         locale={locale}
-        isOwner={isAcademyOwner}
+        canApplyDirectly={canApplyDirectly}
         onClose={() => setCorrecting(null)}
         onCorrected={() => void loadSessionDetails()}
       />

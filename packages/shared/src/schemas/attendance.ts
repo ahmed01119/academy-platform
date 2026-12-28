@@ -265,6 +265,8 @@ export type QuickRosterPlayer = z.infer<typeof QuickRosterPlayerSchema>;
 
 export const QuickRosterResponseSchema = z.object({
   date: z.string(),
+  /** The viewer changes closed sessions directly (owner, admin, coach given the permission); others send requests. */
+  canCorrectDirectly: z.boolean(),
   branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   groups: z.array(QuickRosterGroupSchema),
   players: z.array(QuickRosterPlayerSchema),

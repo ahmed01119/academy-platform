@@ -369,6 +369,8 @@ model TenantMembership {
   status                MembershipStatus @default(ACTIVE)
   branchId              String?          @map("branch_id") @db.Uuid
   canReviewApplications Boolean          @default(false) @map("can_review_applications")
+  /// A coach allowed to change closed sessions directly (owner decision 2026-12-28); others send a request.
+  canCorrectAttendance  Boolean          @default(false) @map("can_correct_attendance")
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 

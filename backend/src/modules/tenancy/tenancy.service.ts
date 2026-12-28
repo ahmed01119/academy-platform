@@ -24,6 +24,7 @@ import {
   type CreateStaffAccountRequest,
   type InviteStaffRequest,
   type DelegateCoachReviewRequest,
+  type CoachAttendanceCorrectionRequest,
   type UpdateMembershipBranchRequest,
   isBranchScopedRole,
   type TenantContext,
@@ -89,6 +90,7 @@ export class TenancyService {
         branchId: m.branchId,
         branchName: m.branch?.name,
         canReviewApplications: Boolean((m as any).canReviewApplications),
+        canCorrectAttendance: Boolean((m as any).canCorrectAttendance),
       }));
     });
   }
@@ -158,6 +160,7 @@ export class TenancyService {
       branchId: membership.branchId,
       branchName: membership.branch?.name,
       canReviewApplications: Boolean((membership as any).canReviewApplications),
+      canCorrectAttendance: Boolean((membership as any).canCorrectAttendance),
     };
   }
 
@@ -865,6 +868,53 @@ export class TenancyService {
             : 'Coach player application review delegation revoked',
           membership: updated,
         };
+      },
+    );
+  }
+
+  /** Lets a coach change closed sessions directly instead of sending requests (owner decision 2026-12-28). */
+  async updateCoachAttendanceCorrection(
+    tenantContext: TenantContext,
+    membershipId: string,
+    dto: CoachAttendanceCorrectionRequest,
+  ) {
+    return this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const membership = await tx.tenantMembership.findFirst({
+          where: { id: membershipId, tenantId: tenantContext.tenantId },
+          include: { user: { select: { email: true } } },
+        });
+        if (!membership) {
+          throw new NotFoundException({
+            code: ErrorCode.NOT_FOUND,
+            message: 'Membership not found in this academy',
+          });
+        }
+        if (membership.role !== 'COACH') {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'Only a coach needs this permission (the owner and admins already have it)',
+          });
+        }
+        const updated = await tx.tenantMembership.update({
+          where: { id: membership.id },
+          data: { canCorrectAttendance: dto.canCorrectAttendance },
+        });
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: dto.canCorrectAttendance
+              ? 'COACH_ATTENDANCE_CORRECTION_GRANTED'
+              : 'COACH_ATTENDANCE_CORRECTION_REVOKED',
+            resourceType: 'TenantMembership',
+            resourceId: membership.id,
+            metadata: { targetCoachEmail: membership.user.email },
+          },
+          tx,
+        );
+        return { membership: updated };
       },
     );
   }

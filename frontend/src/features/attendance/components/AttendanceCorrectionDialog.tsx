@@ -20,8 +20,8 @@ export interface CorrectionTarget {
 interface AttendanceCorrectionDialogProps {
   item: CorrectionTarget | null;
   locale: string;
-  /** The academy owner approves changes: his own request applies at once. */
-  isOwner: boolean;
+  /** The owner, the admins and a coach given the permission change it at once; others send a request. */
+  canApplyDirectly: boolean;
   onClose: () => void;
   onCorrected: () => void;
 }
@@ -29,14 +29,14 @@ interface AttendanceCorrectionDialogProps {
 const STATUSES: CorrectableStatus[] = ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
 
 /**
- * Asks to change one player's attendance in a closed session (owner decision 2026-12-28): a closed session is final,
- * the coach or the admin sends a request with a reason and the academy owner approves it; the owner's own request
- * applies at once. Every change is kept in the correction log.
+ * Changes one player's attendance in a closed session (owner decisions 2026-12-28): the owner, the admins and a coach
+ * given the permission change it at once; any other coach sends a request with a reason that an admin or the owner
+ * approves. Every change is kept in the correction log.
  */
 export function AttendanceCorrectionDialog({
   item,
   locale,
-  isOwner,
+  canApplyDirectly,
   onClose,
   onCorrected,
 }: AttendanceCorrectionDialogProps) {
@@ -73,13 +73,13 @@ export function AttendanceCorrectionDialog({
         reason: reason.trim(),
       });
       toast.success(
-        isOwner
+        canApplyDirectly
           ? isAr
             ? 'اتسجل التعديل.'
             : 'Change saved.'
           : isAr
-            ? 'اتبعت طلب التعديل لمالك الأكاديمية، وهيتطبق بعد موافقته.'
-            : 'Change request sent to the academy owner; it applies once approved.',
+            ? 'اتبعت طلب التعديل للإداري، وهيتطبق بعد الموافقة.'
+            : 'Change request sent to the admin; it applies once approved.',
       );
       onCorrected();
       onClose();
@@ -90,7 +90,7 @@ export function AttendanceCorrectionDialog({
     }
   };
 
-  const title = isOwner
+  const title = canApplyDirectly
     ? isAr
       ? 'تعديل الحضور'
       : 'Change attendance'
@@ -125,7 +125,7 @@ export function AttendanceCorrectionDialog({
               ? isAr
                 ? 'جارٍ الإرسال...'
                 : 'Sending...'
-              : isOwner
+              : canApplyDirectly
                 ? isAr
                   ? 'حفظ التعديل'
                   : 'Save change'
@@ -137,11 +137,11 @@ export function AttendanceCorrectionDialog({
       }
     >
       <div className="space-y-4">
-        {!isOwner && (
+        {!canApplyDirectly && (
           <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-(--text-main)">
             {isAr
-              ? 'الحصة اتقفلت، فالتعديل محتاج موافقة مالك الأكاديمية.'
-              : 'The session is closed: the change needs the academy owner’s approval.'}
+              ? 'الحصة اتقفلت، فالتعديل محتاج موافقة الإداري.'
+              : 'The session is closed: the change needs an admin’s approval.'}
           </p>
         )}
         <fieldset>

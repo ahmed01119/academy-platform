@@ -80,9 +80,16 @@ export function QrCameraScanner({ locale, onCode }: QrCameraScannerProps) {
       setActive(true);
     } catch (err) {
       if (run !== runRef.current) return;
+      // A message in the screen's language (the browser's own text is often English and technical).
+      const name = (err as { name?: string })?.name;
       setError(
-        (err as Error)?.message ||
-          (isAr ? 'تعذر تشغيل الكاميرا، اسمح للمتصفح باستخدامها.' : 'Could not start the camera.'),
+        name === 'NotAllowedError'
+          ? isAr
+            ? 'الكاميرا مقفولة: اسمح للموقع باستخدامها من إعدادات المتصفح، أو اكتب كود الكارت.'
+            : 'Camera blocked: allow it in the browser settings, or type the card code.'
+          : isAr
+            ? 'الكاميرا مش متاحة على الجهاز ده. اكتب كود الكارت تحت، أو علّم بالضغط على الاسم.'
+            : 'No camera available here. Type the card code below, or tap the names.',
       );
       setActive(false);
     }

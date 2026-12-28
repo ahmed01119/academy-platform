@@ -1,13 +1,15 @@
--- Owner decision 2026-12-28: once a session is closed (finishing quick attendance closes it), a change goes through a
--- request: the coach or the admin asks with a reason, the academy owner approves or rejects, and only an approved
--- request changes the record (through the usual correction history).
+-- Owner decisions 2026-12-28: once a session is closed (finishing quick attendance closes it), the owner, the admins
+-- and the coaches given the permission change it directly (through the correction history); any other coach sends a
+-- request with a reason, which an admin or the owner approves or rejects; only an approved request changes the record.
 --
--- Additive: one enum and one table. Nothing existing changes.
+-- Additive: one column (off by default), one enum and one table. Nothing existing changes.
+
+ALTER TABLE "tenant_memberships" ADD COLUMN IF NOT EXISTS "can_correct_attendance" BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TYPE "AttendanceChangeRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
 
 CREATE TABLE "attendance_change_requests" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "id" UUID NOT NULL,
   "tenant_id" UUID NOT NULL,
   "session_id" UUID NOT NULL,
   "player_id" UUID NOT NULL,
@@ -27,9 +29,9 @@ CREATE TABLE "attendance_change_requests" (
     REFERENCES "attendance_sessions"("tenant_id", "id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "attendance_change_requests_tenant_id_player_id_fkey" FOREIGN KEY ("tenant_id", "player_id")
     REFERENCES "players"("tenant_id", "id") ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT "attendance_change_requests_requested_by_fkey" FOREIGN KEY ("requested_by_user_id")
+  CONSTRAINT "attendance_change_requests_requested_by_user_id_fkey" FOREIGN KEY ("requested_by_user_id")
     REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT "attendance_change_requests_decided_by_fkey" FOREIGN KEY ("decided_by_user_id")
+  CONSTRAINT "attendance_change_requests_decided_by_user_id_fkey" FOREIGN KEY ("decided_by_user_id")
     REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT "attendance_change_requests_status_not_unmarked" CHECK ("requested_status" <> 'UNMARKED'),
   CONSTRAINT "attendance_change_requests_reason" CHECK (length(trim("reason")) >= 3)

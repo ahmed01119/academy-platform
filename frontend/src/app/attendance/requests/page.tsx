@@ -29,8 +29,8 @@ const STATUS_LABEL: Record<string, { ar: string; en: string }> = {
 };
 
 /**
- * Attendance change requests (owner decision 2026-12-28): a closed session is final; the coach or the admin asks for a
- * change with a reason and the academy owner approves or rejects it here. Others see their own requests and how they
+ * Attendance change requests (owner decisions 2026-12-28): a coach without the permission asks to change a closed
+ * session with a reason; an admin or the owner approves or rejects it here. A coach sees his own requests and how they
  * were decided.
  */
 export default function AttendanceRequestsPage() {
@@ -39,7 +39,8 @@ export default function AttendanceRequestsPage() {
   const isAr = locale === 'ar';
   const { toast } = useToast();
   useAccessGuard(PAGE_ACCESS);
-  const isOwner = activeTenant?.role === 'OWNER';
+  // The owner and the admins decide (owner decision 2026-12-28); a coach sees his own requests.
+  const isOwner = activeTenant?.role === 'OWNER' || activeTenant?.role === 'MANAGER';
 
   const [filter, setFilter] = useState<AttendanceChangeRequestStatus | ''>('PENDING');
   const [items, setItems] = useState<AttendanceChangeRequestItem[] | null>(null);
@@ -107,11 +108,11 @@ export default function AttendanceRequestsPage() {
           description={
             isOwner
               ? isAr
-                ? 'الحصص المقفولة مبتتعدلش غير بموافقتك. راجع كل طلب ووافق أو ارفض.'
-                : 'Closed sessions change only with your approval. Review each request.'
+                ? 'طلبات المدربين لتعديل حصص مقفولة. راجع كل طلب ووافق أو ارفض.'
+                : "Coaches' requests to change closed sessions. Review each one."
               : isAr
-                ? 'طلباتك لتعديل حصص مقفولة، وقرار مالك الأكاديمية فيها.'
-                : 'Your requests to change closed sessions, and the owner’s decision.'
+                ? 'طلباتك لتعديل حصص مقفولة، وقرار الإدارة فيها.'
+                : 'Your requests to change closed sessions, and the decision on them.'
           }
           icon={ClipboardCheck}
         />

@@ -200,8 +200,25 @@ export class QuickAttendanceService {
           return session?.status === 'CLOSED' ? session.id : null;
         };
 
+        const ownMembership =
+          tenantContext.role === 'COACH'
+            ? await tx.tenantMembership.findFirst({
+                where: {
+                  tenantId,
+                  userId: tenantContext.actorUserId,
+                  status: 'ACTIVE',
+                  role: 'COACH',
+                },
+                select: { canCorrectAttendance: true },
+              })
+            : null;
         return {
           date: today,
+          // Owner, admins and a coach given the permission change closed sessions directly (2026-12-28).
+          canCorrectDirectly:
+            tenantContext.role === 'OWNER' ||
+            tenantContext.role === 'MANAGER' ||
+            Boolean(ownMembership?.canCorrectAttendance),
           branches,
           groups: groups.map((g) => {
             const slots = occurrences.get(g.id) ?? [];
