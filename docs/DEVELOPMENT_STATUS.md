@@ -1527,6 +1527,17 @@ reports each deployment on the commit, so that job was removed and the workflow 
   web 6 in `quick-roster.test.ts` (group options follow the player's branches); browser run 31/31 (coach sees all 10
   players of both branches, records a Zayed player, no sheet link for that branch; owner filters by branch).
 
+### 9zm.2 Quick attendance button in the top bar (2026-12-28)
+
+- **Owner request:** the quick attendance button clearly visible to everyone who can take attendance.
+- **Web:** `Topbar.tsx` shows a green "الحضور السريع" / "Quick attendance" button (short "حضور" / "Attend" on phones) on
+  every app page for users with `attendance.mark` (owner, admin, coach; platform staff never), hidden on the quick
+  attendance page itself. The dashboard's own button was removed (one button for one thing, owner decision
+  2026-11-28); the side-menu entry stays.
+- **Tests:** browser run 29/29 (coach, owner and admin, Arabic and English, 320 / 360 / 390 / 1366 px: visible, inside
+  the screen, no top-bar overflow; opens the screen; hidden on it; shown on other pages; no second button on the
+  dashboard; platform owner without it). Web suite 467 passing.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

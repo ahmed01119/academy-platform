@@ -24,7 +24,10 @@ import {
   ShieldAlert,
   CheckCheck,
   User,
+  Zap,
 } from 'lucide-react';
+import { Permission } from '@academy/shared';
+import { can } from '@/lib/auth/permissions';
 
 import type { BreadcrumbItem } from './AppShell';
 
@@ -42,6 +45,10 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
   const { user, activeTenant, logout } = useAuth();
   const { t, locale, isRtl } = useLocale();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  // Quick attendance is one tap away on every page for everyone who takes attendance (owner request 2026-12-28).
+  const showQuickAttendance =
+    can(user, activeTenant, Permission.ATTENDANCE_MARK) &&
+    !pathname.startsWith('/attendance/branch');
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
 
@@ -289,6 +296,21 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
 
         {/* Right / End: Global Controls (Search, Academy, Notifications, Locale, Theme, Profile) */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {showQuickAttendance && (
+            <Link
+              href="/attendance/branch"
+              id="topbar-quick-attendance"
+              aria-label={locale === 'ar' ? 'الحضور السريع' : 'Quick attendance'}
+              className="flex h-9 items-center gap-1 sm:gap-1.5 rounded-xl bg-emerald-600 px-2 sm:px-3 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+            >
+              <Zap className="h-4 w-4" />
+              <span className="sm:hidden">{locale === 'ar' ? 'حضور' : 'Attend'}</span>
+              <span className="hidden sm:inline">
+                {locale === 'ar' ? 'الحضور السريع' : 'Quick attendance'}
+              </span>
+            </Link>
+          )}
+
           {/* Quick Search Trigger */}
           <button
             type="button"
