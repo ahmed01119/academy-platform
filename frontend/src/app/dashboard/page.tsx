@@ -27,7 +27,6 @@ import {
   Layers,
   CalendarCheck,
   BarChart3,
-  Zap,
   Building2,
 } from 'lucide-react';
 
@@ -290,18 +289,7 @@ export default function DashboardPage() {
                 <span>{t('common.refresh')}</span>
               </button>
 
-              {/* Quick attendance (academy-wide, owner decision 2026-12-28); coaches reach it from their menu (no dashboard). */}
-              {activeTenant?.role !== 'COACH' && canMarkAttendance && (
-                <Link
-                  href="/attendance/branch"
-                  id="btn-quick-attendance"
-                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
-                >
-                  <Zap className="h-4 w-4 text-cyan-200 fill-cyan-200/20 animate-pulse" />
-                  <span>{locale === 'ar' ? 'تسجيل الحضور السريع' : 'Quick Attendance'}</span>
-                </Link>
-              )}
-
+              {/* Quick attendance lives in the top bar on every page (owner request 2026-12-28). */}
               {/* QR Scanner button */}
               {activeTenant?.role !== 'COACH' && canMarkAttendance && (
                 <Link
