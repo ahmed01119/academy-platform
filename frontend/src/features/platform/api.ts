@@ -13,6 +13,7 @@ import type {
   DeleteAcademyResponse,
   PlatformUserItem,
   UpdateUserSecurityPolicyRequest,
+  EraseUserRequest,
   SaaSPlanItem,
   UpdateSaaSPlanRequest,
   CreatePlatformAcademyRequest,
@@ -117,6 +118,17 @@ export const platformApi = {
 
   async revokeUserSessions(userId: string): Promise<{ success: boolean; revokedCount: number }> {
     return request(`/platform/users/${userId}/revoke-sessions`, { method: 'POST' });
+  },
+
+  /** Erases an account for good (platform owner only, owner decision 2026-12-28). */
+  async eraseUser(
+    userId: string,
+    data: EraseUserRequest,
+  ): Promise<{ success: true; erasedAt: string }> {
+    return request(`/platform/users/${userId}/erase`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
   },
 
   async updateUserSecurityPolicy(

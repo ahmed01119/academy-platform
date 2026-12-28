@@ -1538,6 +1538,25 @@ reports each deployment on the commit, so that job was removed and the workflow 
   the screen, no top-bar overflow; opens the screen; hidden on it; shown on other pages; no second button on the
   dashboard; platform owner without it). Web suite 467 passing.
 
+## 9zn. Erase an account for good (2026-12-28)
+
+- **Owner request:** delete an account from the platform entirely. Chosen design (owner): wipe the person, keep the
+  history; **platform owner only**.
+- **Database:** migration `20261228100000_platform_erase_user` (additive): `users.erased_at` and the SECURITY DEFINER
+  function `platform_erase_user(target, reason)` (owner check, not self / not platform staff / not twice, then the wipe,
+  revocations and unlinking in one transaction; see BUSINESS_LOGIC §2.7a). It runs on the live database at the next API
+  deploy (migrations run at API startup); it changes no existing row until the function is called.
+- **API:** `POST /platform/users/:id/erase` (`PlatformOwnerGuard`), body `{ confirmEmail, reason }`; the service checks
+  the typed e-mail, calls the function, maps its errors and writes `PLATFORM_USER_ERASED` with a masked address.
+  `PlatformUserItem.erasedAt` added.
+- **Web:** platform → Users: "مسح الحساب" for the platform owner only (not on his own row or platform staff),
+  `EraseAccountModal` (type the e-mail, reason, warnings); erased rows show "محذوف" without actions. The success
+  message is shown after the reload (the reload clears the feedback line; the other user actions on that page still
+  set their message before reloading, so theirs flash away: pre-existing, not changed here).
+- **Tests:** API `platform.service.test.ts` (+3); web suite 467; local browser + database run 17/17 (administrator
+  without the button, no button on own row / staff, e-mail confirmation, wipe, revocations, history counts unchanged,
+  masked audit, the open session ends, sign-in refused, address free, second erase refused).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Param,
   Patch,
@@ -35,6 +37,7 @@ import {
   type RequestSupportAccessRequest,
   type UpdateAcademyStatusRequest,
   type UpdateUserSecurityPolicyRequest,
+  EraseUserRequestSchema,
   type UpdateSaaSPlanRequest,
   type UpdateTenantSubscriptionRequest,
   type CreatePlatformAnnouncementRequest,
@@ -166,6 +169,20 @@ export class PlatformController {
     const userId = UuidParamSchema.parse(rawId);
     const dto: UpdateUserSecurityPolicyRequest = UpdateUserSecurityPolicyRequestSchema.parse(body);
     return this.platformService.updateUserSecurityPolicy(actorUserId, userId, dto);
+  }
+
+  /** Erases an account for good: platform owner only (owner decision 2026-12-28). */
+  @Post('users/:id/erase')
+  @UseGuards(PlatformOwnerGuard)
+  @HttpCode(HttpStatus.OK)
+  async eraseUser(
+    @CurrentUser('id') actorUserId: string,
+    @Param('id') rawId: string,
+    @Body() body: unknown,
+  ) {
+    const userId = UuidParamSchema.parse(rawId);
+    const dto = EraseUserRequestSchema.parse(body);
+    return this.platformService.eraseUser(actorUserId, userId, dto);
   }
 
   @Get('saas-plans')

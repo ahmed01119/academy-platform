@@ -59,7 +59,9 @@ import {
   PlatformAuditTab,
   ChangePlanModal,
   CreateAcademyModal,
+  EraseAccountModal,
 } from '@/components/platform';
+import { getErrorMessage } from '@/lib/http/api-error';
 
 import { translateStatus } from '@/utils/data-translator';
 import { PromptModal, type PromptModalConfig } from '../../components/ui/PromptModal';
@@ -302,6 +304,32 @@ function PlatformSuperAdminContent() {
     }
   };
 
+  // Erase an account for good (platform owner only, owner decision 2026-12-28).
+  const [eraseTarget, setEraseTarget] = useState<PlatformUserItem | null>(null);
+  const handleEraseUser = async (
+    target: PlatformUserItem,
+    reason: string,
+    confirmEmail: string,
+  ) => {
+    setActionLoading(`user-erase-${target.id}`);
+    try {
+      await apiClient.platform.eraseUser(target.id, { reason, confirmEmail });
+      setEraseTarget(null);
+      // Reload first (fresh, past the GET cache): loading clears the feedback line, so the message comes after it.
+      await loadData(true);
+      setFeedbackMessage({
+        type: 'success',
+        text: locale === 'ar' ? 'اتمسح الحساب نهائياً.' : 'The account was erased.',
+      });
+    } catch (err: unknown) {
+      throw new Error(
+        getErrorMessage(err, locale === 'ar' ? 'تعذر مسح الحساب' : 'Could not erase the account'),
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   // Handle Force Logout for User
   const handleForceLogout = async (targetUser: PlatformUserItem) => {
     const confirmMsg =
@@ -539,8 +567,17 @@ function PlatformSuperAdminContent() {
             onForceLogout={handleForceLogout}
             onTogglePasswordReset={handleTogglePasswordReset}
             onToggleUserSuspension={handleToggleUserSuspension}
+            canErase={Boolean(user?.isPlatformOwner)}
+            currentUserId={user?.id}
+            onEraseUser={setEraseTarget}
           />
         )}
+        <EraseAccountModal
+          user={eraseTarget}
+          locale={locale === 'ar' ? 'ar' : 'en'}
+          onClose={() => setEraseTarget(null)}
+          onConfirm={handleEraseUser}
+        />
 
         {/* Tab 3: SaaS Plans Configuration */}
         {activeTab === 'plans' &&

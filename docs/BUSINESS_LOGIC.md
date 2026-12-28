@@ -328,6 +328,18 @@ Whoever creates an account for someone else types (or generates) its first passw
 - Player assignment: group ACTIVE and below capacity; player ACTIVE and actively enrolled in the group's branch; no duplicate active membership.
 - Schedules: weekly (`dayOfWeek`, `startTime < endTime`, optional location).
 
+### 2.7a Erasing an account (owner decision 2026-12-28)
+
+- **Platform owner only** (`POST /platform/users/:id/erase`, `PlatformOwnerGuard` + `platform_erase_user` re-checks it in
+  the database). The account's current e-mail must be typed again and a reason (≥ 3 characters) given.
+- Not allowed on one's own account, on a platform owner or a platform administrator (remove the role first), or twice.
+- **Wiped:** name ("حساب محذوف"), e-mail (unique placeholder, so the real address is free again), phone, password and
+  every pending link; the account is suspended for good (`erased_at`) and its sessions end at once. Academy memberships
+  revoked, pending invitations to the address withdrawn, coach assignments and branch management removed, player /
+  guardian records unlinked (they stay with the academy), notifications deleted.
+- **Kept:** attendance, sessions, evaluations, payments and the audit log; they show "حساب محذوف". The audit entry keeps
+  a masked address and the reason. One transaction; cannot be undone. Suspension stays the reversible option.
+
 ### 2.8 Attendance
 
 - **Session creation** (`attendance.mark`): branch ACTIVE and in scope; group (optional) ACTIVE and in the same branch. Status `SCHEDULED → IN_PROGRESS → CLOSED`.
