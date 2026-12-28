@@ -6,9 +6,9 @@ import type {
 } from '@academy/shared';
 
 /*
- * Branch-wide quick attendance (owner decision 2026-12-28): pure helpers for the screen, so the rules are tested
+ * Academy-wide quick attendance (owner decisions 2026-12-28): pure helpers for the screen, so the rules are tested
  * without a browser. Marks live on the device until "finish", so leaving to register a player and coming back keeps
- * them.
+ * them. A player's marks can go only to groups of branches he is enrolled in.
  */
 
 export interface QuickDraft {
@@ -32,14 +32,22 @@ export function autoGroupFor(player: QuickRosterPlayer, groups: QuickRosterGroup
   return null;
 }
 
-/** The group a marked player is counted in: the coach's choice, else the automatic one. */
+/** The groups a player's mark may go to: those of the branches he is enrolled in. */
+export function groupOptionsFor(
+  player: QuickRosterPlayer,
+  groups: QuickRosterGroup[],
+): QuickRosterGroup[] {
+  return groups.filter((g) => player.branchIds.includes(g.branchId));
+}
+
+/** The group a marked player is counted in: the user's choice, else the automatic one. */
 export function groupForPlayer(
   player: QuickRosterPlayer,
   groups: QuickRosterGroup[],
   draft: QuickDraft,
 ): string | null {
   const chosen = draft.groups[player.id];
-  if (chosen && groups.some((g) => g.id === chosen)) return chosen;
+  if (chosen && groupOptionsFor(player, groups).some((g) => g.id === chosen)) return chosen;
   return autoGroupFor(player, groups);
 }
 
@@ -132,9 +140,9 @@ export function previewFinish(
   return [...byGroup.values()].sort((a, b) => a.groupName.localeCompare(b.groupName));
 }
 
-/** Where the device keeps the unsaved marks of one branch for one day. */
-export function draftKey(tenantId: string, branchId: string, date: string): string {
-  return `academy_quick_attendance:${tenantId}:${branchId}:${date}`;
+/** Where the device keeps the unsaved marks of the academy for one day. */
+export function draftKey(tenantId: string, date: string): string {
+  return `academy_quick_attendance:${tenantId}:${date}`;
 }
 
 export function loadDraft(key: string): QuickDraft | null {

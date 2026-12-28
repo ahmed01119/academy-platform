@@ -1512,6 +1512,21 @@ reports each deployment on the commit, so that job was removed and the workflow 
   the entry).
 - **Open:** no offline mode on this screen yet (the per-session quick sheet keeps its offline queue).
 
+### 9zm.1 Every branch, for everyone who takes attendance (2026-12-28)
+
+- **Owner request (same day):** show every player of every branch, and apply the system to everyone who can take
+  attendance. The roster is now academy-wide for the owner, the admin and the coach (the coach's branch pin is lifted
+  on this screen only, `academyWideContext`), with a branch filter and group names carrying their branch.
+- **Rule kept:** a player's mark can go only to a group of a branch he is enrolled in (`branchIds` in the roster; the
+  API refuses otherwise), so reports and fees follow the branch; a new player is enrolled in the chosen group's branch.
+- **API changes (not yet released):** `GET /attendance/quick/roster` takes no branch and returns `branches`, groups
+  with `branchId`, players with `branchIds`; `quick/players` and `quick/finish` no longer take `branchId`; finish
+  sessions carry `branchName` and `canOpenSheet` (false for a coach on another branch, whose sheet stays scoped).
+- **Web:** the dashboard's "quick attendance" button opens this screen too. Draft key per academy and day.
+- **Tests:** API 10 (incl. a coach recording another branch's group, refused when the player is not enrolled there),
+  web 6 in `quick-roster.test.ts` (group options follow the player's branches); browser run 31/31 (coach sees all 10
+  players of both branches, records a Zayed player, no sheet link for that branch; owner filters by branch).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

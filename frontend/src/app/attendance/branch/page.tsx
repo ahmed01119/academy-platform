@@ -35,6 +35,7 @@ import {
   clearDraft,
   draftKey,
   groupForPlayer,
+  groupOptionsFor,
   loadDraft,
   matchesSearch,
   mergeDraft,
@@ -84,7 +85,8 @@ const STATUS_BUTTONS: Array<{
 ];
 
 /**
- * Branch-wide quick attendance (owner decision 2026-12-28): every player of the branch on one list, marked in a tap,
+ * Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch on one list, for everyone
+ * who takes attendance, marked in a tap,
  * new players registered on the spot; "finish" splits the marks by group into each group's session of today and
  * records a group's unmarked members absent. Marks stay on the device until then, so leaving to the player form and
  * coming back keeps them, and the list reloads when the screen is shown again.
@@ -103,27 +105,27 @@ export default function QuickBranchAttendancePage() {
       ),
   });
 
-  const [branchId, setBranchId] = useState<string | undefined>(undefined);
   const [roster, setRoster] = useState<QuickRosterResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<QuickDraft>({ marks: {}, groups: {} });
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState<string>('');
+  const [branchFilter, setBranchFilter] = useState<string>('');
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [result, setResult] = useState<QuickAttendanceFinishResponse | null>(null);
 
   const tenantId = activeTenant?.tenantId ?? '';
-  const storageKey = roster ? draftKey(tenantId, roster.branch.id, roster.date) : null;
+  const storageKey = roster ? draftKey(tenantId, roster.date) : null;
 
   const load = useCallback(
     async (opts: { keepDraft?: boolean } = {}) => {
       try {
-        const res = await apiClient.attendance.quickRoster(branchId);
+        const res = await apiClient.attendance.quickRoster();
         setRoster(res);
         setLoadError(null);
-        const key = draftKey(tenantId, res.branch.id, res.date);
+        const key = draftKey(tenantId, res.date);
         setDraft((prev) =>
           mergeDraft(
             res.players,
@@ -136,7 +138,7 @@ export default function QuickBranchAttendancePage() {
         );
       }
     },
-    [branchId, tenantId, isAr],
+    [tenantId, isAr],
   );
 
   useEffect(() => {
@@ -162,9 +164,26 @@ export default function QuickBranchAttendancePage() {
 
   const groups = useMemo(() => roster?.groups ?? [], [roster]);
   const players = useMemo(() => roster?.players ?? [], [roster]);
-  const groupName = useCallback(
-    (id: string) => groups.find((g) => g.id === id)?.name ?? '',
-    [groups],
+  const branches = useMemo(() => roster?.branches ?? [], [roster]);
+  const manyBranches = branches.length > 1;
+  const branchName = useCallback(
+    (id: string) => branches.find((b) => b.id === id)?.name ?? '',
+    [branches],
+  );
+  /** A group's name, with its branch when the academy has several. */
+  const groupLabel = useCallback(
+    (id: string) => {
+      const g = groups.find((x) => x.id === id);
+      if (!g) return '';
+      return manyBranches ? `${g.name} · ${branchName(g.branchId)}` : g.name;
+    },
+    [groups, manyBranches, branchName],
+  );
+  const groupName = groupLabel;
+  // The group chips follow the branch filter.
+  const shownGroups = useMemo(
+    () => (branchFilter ? groups.filter((g) => g.branchId === branchFilter) : groups),
+    [groups, branchFilter],
   );
 
   const visible = useMemo(
@@ -172,12 +191,13 @@ export default function QuickBranchAttendancePage() {
       players.filter(
         (p) =>
           matchesSearch(p.name, search) &&
+          (!branchFilter || p.branchIds.includes(branchFilter)) &&
           (!groupFilter ||
             (groupFilter === NO_GROUP
               ? p.groupIds.length === 0
               : p.groupIds.includes(groupFilter))),
       ),
-    [players, search, groupFilter],
+    [players, search, groupFilter, branchFilter],
   );
 
   const plan = useMemo(() => buildFinishPlan(players, groups, draft), [players, groups, draft]);
@@ -210,7 +230,6 @@ export default function QuickBranchAttendancePage() {
     if (!roster) return;
     try {
       const created = await apiClient.attendance.quickAddPlayer({
-        branchId: roster.branch.id,
         groupId,
         firstName: values.firstName.trim(),
         lastName: values.lastName.trim(),
@@ -248,7 +267,6 @@ export default function QuickBranchAttendancePage() {
     setFinishing(true);
     try {
       const res = await apiClient.attendance.quickFinish({
-        branchId: roster.branch.id,
         date: roster.date,
         marks: plan.marks,
       });
@@ -295,7 +313,9 @@ export default function QuickBranchAttendancePage() {
   const defaultGroupForNew =
     groupFilter && groupFilter !== NO_GROUP
       ? groupFilter
-      : (groups.find((g) => g.trainsToday)?.id ?? undefined);
+      : (shownGroups.find((g) => g.trainsToday)?.id ?? undefined);
+  // The new-player form lists every group with its branch (the player is enrolled in the chosen group's branch).
+  const newPlayerGroups = shownGroups.map((g) => ({ id: g.id, name: groupLabel(g.id) }));
 
   return (
     <AppShell>
@@ -304,8 +324,8 @@ export default function QuickBranchAttendancePage() {
           title={isAr ? 'الحضور السريع' : 'Quick attendance'}
           description={
             isAr
-              ? `كل لاعيبة ${roster.branch.name} في قايمة واحدة. لما تخلص، كل لاعب بيتسجل في حصة مجموعته النهارده.`
-              : `Every player of ${roster.branch.name} on one list. When you finish, each player is recorded in his group's session of today.`
+              ? 'كل لاعيبة الأكاديمية في كل الفروع في قايمة واحدة. لما تخلص، كل لاعب بيتسجل في حصة مجموعته النهارده.'
+              : "Every player of every branch on one list. When you finish, each player is recorded in his group's session of today."
           }
           icon={Zap}
           actions={
@@ -340,7 +360,12 @@ export default function QuickBranchAttendancePage() {
                   className="rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-3 text-xs flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="font-bold text-(--text-main) truncate">{s.groupName}</div>
+                    <div className="font-bold text-(--text-main) truncate">
+                      {s.groupName}
+                      {manyBranches && (
+                        <span className="font-normal text-(--text-muted)"> · {s.branchName}</span>
+                      )}
+                    </div>
                     <div className="text-(--text-muted)">
                       <bdi>
                         {s.startTime} - {s.endTime}
@@ -351,12 +376,15 @@ export default function QuickBranchAttendancePage() {
                         : `${s.present} present · ${s.late} late · ${s.absent} absent${s.excused ? ` · ${s.excused} excused` : ''}`}
                     </div>
                   </div>
-                  <Link
-                    href={`/attendance/sessions/${s.sessionId}`}
-                    className="shrink-0 rounded-lg border border-(--border-subtle) px-2.5 py-1.5 font-semibold text-(--accent-primary) hover:border-(--accent-primary)"
-                  >
-                    {isAr ? 'الكشف' : 'Sheet'}
-                  </Link>
+                  {/* A coach opens only the sheets of his own branch. */}
+                  {s.canOpenSheet && (
+                    <Link
+                      href={`/attendance/sessions/${s.sessionId}`}
+                      className="shrink-0 rounded-lg border border-(--border-subtle) px-2.5 py-1.5 font-semibold text-(--accent-primary) hover:border-(--accent-primary)"
+                    >
+                      {isAr ? 'الكشف' : 'Sheet'}
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
@@ -385,17 +413,19 @@ export default function QuickBranchAttendancePage() {
                 className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) ps-9 pe-3 py-2.5 text-sm text-(--text-main) outline-none focus:border-(--accent-primary)"
               />
             </label>
-            {roster.branches.length > 1 && (
+            {manyBranches && (
               <select
+                id="quick-branch-filter"
                 aria-label={isAr ? 'الفرع' : 'Branch'}
-                value={roster.branch.id}
+                value={branchFilter}
                 onChange={(e) => {
-                  setBranchId(e.target.value);
-                  setRoster(null);
+                  setBranchFilter(e.target.value);
+                  setGroupFilter('');
                 }}
                 className="rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-2.5 text-sm text-(--text-main) outline-none"
               >
-                {roster.branches.map((b) => (
+                <option value="">{isAr ? 'كل الفروع' : 'All branches'}</option>
+                {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
                   </option>
@@ -410,7 +440,7 @@ export default function QuickBranchAttendancePage() {
           >
             {[
               { id: '', name: isAr ? 'الكل' : 'All', trainsToday: false },
-              ...groups,
+              ...shownGroups.map((g) => ({ ...g, name: groupLabel(g.id) })),
               { id: NO_GROUP, name: isAr ? 'بدون مجموعة' : 'No group', trainsToday: false },
             ].map((g) => (
               <button
@@ -572,9 +602,9 @@ export default function QuickBranchAttendancePage() {
                         className="w-full rounded-lg border border-(--border-subtle) bg-(--bg-surface-subtle) px-2 py-1.5 text-xs text-(--text-main) outline-none"
                       >
                         <option value="">{isAr ? 'اختار المجموعة' : 'Choose a group'}</option>
-                        {groups.map((g) => (
+                        {groupOptionsFor(p, groups).map((g) => (
                           <option key={g.id} value={g.id}>
-                            {g.name}
+                            {groupLabel(g.id)}
                             {g.trainsToday ? (isAr ? ' (النهارده)' : ' (today)') : ''}
                           </option>
                         ))}
@@ -672,7 +702,7 @@ export default function QuickBranchAttendancePage() {
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
         locale={isAr ? 'ar' : 'en'}
-        groups={groups}
+        groups={newPlayerGroups}
         defaultGroupId={defaultGroupForNew}
         onSubmit={addPlayer}
       />

@@ -3,6 +3,8 @@ import type { QuickRosterGroup, QuickRosterPlayer } from '@academy/shared';
 import {
   autoGroupFor,
   buildFinishPlan,
+  groupForPlayer,
+  groupOptionsFor,
   matchesSearch,
   mergeDraft,
   previewFinish,
@@ -11,17 +13,27 @@ import {
 const G1 = '00000000-0000-4000-8000-000000000001'; // trains today
 const G2 = '00000000-0000-4000-8000-000000000002'; // trains today
 const G3 = '00000000-0000-4000-8000-000000000003'; // not today
+const G4 = '00000000-0000-4000-8000-000000000004'; // another branch
+const B1 = '00000000-0000-4000-8000-0000000000b1';
+const B2 = '00000000-0000-4000-8000-0000000000b2';
 
 const groups: QuickRosterGroup[] = [
-  { id: G1, name: 'U10', trainsToday: true, todayTimes: ['17:00-18:30'] },
-  { id: G2, name: 'U12', trainsToday: true, todayTimes: ['18:30-20:00'] },
-  { id: G3, name: 'U14', trainsToday: false, todayTimes: [] },
+  { id: G1, name: 'U10', branchId: B1, trainsToday: true, todayTimes: ['17:00-18:30'] },
+  { id: G2, name: 'U12', branchId: B1, trainsToday: true, todayTimes: ['18:30-20:00'] },
+  { id: G3, name: 'U14', branchId: B1, trainsToday: false, todayTimes: [] },
+  { id: G4, name: 'Zayed U12', branchId: B2, trainsToday: true, todayTimes: ['17:00-18:30'] },
 ];
 
-const player = (id: string, groupIds: string[], today: QuickRosterPlayer['today'] = null) => ({
+const player = (
+  id: string,
+  groupIds: string[],
+  today: QuickRosterPlayer['today'] = null,
+  branchIds: string[] = [B1],
+) => ({
   id,
   name: `Player ${id}`,
   photoUrl: null,
+  branchIds,
   groupIds,
   today,
 });
@@ -84,6 +96,15 @@ describe('branch-wide quick attendance rules', () => {
       marks: { a: 'LATE', b: 'PRESENT' },
       groups: { a: G1 },
     });
+  });
+
+  it("offers only the groups of the player's branches, and ignores a choice outside them", () => {
+    const local = player('x', []);
+    expect(groupOptionsFor(local, groups).map((g) => g.id)).toEqual([G1, G2, G3]);
+    const both = player('y', [], null, [B1, B2]);
+    expect(groupOptionsFor(both, groups).map((g) => g.id)).toEqual([G1, G2, G3, G4]);
+    expect(groupForPlayer(local, groups, { marks: {}, groups: { x: G4 } })).toBeNull();
+    expect(groupForPlayer(both, groups, { marks: {}, groups: { y: G4 } })).toBe(G4);
   });
 
   it('finds names regardless of Arabic letter forms and case', () => {

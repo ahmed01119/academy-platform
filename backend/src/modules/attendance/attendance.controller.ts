@@ -33,7 +33,6 @@ import {
   OfflineAttendanceBatchSyncRequestSchema,
   QuickAddPlayerRequestSchema,
   QuickAttendanceFinishRequestSchema,
-  QuickRosterQuerySchema,
   SessionQuerySchema,
   StartTimetableSessionRequestSchema,
   UuidParamSchema,
@@ -57,14 +56,13 @@ export class AttendanceController {
     @Inject(QuickAttendanceService) private readonly quickService: QuickAttendanceService,
   ) {}
 
-  /** Branch-wide quick attendance (owner decision 2026-12-28): every player of the branch, today's groups. */
+  /** Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch, today's groups. */
   @Get('quick/roster')
   @RequirePermissions(Permission.ATTENDANCE_MARK)
-  async quickRoster(@Query() query: unknown, @Req() req: Request) {
-    const dto = QuickRosterQuerySchema.parse(query);
+  async quickRoster(@Req() req: Request) {
     const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
       .tenantContext;
-    return this.quickService.roster(tenantContext, dto);
+    return this.quickService.roster(tenantContext);
   }
 
   /** A new player registered while taking quick attendance (coaches too, on this screen only). */

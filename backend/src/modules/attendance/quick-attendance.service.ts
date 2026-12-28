@@ -14,7 +14,6 @@ import {
   type QuickAttendanceFinishResponse,
   type QuickAttendanceStatus,
   type QuickRosterPlayer,
-  type QuickRosterQuery,
   type QuickRosterResponse,
   type TenantContext,
 } from '@academy/shared';
@@ -38,6 +37,15 @@ const MARKED = new Set(['PRESENT', 'LATE', 'ABSENT', 'EXCUSED']);
 const UNSCHEDULED_SESSION_MINUTES = 90;
 
 type Occurrence = Pick<GroupOccurrence, 'startTime' | 'endTime' | 'status'>;
+
+/**
+ * The context used on this screen: academy-wide, so a coach (normally pinned to his branch) can register and mark
+ * players of every branch here, and only here (owner decision 2026-12-28).
+ */
+export function academyWideContext(tenantContext: TenantContext): TenantContext {
+  const { branchId: _branchId, ...rest } = tenantContext;
+  return rest;
+}
 
 /** HH:MM now in the academy's time zone. */
 export function clockNow(timeZone: string, now: Date = new Date()): string {
@@ -82,11 +90,12 @@ export function pickOccurrence<T extends Occurrence>(
 }
 
 /**
- * Branch-wide quick attendance (owner decision 2026-12-28): every player of the branch on one list; finishing splits
- * the marks by group into each group's session of today (the timetable slot's time, else the time it was taken), and
- * a group's members who were not marked are recorded absent. Available any time today on this screen; the per-session
- * sheet keeps its 15-minute window. Coaches may also register a new player here (into their branch and the chosen
- * group), and nowhere else.
+ * Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch on one list, for everyone
+ * who takes attendance (a coach too, beyond his own branch on this screen only); finishing splits the marks by group
+ * into each group's session of today (the timetable slot's time, else the session already held today, else the time
+ * it was taken), and a group's members who were not marked are recorded absent. A player is recorded only in a group
+ * of a branch he is enrolled in. Available any time today on this screen; the per-session sheet keeps its 15-minute
+ * window. A new player may be registered here by anyone who takes attendance (coaches nowhere else).
  */
 @Injectable()
 export class QuickAttendanceService {
@@ -97,10 +106,7 @@ export class QuickAttendanceService {
     @Inject(GroupsService) private readonly groupsService: GroupsService,
   ) {}
 
-  async roster(
-    tenantContext: TenantContext,
-    query: QuickRosterQuery,
-  ): Promise<QuickRosterResponse> {
+  async roster(tenantContext: TenantContext): Promise<QuickRosterResponse> {
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
@@ -110,46 +116,42 @@ export class QuickAttendanceService {
         const day = new Date(`${today}T00:00:00Z`);
 
         const branches = await tx.branch.findMany({
-          where: {
-            tenantId,
-            status: 'ACTIVE',
-            ...(tenantContext.branchId ? { id: tenantContext.branchId } : {}),
-          },
+          where: { tenantId, status: 'ACTIVE' },
           select: { id: true, name: true },
           orderBy: { createdAt: 'asc' },
         });
-        const branch =
-          branches.find((b) => b.id === (tenantContext.branchId ?? query.branchId)) ?? branches[0];
-        if (!branch) {
-          throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'No active branch' });
-        }
+        const branchIds = branches.map((b) => b.id);
 
         const [groups, players, sessions] = await Promise.all([
           tx.trainingGroup.findMany({
-            where: { tenantId, branchId: branch.id, status: 'ACTIVE' },
-            select: { id: true, name: true, schedules: true },
+            where: { tenantId, branchId: { in: branchIds }, status: 'ACTIVE' },
+            select: { id: true, name: true, branchId: true, schedules: true },
             orderBy: { name: 'asc' },
           }),
           tx.player.findMany({
             where: {
               tenantId,
               status: 'ACTIVE',
-              enrollments: { some: { branchId: branch.id, status: 'ACTIVE' } },
+              enrollments: { some: { branchId: { in: branchIds }, status: 'ACTIVE' } },
             },
             select: {
               id: true,
               firstName: true,
               lastName: true,
               photoUrl: true,
+              enrollments: {
+                where: { status: 'ACTIVE', branchId: { in: branchIds } },
+                select: { branchId: true },
+              },
               groupMemberships: {
-                where: { status: 'ACTIVE', group: { branchId: branch.id, status: 'ACTIVE' } },
-                select: { groupId: true },
+                where: { status: 'ACTIVE', group: { status: 'ACTIVE' } },
+                select: { groupId: true, group: { select: { branchId: true } } },
               },
             },
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
           }),
           tx.attendanceSession.findMany({
-            where: { tenantId, branchId: branch.id, sessionDate: day, groupId: { not: null } },
+            where: { tenantId, sessionDate: day, groupId: { not: null } },
             select: {
               groupId: true,
               updatedAt: true,
@@ -182,24 +184,29 @@ export class QuickAttendanceService {
 
         return {
           date: today,
-          branch,
           branches,
           groups: groups.map((g) => {
             const slots = occurrences.get(g.id) ?? [];
             return {
               id: g.id,
               name: g.name,
+              branchId: g.branchId,
               trainsToday: slots.length > 0,
               todayTimes: slots.map((o) => `${o.startTime}-${o.endTime}`),
             };
           }),
           players: players.map((p): QuickRosterPlayer => {
             const mark = todayMark.get(p.id);
+            const enrolledIn = new Set(p.enrollments.map((e) => e.branchId));
             return {
               id: p.id,
               name: `${p.firstName} ${p.lastName}`.trim(),
               photoUrl: p.photoUrl,
-              groupIds: p.groupMemberships.map((m) => m.groupId),
+              branchIds: [...enrolledIn],
+              // Only groups of branches he is enrolled in can take his marks.
+              groupIds: p.groupMemberships
+                .filter((m) => enrolledIn.has(m.group.branchId))
+                .map((m) => m.groupId),
               today: mark ? { groupId: mark.groupId, status: mark.status } : null,
             };
           }),
@@ -210,18 +217,14 @@ export class QuickAttendanceService {
 
   /**
    * Registers a new player from the quick attendance screen: the regular registration (guardian, branch enrollment,
-   * audit) followed by joining the chosen group. Coaches are allowed here only (owner decision 2026-12-28).
+   * audit) in the chosen group's branch, followed by joining the group. Everyone who takes attendance may do it here,
+   * in any branch (owner decision 2026-12-28); coaches nowhere else.
    */
   async addPlayer(
     tenantContext: TenantContext,
     dto: QuickAddPlayerRequest,
   ): Promise<QuickRosterPlayer> {
-    if (tenantContext.branchId && tenantContext.branchId !== dto.branchId) {
-      throw new ForbiddenException({
-        code: ErrorCode.FORBIDDEN,
-        message: 'Access restricted to your assigned branch',
-      });
-    }
+    const academyWide = academyWideContext(tenantContext);
 
     // Check the group before creating anything, so a full or foreign group never leaves a player without a group.
     const group = await this.prisma.withTenantTransaction(
@@ -238,10 +241,10 @@ export class QuickAttendanceService {
             _count: { select: { members: { where: { status: 'ACTIVE' } } } },
           },
         });
-        if (!g || g.status !== 'ACTIVE' || g.branchId !== dto.branchId) {
+        if (!g || g.status !== 'ACTIVE') {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
-            message: 'Training group not found in this branch',
+            message: 'Training group not found or inactive',
           });
         }
         if (g.capacity !== null && g._count.members >= g.capacity) {
@@ -256,7 +259,7 @@ export class QuickAttendanceService {
     );
 
     const [guardianFirst, ...guardianRest] = dto.guardianName.trim().split(/\s+/);
-    const created = await this.playersService.createPlayer(tenantContext, {
+    const created = await this.playersService.createPlayer(academyWide, {
       firstName: dto.firstName,
       lastName: dto.lastName,
       gender: dto.gender,
@@ -271,16 +274,17 @@ export class QuickAttendanceService {
         phone: dto.guardianPhone,
         isPrimary: true,
       },
-      initialBranchId: dto.branchId,
+      initialBranchId: group.branchId,
       sport: group.sport as CreatePlayerRequest['sport'],
     });
 
-    await this.groupsService.assignPlayer(tenantContext, group.id, { playerId: created.id });
+    await this.groupsService.assignPlayer(academyWide, group.id, { playerId: created.id });
 
     return {
       id: created.id,
       name: `${created.firstName} ${created.lastName}`.trim(),
       photoUrl: created.photoUrl ?? null,
+      branchIds: [group.branchId],
       groupIds: [group.id],
       today: null,
     };
@@ -290,13 +294,6 @@ export class QuickAttendanceService {
     tenantContext: TenantContext,
     dto: QuickAttendanceFinishRequest,
   ): Promise<QuickAttendanceFinishResponse> {
-    if (tenantContext.branchId && tenantContext.branchId !== dto.branchId) {
-      throw new ForbiddenException({
-        code: ErrorCode.FORBIDDEN,
-        message: 'Access restricted to your assigned branch',
-      });
-    }
-
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
@@ -317,37 +314,37 @@ export class QuickAttendanceService {
 
         const groupIds = [...new Set([...marks.values()].map((m) => m.groupId))];
         const groups = await tx.trainingGroup.findMany({
-          where: { tenantId, id: { in: groupIds }, branchId: dto.branchId, status: 'ACTIVE' },
+          where: { tenantId, id: { in: groupIds }, status: 'ACTIVE' },
           include: {
+            branch: { select: { name: true, status: true } },
             schedules: true,
             coaches: { select: { coachUserId: true, isHeadCoach: true } },
             members: { where: { status: 'ACTIVE' }, select: { playerId: true } },
           },
         });
-        if (groups.length !== groupIds.length) {
+        if (groups.length !== groupIds.length || groups.some((g) => g.branch.status !== 'ACTIVE')) {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
-            message: 'Every mark needs an active group of this branch',
+            message: 'Every mark needs an active group of an active branch',
           });
         }
 
+        // A player is recorded only in a group of a branch he is enrolled in (reports and fees follow the branch).
+        const branchOfGroup = new Map(groups.map((g) => [g.id, g.branchId]));
         const playerIds = [...marks.keys()];
         const enrolled = await tx.playerEnrollment.findMany({
-          where: {
-            tenantId,
-            branchId: dto.branchId,
-            status: 'ACTIVE',
-            playerId: { in: playerIds },
-          },
-          select: { playerId: true },
+          where: { tenantId, status: 'ACTIVE', playerId: { in: playerIds } },
+          select: { playerId: true, branchId: true },
         });
-        const enrolledIds = new Set(enrolled.map((e) => e.playerId));
-        const outside = playerIds.filter((id) => !enrolledIds.has(id));
+        const enrolledPairs = new Set(enrolled.map((e) => `${e.playerId}|${e.branchId}`));
+        const outside = playerIds.filter(
+          (id) => !enrolledPairs.has(`${id}|${branchOfGroup.get(marks.get(id)!.groupId)}`),
+        );
         if (outside.length > 0) {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
             message:
-              'اللاعب غير مسجل بنشاط في هذا الفرع (Player is not actively enrolled in this branch)',
+              'اللاعب غير مسجل بنشاط في فرع هذه المجموعة (Player is not actively enrolled in the group branch)',
             details: { playerIds: outside },
           });
         }
@@ -498,9 +495,11 @@ export class QuickAttendanceService {
             sessionId: session.id,
             groupId: group.id,
             groupName: group.name,
+            branchName: group.branch.name,
             startTime: session.startTime,
             endTime: session.endTime,
             created,
+            canOpenSheet: !tenantContext.branchId || tenantContext.branchId === group.branchId,
             present: counts.PRESENT,
             late: counts.LATE,
             absent: counts.ABSENT,

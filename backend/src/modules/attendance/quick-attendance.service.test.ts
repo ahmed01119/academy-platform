@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import type { GroupOccurrenceStatus, TenantContext } from '@academy/shared';
 import {
   QuickAttendanceService,
@@ -17,6 +17,7 @@ const BRANCH = '00000000-0000-4000-8000-000000000311';
 const OTHER_BRANCH = '00000000-0000-4000-8000-000000000312';
 const G_TODAY = '00000000-0000-4000-8000-000000000321'; // trains today 17:00-19:00
 const G_FREE = '00000000-0000-4000-8000-000000000322'; // no slot today
+const G_OTHER = '00000000-0000-4000-8000-000000000323'; // another branch, no slot today
 const COACH = '00000000-0000-4000-8000-000000000341';
 const P1 = '00000000-0000-4000-8000-000000000351';
 const P2 = '00000000-0000-4000-8000-000000000352';
@@ -69,6 +70,7 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
       id: G_TODAY,
       name: 'U12',
       branchId: BRANCH,
+      branch: { name: 'Nasr City', status: 'ACTIVE' },
       sport: 'FOOTBALL',
       status: 'ACTIVE',
       coaches: [{ coachUserId: 'other-coach', isHeadCoach: true }],
@@ -88,6 +90,18 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
       id: G_FREE,
       name: 'U14',
       branchId: BRANCH,
+      branch: { name: 'Nasr City', status: 'ACTIVE' },
+      sport: 'FOOTBALL',
+      status: 'ACTIVE',
+      coaches: [],
+      schedules: [],
+      members: [],
+    },
+    {
+      id: G_OTHER,
+      name: 'Zayed U12',
+      branchId: OTHER_BRANCH,
+      branch: { name: 'Sheikh Zayed', status: 'ACTIVE' },
       sport: 'FOOTBALL',
       status: 'ACTIVE',
       coaches: [],
@@ -110,7 +124,13 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
         ),
       },
       playerEnrollment: {
-        findMany: vi.fn().mockResolvedValue([P1, P2, P3, P4].map((playerId) => ({ playerId }))),
+        // P1-P4 are enrolled in the coach's branch; P4 also in the other branch.
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            ...[P1, P2, P3, P4].map((playerId) => ({ playerId, branchId: BRANCH })),
+            { playerId: P4, branchId: OTHER_BRANCH },
+          ]),
       },
       scheduleException: { findMany: vi.fn().mockResolvedValue([]) },
       attendanceSession: {
@@ -157,7 +177,6 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
 
   it('splits the marks by group, uses the timetable time, records unmarked members absent', async () => {
     const res = await service.finish(coach, {
-      branchId: BRANCH,
       date: TODAY,
       marks: [
         { playerId: P1, groupId: G_TODAY, status: 'PRESENT' },
@@ -210,7 +229,6 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
       checkInTime: null,
     });
     const res = await service.finish(coach, {
-      branchId: BRANCH,
       date: TODAY,
       marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
     });
@@ -223,28 +241,19 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
     expect(records.find((r) => r.id === 'old')?.status).toBe('EXCUSED');
   });
 
-  it('refuses another day, another branch, a session closed by staff and players outside the branch', async () => {
+  it('refuses another day, a player outside the group branch and a session closed by staff', async () => {
     await expect(
       service.finish(coach, {
-        branchId: BRANCH,
         date: '2026-12-09',
         marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      service.finish(coach, {
-        branchId: OTHER_BRANCH,
-        date: TODAY,
-        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
 
-    tx.playerEnrollment.findMany.mockResolvedValueOnce([]);
+    // P1 is not enrolled in the other branch, so he cannot be recorded in its group.
     await expect(
       service.finish(coach, {
-        branchId: BRANCH,
         date: TODAY,
-        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+        marks: [{ playerId: P1, groupId: G_OTHER, status: 'PRESENT' }],
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
 
@@ -258,16 +267,34 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
     });
     await expect(
       service.finish(coach, {
-        branchId: BRANCH,
         date: TODAY,
         marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('lets a coach record a group of another branch (owner decision 2026-12-28) without opening its sheet', async () => {
+    const res = await service.finish(coach, {
+      date: TODAY,
+      marks: [{ playerId: P4, groupId: G_OTHER, status: 'PRESENT' }],
+    });
+    expect(res.sessions).toEqual([
+      expect.objectContaining({
+        groupId: G_OTHER,
+        branchName: 'Sheikh Zayed',
+        present: 1,
+        canOpenSheet: false,
+      }),
+    ]);
+    const own = await service.finish(coach, {
+      date: TODAY,
+      marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+    });
+    expect(own.sessions[0]).toMatchObject({ canOpenSheet: true, branchName: 'Nasr City' });
+  });
+
   it('does not record absent a member of two groups who trained with his other group', async () => {
     const res = await service.finish(coach, {
-      branchId: BRANCH,
       date: TODAY,
       marks: [
         { playerId: P1, groupId: G_TODAY, status: 'PRESENT' },
@@ -285,11 +312,10 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
     expect(res.sessions.find((s) => s.groupId === G_FREE)).toMatchObject({ present: 1 });
   });
 
-  it('refuses a group of another branch', async () => {
+  it('refuses an inactive or unknown group', async () => {
     tx.trainingGroup.findMany.mockResolvedValueOnce([]);
     await expect(
       service.finish(coach, {
-        branchId: BRANCH,
         date: TODAY,
         marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
       }),
@@ -325,7 +351,6 @@ describe('QuickAttendanceService.addPlayer', () => {
       groupsService as unknown as GroupsService,
     );
     const res = await service.addPlayer(coach, {
-      branchId: BRANCH,
       groupId: G_TODAY,
       firstName: 'Omar',
       lastName: 'Ali',
@@ -338,6 +363,7 @@ describe('QuickAttendanceService.addPlayer', () => {
       id: P4,
       name: 'Omar Ali',
       photoUrl: null,
+      branchIds: [BRANCH],
       groupIds: [G_TODAY],
       today: null,
     });
@@ -350,10 +376,16 @@ describe('QuickAttendanceService.addPlayer', () => {
     });
     // No sign-in accounts are ever created from this screen.
     expect(dto.playerAccount).toBeUndefined();
-    expect(groupsService.assignPlayer).toHaveBeenCalledWith(coach, G_TODAY, { playerId: P4 });
+    // Academy-wide on this screen: the coach's branch pin is lifted for the registration and the group join.
+    expect(players.createPlayer.mock.calls[0]![0]).not.toHaveProperty('branchId');
+    expect(groupsService.assignPlayer).toHaveBeenCalledWith(
+      expect.not.objectContaining({ branchId: expect.anything() }),
+      G_TODAY,
+      { playerId: P4 },
+    );
   });
 
-  it('checks the group before creating anyone (full group, other branch)', async () => {
+  it('checks the group before creating anyone (full group)', async () => {
     const full = {
       trainingGroup: {
         findUnique: vi.fn().mockResolvedValue({
@@ -374,7 +406,6 @@ describe('QuickAttendanceService.addPlayer', () => {
       { assignPlayer: vi.fn() } as unknown as GroupsService,
     );
     const dto = {
-      branchId: BRANCH,
       groupId: G_TODAY,
       firstName: 'Omar',
       lastName: 'Ali',
@@ -383,9 +414,6 @@ describe('QuickAttendanceService.addPlayer', () => {
       guardianPhone: '01012345678',
     };
     await expect(service.addPlayer(coach, dto)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      service.addPlayer(coach, { ...dto, branchId: OTHER_BRANCH }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(players.createPlayer).not.toHaveBeenCalled();
   });
 });

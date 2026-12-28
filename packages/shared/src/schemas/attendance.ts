@@ -217,24 +217,20 @@ export const StartTimetableSessionRequestSchema = z.object({
 export type StartTimetableSessionRequest = z.infer<typeof StartTimetableSessionRequestSchema>;
 
 /*
- * Branch-wide quick attendance (owner decision 2026-12-28): one list of every player of the branch, marked in one go;
- * on finish the marks are split by group into each group's session of today, and a group's unmarked members are
- * recorded absent. Available any time today (this screen only; the per-session sheet keeps its 15-minute window).
+ * Academy-wide quick attendance (owner decisions 2026-12-28): one list of every player of every branch, for everyone
+ * who takes attendance, marked in one go; on finish the marks are split by group into each group's session of today,
+ * and a group's unmarked members are recorded absent. Available any time today (this screen only; the per-session
+ * sheet keeps its 15-minute window). A player is recorded only in a group of a branch he is enrolled in.
  */
 
 /** The status a player can be given on the quick attendance screen. */
 export const QuickAttendanceStatusSchema = z.enum(['PRESENT', 'LATE', 'ABSENT', 'EXCUSED']);
 export type QuickAttendanceStatus = z.infer<typeof QuickAttendanceStatusSchema>;
 
-export const QuickRosterQuerySchema = z.object({
-  /** Owner / admin pick the branch; a coach is always on his own branch. */
-  branchId: z.string().uuid().optional(),
-});
-export type QuickRosterQuery = z.infer<typeof QuickRosterQuerySchema>;
-
 export const QuickRosterGroupSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
+  branchId: z.string().uuid(),
   /** The group has a timetable session (not cancelled) today. */
   trainsToday: z.boolean(),
   /** Today's timetable times, e.g. "17:00-18:30". */
@@ -246,6 +242,8 @@ export const QuickRosterPlayerSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
   photoUrl: z.string().nullable(),
+  /** The branches the player is actively enrolled in: his marks can go to their groups only. */
+  branchIds: z.array(z.string().uuid()),
   /** The groups the player is an active member of (may be empty). */
   groupIds: z.array(z.string().uuid()),
   /** What was already recorded for him today on this screen or a session sheet, so the screen resumes from it. */
@@ -260,17 +258,15 @@ export type QuickRosterPlayer = z.infer<typeof QuickRosterPlayerSchema>;
 
 export const QuickRosterResponseSchema = z.object({
   date: z.string(),
-  branch: z.object({ id: z.string().uuid(), name: z.string() }),
-  /** Branches the user may switch to (one for a coach). */
   branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   groups: z.array(QuickRosterGroupSchema),
   players: z.array(QuickRosterPlayerSchema),
 });
 export type QuickRosterResponse = z.infer<typeof QuickRosterResponseSchema>;
 
-/** A new player registered from the quick attendance screen (coaches too, owner decision 2026-12-28). */
+/** A new player registered from the quick attendance screen (everyone who takes attendance, owner decision 2026-12-28). */
 export const QuickAddPlayerRequestSchema = z.object({
-  branchId: z.string().uuid(),
+  /** The player is enrolled in this group's branch and joins the group. */
   groupId: z.string().uuid(),
   firstName: z.string().trim().min(2, 'First name must be at least 2 characters').max(50),
   lastName: z.string().trim().min(2, 'Last name must be at least 2 characters').max(50),
@@ -283,7 +279,6 @@ export const QuickAddPlayerRequestSchema = z.object({
 export type QuickAddPlayerRequest = z.infer<typeof QuickAddPlayerRequestSchema>;
 
 export const QuickAttendanceFinishRequestSchema = z.object({
-  branchId: z.string().uuid(),
   /** Must be today in the academy's timezone. */
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   marks: z
@@ -306,9 +301,12 @@ export const QuickAttendanceFinishResponseSchema = z.object({
       sessionId: z.string().uuid(),
       groupId: z.string().uuid(),
       groupName: z.string(),
+      branchName: z.string(),
       startTime: z.string(),
       endTime: z.string(),
       created: z.boolean(),
+      /** False when the user's role cannot open this session's sheet (a coach, for another branch). */
+      canOpenSheet: z.boolean(),
       present: z.number(),
       late: z.number(),
       absent: z.number(),

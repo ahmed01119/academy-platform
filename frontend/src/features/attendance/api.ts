@@ -78,10 +78,9 @@ export const attendanceApi = {
     });
   },
 
-  /** Branch-wide quick attendance (owner decision 2026-12-28): every player of the branch and today's groups. */
-  async quickRoster(branchId?: string): Promise<QuickRosterResponse> {
-    const qs = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
-    return request(`/attendance/quick/roster${qs}`, { method: 'GET', skipCache: true });
+  /** Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch, today's groups. */
+  async quickRoster(): Promise<QuickRosterResponse> {
+    return request('/attendance/quick/roster', { method: 'GET', skipCache: true });
   },
 
   /** Registers a new player from the quick attendance screen and adds him to the chosen group. */
