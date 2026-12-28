@@ -1,0 +1,681 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  CheckCheck,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import {
+  Permission,
+  type QuickAttendanceFinishResponse,
+  type QuickAttendanceStatus,
+  type QuickRosterResponse,
+} from '@academy/shared';
+import { useAuth } from '@/contexts/auth-context';
+import { useLocale } from '@/contexts/locale-context';
+import { useAccessGuard } from '@/hooks/useAccessGuard';
+import type { AccessRule } from '@/lib/auth/access-rules';
+import { apiClient } from '@/api/client';
+import { getErrorMessage } from '@/lib/http/api-error';
+import { AppShell } from '@/components/layout/AppShell';
+import { EmptyState, ErrorState, Modal, PageHeader, useToast } from '@/components/ui';
+import { PageSkeleton } from '@/components/ui/skeleton';
+import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
+import {
+  buildFinishPlan,
+  clearDraft,
+  draftKey,
+  groupForPlayer,
+  loadDraft,
+  matchesSearch,
+  mergeDraft,
+  previewFinish,
+  saveDraft,
+  type QuickDraft,
+} from '@/features/attendance/quick-roster';
+
+const PAGE_ACCESS: AccessRule = { anyOf: [Permission.ATTENDANCE_MARK] };
+const NO_GROUP = '__none__';
+
+const STATUS_BUTTONS: Array<{
+  status: QuickAttendanceStatus;
+  ar: string;
+  en: string;
+  icon: React.ElementType;
+  on: string;
+}> = [
+  {
+    status: 'PRESENT',
+    ar: 'حاضر',
+    en: 'Present',
+    icon: CheckCircle2,
+    on: 'bg-emerald-600 text-white border-emerald-600',
+  },
+  {
+    status: 'LATE',
+    ar: 'متأخر',
+    en: 'Late',
+    icon: Clock,
+    on: 'bg-amber-500 text-white border-amber-500',
+  },
+  {
+    status: 'ABSENT',
+    ar: 'غائب',
+    en: 'Absent',
+    icon: XCircle,
+    on: 'bg-rose-600 text-white border-rose-600',
+  },
+  {
+    status: 'EXCUSED',
+    ar: 'معذور',
+    en: 'Excused',
+    icon: ShieldCheck,
+    on: 'bg-sky-600 text-white border-sky-600',
+  },
+];
+
+/**
+ * Branch-wide quick attendance (owner decision 2026-12-28): every player of the branch on one list, marked in a tap,
+ * new players registered on the spot; "finish" splits the marks by group into each group's session of today and
+ * records a group's unmarked members absent. Marks stay on the device until then, so leaving to the player form and
+ * coming back keeps them, and the list reloads when the screen is shown again.
+ */
+export default function QuickBranchAttendancePage() {
+  const { user, activeTenant, isLoading } = useAuth();
+  const { locale } = useLocale();
+  const isAr = locale === 'ar';
+  const { toast } = useToast();
+  useAccessGuard(PAGE_ACCESS, {
+    onForbidden: () =>
+      toast.error(
+        isAr
+          ? 'صلاحيات دورك لا تشمل تسجيل الحضور.'
+          : 'Your role does not include recording attendance.',
+      ),
+  });
+
+  const [branchId, setBranchId] = useState<string | undefined>(undefined);
+  const [roster, setRoster] = useState<QuickRosterResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<QuickDraft>({ marks: {}, groups: {} });
+  const [search, setSearch] = useState('');
+  const [groupFilter, setGroupFilter] = useState<string>('');
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [result, setResult] = useState<QuickAttendanceFinishResponse | null>(null);
+
+  const tenantId = activeTenant?.tenantId ?? '';
+  const storageKey = roster ? draftKey(tenantId, roster.branch.id, roster.date) : null;
+
+  const load = useCallback(
+    async (opts: { keepDraft?: boolean } = {}) => {
+      try {
+        const res = await apiClient.attendance.quickRoster(branchId);
+        setRoster(res);
+        setLoadError(null);
+        const key = draftKey(tenantId, res.branch.id, res.date);
+        setDraft((prev) =>
+          mergeDraft(
+            res.players,
+            opts.keepDraft ? { marks: prev.marks, groups: prev.groups } : loadDraft(key),
+          ),
+        );
+      } catch (err) {
+        setLoadError(
+          getErrorMessage(err, isAr ? 'تعذر تحميل اللاعيبة' : 'Could not load the players'),
+        );
+      }
+    },
+    [branchId, tenantId, isAr],
+  );
+
+  useEffect(() => {
+    if (user && activeTenant) void load();
+  }, [user, activeTenant, load]);
+
+  // A player registered from the full form (another page or tab) shows up when the coach comes back.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void load({ keepDraft: true });
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (storageKey) saveDraft(storageKey, draft);
+  }, [storageKey, draft]);
+
+  const groups = useMemo(() => roster?.groups ?? [], [roster]);
+  const players = useMemo(() => roster?.players ?? [], [roster]);
+  const groupName = useCallback(
+    (id: string) => groups.find((g) => g.id === id)?.name ?? '',
+    [groups],
+  );
+
+  const visible = useMemo(
+    () =>
+      players.filter(
+        (p) =>
+          matchesSearch(p.name, search) &&
+          (!groupFilter ||
+            (groupFilter === NO_GROUP
+              ? p.groupIds.length === 0
+              : p.groupIds.includes(groupFilter))),
+      ),
+    [players, search, groupFilter],
+  );
+
+  const plan = useMemo(() => buildFinishPlan(players, groups, draft), [players, groups, draft]);
+  const markedCount = Object.keys(draft.marks).filter((id) =>
+    players.some((p) => p.id === id),
+  ).length;
+
+  const mark = (playerId: string, status: QuickAttendanceStatus) =>
+    setDraft((prev) => {
+      const marks = { ...prev.marks };
+      if (marks[playerId] === status) delete marks[playerId];
+      else marks[playerId] = status;
+      return { ...prev, marks };
+    });
+
+  const chooseGroup = (playerId: string, groupId: string) =>
+    setDraft((prev) => ({ ...prev, groups: { ...prev.groups, [playerId]: groupId } }));
+
+  const markAllVisiblePresent = () =>
+    setDraft((prev) => {
+      const marks = { ...prev.marks };
+      for (const p of visible) if (!marks[p.id]) marks[p.id] = 'PRESENT';
+      return { ...prev, marks };
+    });
+
+  const addPlayer = async (
+    values: Parameters<React.ComponentProps<typeof QuickNewPlayerModal>['onSubmit']>[0],
+    groupId: string,
+  ) => {
+    if (!roster) return;
+    try {
+      const created = await apiClient.attendance.quickAddPlayer({
+        branchId: roster.branch.id,
+        groupId,
+        firstName: values.firstName.trim(),
+        lastName: values.lastName.trim(),
+        gender: values.gender,
+        birthYear: values.birthYear.trim() ? parseInt(values.birthYear.trim(), 10) : null,
+        jerseyNumber: values.jerseyNumber.trim() ? parseInt(values.jerseyNumber.trim(), 10) : null,
+        guardianName: values.guardianName.trim(),
+        guardianPhone: values.guardianPhone.trim(),
+      });
+      setRoster((prev) =>
+        prev
+          ? {
+              ...prev,
+              players: [...prev.players, created].sort((a, b) => a.name.localeCompare(b.name)),
+            }
+          : prev,
+      );
+      setDraft((prev) => ({
+        marks: { ...prev.marks, [created.id]: 'PRESENT' },
+        groups: { ...prev.groups, [created.id]: groupId },
+      }));
+      setIsAddOpen(false);
+      toast.success(
+        isAr ? `اتسجل ${created.name} واتحضر` : `${created.name} registered and marked present`,
+      );
+    } catch (err) {
+      throw new Error(
+        getErrorMessage(err, isAr ? 'تعذر تسجيل اللاعب' : 'Could not register the player'),
+      );
+    }
+  };
+
+  const finish = async () => {
+    if (!roster) return;
+    setFinishing(true);
+    try {
+      const res = await apiClient.attendance.quickFinish({
+        branchId: roster.branch.id,
+        date: roster.date,
+        marks: plan.marks,
+      });
+      if (storageKey) clearDraft(storageKey);
+      setResult(res);
+      setIsConfirmOpen(false);
+      // The per-group summary is at the top of the page: bring it into view.
+      document.querySelector('[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' });
+      toast.success(
+        isAr
+          ? `اتحفظ التحضير في ${res.sessions.length} ${res.sessions.length === 1 ? 'حصة' : 'حصص'}`
+          : `Attendance saved in ${res.sessions.length} session${res.sessions.length === 1 ? '' : 's'}`,
+      );
+      void load({ keepDraft: false });
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, isAr ? 'تعذر حفظ التحضير' : 'Could not save the attendance'),
+      );
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  if (isLoading || !user || (!roster && !loadError)) {
+    return (
+      <AppShell>
+        <PageSkeleton variant="list" />
+      </AppShell>
+    );
+  }
+
+  if (!roster) {
+    return (
+      <AppShell>
+        <ErrorState
+          message={loadError ?? (isAr ? 'تعذر تحميل اللاعيبة' : 'Could not load the players')}
+          onRetry={() => void load()}
+        />
+      </AppShell>
+    );
+  }
+
+  const preview = previewFinish(players, groups, plan);
+  const defaultGroupForNew =
+    groupFilter && groupFilter !== NO_GROUP
+      ? groupFilter
+      : (groups.find((g) => g.trainsToday)?.id ?? undefined);
+
+  return (
+    <AppShell>
+      <div className="space-y-5 pb-28">
+        <PageHeader
+          title={isAr ? 'الحضور السريع' : 'Quick attendance'}
+          description={
+            isAr
+              ? `كل لاعيبة ${roster.branch.name} في قايمة واحدة. لما تخلص، كل لاعب بيتسجل في حصة مجموعته النهارده.`
+              : `Every player of ${roster.branch.name} on one list. When you finish, each player is recorded in his group's session of today.`
+          }
+          icon={Zap}
+          actions={
+            <button
+              type="button"
+              id="btn-quick-add-player"
+              onClick={() => setIsAddOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
+            >
+              <UserPlus className="h-4 w-4" />
+              {isAr ? 'لاعب جديد' : 'New player'}
+            </button>
+          }
+        />
+
+        {result && (
+          <section
+            aria-labelledby="quick-result-title"
+            className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3"
+          >
+            <h2
+              id="quick-result-title"
+              className="flex items-center gap-2 text-sm font-bold text-(--text-main)"
+            >
+              <CheckCheck className="h-5 w-5 text-emerald-600" />
+              {isAr ? 'اتحفظ التحضير' : 'Attendance saved'}
+            </h2>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {result.sessions.map((s) => (
+                <li
+                  key={s.sessionId}
+                  className="rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-3 text-xs flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-(--text-main) truncate">{s.groupName}</div>
+                    <div className="text-(--text-muted)">
+                      <bdi>
+                        {s.startTime} - {s.endTime}
+                      </bdi>
+                      {' · '}
+                      {isAr
+                        ? `${s.present} حاضر · ${s.late} متأخر · ${s.absent} غائب${s.excused ? ` · ${s.excused} معذور` : ''}`
+                        : `${s.present} present · ${s.late} late · ${s.absent} absent${s.excused ? ` · ${s.excused} excused` : ''}`}
+                    </div>
+                  </div>
+                  <Link
+                    href={`/attendance/sessions/${s.sessionId}`}
+                    className="shrink-0 rounded-lg border border-(--border-subtle) px-2.5 py-1.5 font-semibold text-(--accent-primary) hover:border-(--accent-primary)"
+                  >
+                    {isAr ? 'الكشف' : 'Sheet'}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => setResult(null)}
+              className="text-xs font-semibold text-(--text-muted) hover:text-(--text-main)"
+            >
+              {isAr ? 'إخفاء' : 'Dismiss'}
+            </button>
+          </section>
+        )}
+
+        {/* Filters */}
+        <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-3 space-y-3 shadow-sm">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <label className="relative flex-1">
+              <span className="sr-only">{isAr ? 'دور على لاعب' : 'Search players'}</span>
+              <Search className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 h-4 w-4 text-(--text-muted)" />
+              <input
+                id="quick-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={isAr ? 'دور على لاعب بالاسم' : 'Search by name'}
+                className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) ps-9 pe-3 py-2.5 text-sm text-(--text-main) outline-none focus:border-(--accent-primary)"
+              />
+            </label>
+            {roster.branches.length > 1 && (
+              <select
+                aria-label={isAr ? 'الفرع' : 'Branch'}
+                value={roster.branch.id}
+                onChange={(e) => {
+                  setBranchId(e.target.value);
+                  setRoster(null);
+                }}
+                className="rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-2.5 text-sm text-(--text-main) outline-none"
+              >
+                {roster.branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div
+            className="flex gap-2 overflow-x-auto pb-1"
+            role="group"
+            aria-label={isAr ? 'المجموعات' : 'Groups'}
+          >
+            {[
+              { id: '', name: isAr ? 'الكل' : 'All', trainsToday: false },
+              ...groups,
+              { id: NO_GROUP, name: isAr ? 'بدون مجموعة' : 'No group', trainsToday: false },
+            ].map((g) => (
+              <button
+                key={g.id || 'all'}
+                type="button"
+                aria-pressed={groupFilter === g.id}
+                onClick={() => setGroupFilter(g.id)}
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  groupFilter === g.id
+                    ? 'border-(--accent-primary) bg-(--accent-primary) text-white'
+                    : 'border-(--border-subtle) bg-(--bg-surface-subtle) text-(--text-main) hover:border-(--accent-primary)'
+                }`}
+              >
+                {g.trainsToday && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                    title={isAr ? 'عندها حصة النهارده' : 'Trains today'}
+                  />
+                )}
+                {g.name}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-xs text-(--text-muted)">
+            <span>
+              {isAr ? `${visible.length} لاعب` : `${visible.length} players`}
+              {groups.some((g) => g.trainsToday) && (
+                <span className="ms-2 inline-flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {isAr ? 'عندها حصة النهارده' : 'trains today'}
+                </span>
+              )}
+            </span>
+            <span className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void load({ keepDraft: true })}
+                className="inline-flex items-center gap-1 font-semibold hover:text-(--text-main)"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {isAr ? 'تحديث' : 'Refresh'}
+              </button>
+              {visible.length > 0 && (
+                <button
+                  type="button"
+                  id="btn-quick-all-present"
+                  onClick={markAllVisiblePresent}
+                  className="inline-flex items-center gap-1 font-semibold text-emerald-600 hover:underline"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  {isAr ? 'حاضر للباقي' : 'Rest present'}
+                </button>
+              )}
+            </span>
+          </div>
+        </div>
+
+        {/* Players */}
+        {players.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title={isAr ? 'مفيش لاعيبة في الفرع لسه' : 'No players in this branch yet'}
+            description={
+              isAr
+                ? 'سجّل أول لاعب من زرار "لاعب جديد".'
+                : 'Register the first one with "New player".'
+            }
+          />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title={isAr ? 'مفيش لاعب بالاسم ده' : 'No player matches'}
+            description={
+              isAr
+                ? 'جرّب اسم تاني أو سجّله كلاعب جديد.'
+                : 'Try another name or register him as new.'
+            }
+          />
+        ) : (
+          <ul className="space-y-2" aria-label={isAr ? 'اللاعيبة' : 'Players'}>
+            {visible.map((p) => {
+              const status = draft.marks[p.id];
+              const groupId = groupForPlayer(p, groups, draft);
+              const needsGroup = Boolean(status) && !groupId;
+              return (
+                <li
+                  key={p.id}
+                  data-player-id={p.id}
+                  className={`rounded-2xl border bg-[var(--bg-surface)] p-3 shadow-sm transition-colors ${
+                    needsGroup
+                      ? 'border-amber-500/60'
+                      : status
+                        ? 'border-emerald-500/40'
+                        : 'border-(--border-subtle)'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--badge-bg) text-sm font-bold text-(--accent-primary)">
+                      {p.name.slice(0, 1)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-bold text-(--text-main)">{p.name}</div>
+                      <div className="flex flex-wrap gap-1 mt-0.5">
+                        {p.groupIds.length === 0 ? (
+                          <span className="text-[11px] text-(--text-muted)">
+                            {isAr ? 'بدون مجموعة' : 'No group'}
+                          </span>
+                        ) : (
+                          p.groupIds.map((id) => (
+                            <span
+                              key={id}
+                              className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                                status && groupId === id
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-(--bg-surface-subtle) text-(--text-muted)'
+                              }`}
+                            >
+                              {groupName(id)}
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-4 gap-1.5">
+                    {STATUS_BUTTONS.map((b) => {
+                      const Icon = b.icon;
+                      const on = status === b.status;
+                      return (
+                        <button
+                          key={b.status}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => mark(p.id, b.status)}
+                          className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                            on
+                              ? b.on
+                              : 'border-(--border-subtle) bg-(--bg-surface-subtle) text-(--text-muted) hover:text-(--text-main)'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                          {isAr ? b.ar : b.en}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {status && (needsGroup || p.groupIds.length !== 1) && (
+                    <label className="mt-2 flex items-center gap-2 text-xs">
+                      <span
+                        className={`shrink-0 font-semibold ${needsGroup ? 'text-amber-600' : 'text-(--text-muted)'}`}
+                      >
+                        {isAr ? 'اتمرن مع' : 'Trained with'}
+                      </span>
+                      <select
+                        value={groupId ?? ''}
+                        onChange={(e) => chooseGroup(p.id, e.target.value)}
+                        className="w-full rounded-lg border border-(--border-subtle) bg-(--bg-surface-subtle) px-2 py-1.5 text-xs text-(--text-main) outline-none"
+                      >
+                        <option value="">{isAr ? 'اختار المجموعة' : 'Choose a group'}</option>
+                        {groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                            {g.trainsToday ? (isAr ? ' (النهارده)' : ' (today)') : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Finish bar */}
+      <div className="sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 border-t border-(--border-app) bg-[var(--bg-base)]/95 px-4 sm:px-6 lg:px-8 py-3 backdrop-blur">
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-xs text-(--text-muted)">
+            <span className="font-bold text-(--text-main)">{markedCount}</span>
+            {isAr ? ` من ${players.length} اتحضّروا` : ` of ${players.length} marked`}
+            {plan.needGroup.length > 0 && (
+              <span className="block text-amber-600 font-semibold">
+                {isAr
+                  ? `${plan.needGroup.length} محتاجين تختار مجموعتهم`
+                  : `${plan.needGroup.length} need a group`}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            id="btn-quick-finish"
+            disabled={plan.marks.length === 0 || plan.needGroup.length > 0}
+            onClick={() => setIsConfirmOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <CheckCheck className="h-4 w-4" />
+            {isAr ? 'إنهاء التحضير' : 'Finish attendance'}
+          </button>
+        </div>
+      </div>
+
+      <Modal
+        isOpen={isConfirmOpen}
+        onClose={() => (finishing ? undefined : setIsConfirmOpen(false))}
+        size="md"
+        title={isAr ? 'إنهاء التحضير' : 'Finish attendance'}
+        description={
+          isAr
+            ? 'هيتسجل الحضور في حصة كل مجموعة النهارده. اللي في المجموعة ومتحضّرش هيتسجل غياب.'
+            : "Attendance goes into each group's session of today. Group members who weren't marked are recorded absent."
+        }
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsConfirmOpen(false)}
+              disabled={finishing}
+              className="rounded-xl border border-(--border-subtle) px-4 py-2 text-xs font-semibold text-(--text-main) disabled:opacity-50"
+            >
+              {isAr ? 'رجوع' : 'Back'}
+            </button>
+            <button
+              type="button"
+              id="btn-quick-confirm-finish"
+              onClick={() => void finish()}
+              disabled={finishing}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {finishing ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : isAr ? 'احفظ' : 'Save'}
+            </button>
+          </div>
+        }
+      >
+        <ul className="space-y-2">
+          {preview.map((g) => (
+            <li key={g.groupId} className="rounded-xl border border-(--border-subtle) p-3 text-xs">
+              <div className="font-bold text-(--text-main)">{g.groupName}</div>
+              <div className="text-(--text-muted) mt-0.5">
+                {isAr
+                  ? `${g.present} حاضر · ${g.late} متأخر · ${g.absent} غائب · ${g.excused} معذور`
+                  : `${g.present} present · ${g.late} late · ${g.absent} absent · ${g.excused} excused`}
+              </div>
+              {g.unmarkedMembers > 0 && (
+                <div className="text-rose-600 mt-0.5">
+                  {isAr
+                    ? `${g.unmarkedMembers} من المجموعة متحضّروش وهيتسجلوا غياب`
+                    : `${g.unmarkedMembers} unmarked members will be recorded absent`}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Modal>
+
+      <QuickNewPlayerModal
+        isOpen={isAddOpen}
+        onClose={() => setIsAddOpen(false)}
+        locale={isAr ? 'ar' : 'en'}
+        groups={groups}
+        defaultGroupId={defaultGroupForNew}
+        onSubmit={addPlayer}
+      />
+    </AppShell>
+  );
+}

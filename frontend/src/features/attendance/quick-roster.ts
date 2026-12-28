@@ -1,0 +1,180 @@
+import type {
+  QuickAttendanceFinishRequest,
+  QuickAttendanceStatus,
+  QuickRosterGroup,
+  QuickRosterPlayer,
+} from '@academy/shared';
+
+/*
+ * Branch-wide quick attendance (owner decision 2026-12-28): pure helpers for the screen, so the rules are tested
+ * without a browser. Marks live on the device until "finish", so leaving to register a player and coming back keeps
+ * them.
+ */
+
+export interface QuickDraft {
+  /** playerId → status */
+  marks: Record<string, QuickAttendanceStatus>;
+  /** playerId → the group the coach picked for him (only when it is not obvious). */
+  groups: Record<string, string>;
+}
+
+export const EMPTY_DRAFT: QuickDraft = { marks: {}, groups: {} };
+
+/**
+ * The group a player's mark goes to without asking: the one of his groups that trains today, or his only group.
+ * Null when he has none, or several of his groups train today (or several groups and none trains): the coach picks.
+ */
+export function autoGroupFor(player: QuickRosterPlayer, groups: QuickRosterGroup[]): string | null {
+  const own = groups.filter((g) => player.groupIds.includes(g.id));
+  const trainingToday = own.filter((g) => g.trainsToday);
+  if (trainingToday.length === 1) return trainingToday[0]!.id;
+  if (trainingToday.length === 0 && own.length === 1) return own[0]!.id;
+  return null;
+}
+
+/** The group a marked player is counted in: the coach's choice, else the automatic one. */
+export function groupForPlayer(
+  player: QuickRosterPlayer,
+  groups: QuickRosterGroup[],
+  draft: QuickDraft,
+): string | null {
+  const chosen = draft.groups[player.id];
+  if (chosen && groups.some((g) => g.id === chosen)) return chosen;
+  return autoGroupFor(player, groups);
+}
+
+/** The screen's starting point: what was already recorded today, with the device's unsaved marks on top. */
+export function mergeDraft(players: QuickRosterPlayer[], saved: QuickDraft | null): QuickDraft {
+  const draft: QuickDraft = { marks: {}, groups: {} };
+  for (const p of players) {
+    if (p.today) {
+      draft.marks[p.id] = p.today.status;
+      draft.groups[p.id] = p.today.groupId;
+    }
+  }
+  if (saved) {
+    const ids = new Set(players.map((p) => p.id));
+    for (const [id, status] of Object.entries(saved.marks))
+      if (ids.has(id)) draft.marks[id] = status;
+    for (const [id, groupId] of Object.entries(saved.groups))
+      if (ids.has(id)) draft.groups[id] = groupId;
+  }
+  return draft;
+}
+
+export interface FinishPlan {
+  marks: QuickAttendanceFinishRequest['marks'];
+  /** Marked players whose group the coach still has to pick. */
+  needGroup: string[];
+}
+
+export function buildFinishPlan(
+  players: QuickRosterPlayer[],
+  groups: QuickRosterGroup[],
+  draft: QuickDraft,
+): FinishPlan {
+  const marks: FinishPlan['marks'] = [];
+  const needGroup: string[] = [];
+  for (const p of players) {
+    const status = draft.marks[p.id];
+    if (!status) continue;
+    const groupId = groupForPlayer(p, groups, draft);
+    if (!groupId) needGroup.push(p.id);
+    else marks.push({ playerId: p.id, groupId, status });
+  }
+  return { marks, needGroup };
+}
+
+export interface GroupPreview {
+  groupId: string;
+  groupName: string;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  /** Members of the group who were not marked and will be recorded absent. */
+  unmarkedMembers: number;
+}
+
+/** What finishing will record, per group (mirrors the API: unmarked members of a group with a session → absent). */
+export function previewFinish(
+  players: QuickRosterPlayer[],
+  groups: QuickRosterGroup[],
+  plan: FinishPlan,
+): GroupPreview[] {
+  const byGroup = new Map<string, GroupPreview>();
+  const markedIn = new Map(plan.marks.map((m) => [m.playerId, m.groupId]));
+  for (const m of plan.marks) {
+    const g = groups.find((x) => x.id === m.groupId);
+    if (!g) continue;
+    const row =
+      byGroup.get(g.id) ??
+      ({
+        groupId: g.id,
+        groupName: g.name,
+        present: 0,
+        late: 0,
+        absent: 0,
+        excused: 0,
+        unmarkedMembers: 0,
+      } as GroupPreview);
+    if (m.status === 'PRESENT') row.present += 1;
+    else if (m.status === 'LATE') row.late += 1;
+    else if (m.status === 'ABSENT') row.absent += 1;
+    else row.excused += 1;
+    byGroup.set(g.id, row);
+  }
+  for (const row of byGroup.values()) {
+    row.unmarkedMembers = players.filter(
+      (p) => p.groupIds.includes(row.groupId) && !markedIn.has(p.id),
+    ).length;
+  }
+  return [...byGroup.values()].sort((a, b) => a.groupName.localeCompare(b.groupName));
+}
+
+/** Where the device keeps the unsaved marks of one branch for one day. */
+export function draftKey(tenantId: string, branchId: string, date: string): string {
+  return `academy_quick_attendance:${tenantId}:${branchId}:${date}`;
+}
+
+export function loadDraft(key: string): QuickDraft | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<QuickDraft>;
+    return { marks: parsed.marks ?? {}, groups: parsed.groups ?? {} };
+  } catch {
+    return null;
+  }
+}
+
+export function saveDraft(key: string, draft: QuickDraft): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(draft));
+  } catch {
+    // Private mode or full storage: the marks still work for this visit.
+  }
+}
+
+export function clearDraft(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
+/** Case- and diacritics-tolerant name search (Arabic and English). */
+export function matchesSearch(name: string, query: string): boolean {
+  const normalize = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .trim();
+  const q = normalize(query);
+  return !q || normalize(name).includes(q);
+}

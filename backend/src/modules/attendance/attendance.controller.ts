@@ -14,6 +14,7 @@ import {
 import type { Request } from 'express';
 import { AttendanceService } from './attendance.service';
 import { AttendanceTodayService } from './attendance-today.service';
+import { QuickAttendanceService } from './quick-attendance.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -30,6 +31,9 @@ import {
   QrCheckInRequestSchema,
   ScanPlayerQrRequestSchema,
   OfflineAttendanceBatchSyncRequestSchema,
+  QuickAddPlayerRequestSchema,
+  QuickAttendanceFinishRequestSchema,
+  QuickRosterQuerySchema,
   SessionQuerySchema,
   StartTimetableSessionRequestSchema,
   UuidParamSchema,
@@ -50,7 +54,40 @@ export class AttendanceController {
   constructor(
     @Inject(AttendanceService) private readonly attendanceService: AttendanceService,
     @Inject(AttendanceTodayService) private readonly todayService: AttendanceTodayService,
+    @Inject(QuickAttendanceService) private readonly quickService: QuickAttendanceService,
   ) {}
+
+  /** Branch-wide quick attendance (owner decision 2026-12-28): every player of the branch, today's groups. */
+  @Get('quick/roster')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  async quickRoster(@Query() query: unknown, @Req() req: Request) {
+    const dto = QuickRosterQuerySchema.parse(query);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.quickService.roster(tenantContext, dto);
+  }
+
+  /** A new player registered while taking quick attendance (coaches too, on this screen only). */
+  @Post('quick/players')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  @HttpCode(HttpStatus.CREATED)
+  async quickAddPlayer(@Body() body: unknown, @Req() req: Request) {
+    const dto = QuickAddPlayerRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.quickService.addPlayer(tenantContext, dto);
+  }
+
+  /** Splits the quick attendance by group into each group's session of today. */
+  @Post('quick/finish')
+  @RequirePermissions(Permission.ATTENDANCE_MARK)
+  @HttpCode(HttpStatus.OK)
+  async quickFinish(@Body() body: unknown, @Req() req: Request) {
+    const dto = QuickAttendanceFinishRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.quickService.finish(tenantContext, dto);
+  }
 
   /** Today's sessions (timetable + created by hand) with their attendance window (owner decision 2026-11-28). */
   @Get('today')

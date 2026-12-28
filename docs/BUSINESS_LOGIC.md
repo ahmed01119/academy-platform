@@ -345,6 +345,19 @@ Whoever creates an account for someone else types (or generates) its first passw
   created the first time someone opens it inside its window (`POST /attendance/sessions/start`, group's active
   players as roster, one sheet per occurrence even under concurrent opens). The coach workspace shows the
   "quick attendance" button only while a session's window is open.
+- **Branch-wide quick attendance (owner decision 2026-12-28)**, `/attendance/branch` (`attendance.mark`):
+  - One list of **every player of the branch** (a coach: his branch, all groups). Marks are PRESENT / LATE / ABSENT /
+    EXCUSED; available **any time today** (this screen is the exception to the 15-minute window; the per-session
+    sheet keeps the window).
+  - A mark goes to the player's group that trains today, or his only group; otherwise the user picks the group (a
+    player without a group is recorded in the chosen group's session without changing his memberships).
+  - **Finish** splits the marks by group: each group gets its session of today (its timetable slot's time, else the one
+    already held today, else the time it was taken for 90 minutes); the group's **unmarked members are recorded
+    absent**, except a member of two groups who trained with his other group. Finishing again updates the same
+    sessions; a session closed by staff is refused (corrections go through the sheet).
+  - **A new player can be registered from this screen, coaches included** (into the branch and the chosen group, no
+    sign-in accounts); this is the only place a coach registers a player. A group page offers the same one-step
+    "new player" to users with `players.create` + `groups.manage`.
 - Marking requires the player to have an **ACTIVE enrollment in the session's branch**.
 - **Optimistic concurrency**: records carry `version`; mismatched `expectedVersion` → `CONCURRENCY_CONFLICT`.
 - **Idempotency**: mutation `idempotencyKey` unique per tenant; replays return the stored response.

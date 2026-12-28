@@ -1,0 +1,391 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import type { GroupOccurrenceStatus, TenantContext } from '@academy/shared';
+import {
+  QuickAttendanceService,
+  addMinutesSameDay,
+  clockNow,
+  pickOccurrence,
+} from './quick-attendance.service';
+import type { PrismaService } from '../database/prisma.service';
+import type { AuditService } from '../audit/audit.service';
+import type { PlayersService } from '../players/players.service';
+import type { GroupsService } from '../groups/groups.service';
+
+const TENANT = '00000000-0000-4000-8000-000000000301';
+const BRANCH = '00000000-0000-4000-8000-000000000311';
+const OTHER_BRANCH = '00000000-0000-4000-8000-000000000312';
+const G_TODAY = '00000000-0000-4000-8000-000000000321'; // trains today 17:00-19:00
+const G_FREE = '00000000-0000-4000-8000-000000000322'; // no slot today
+const COACH = '00000000-0000-4000-8000-000000000341';
+const P1 = '00000000-0000-4000-8000-000000000351';
+const P2 = '00000000-0000-4000-8000-000000000352';
+const P3 = '00000000-0000-4000-8000-000000000353';
+const P4 = '00000000-0000-4000-8000-000000000354';
+// Thursday 2026-12-10, 17:30 in Cairo (UTC+2).
+const NOW = new Date('2026-12-10T15:30:00Z');
+const TODAY = '2026-12-10';
+
+const coach: TenantContext = {
+  tenantId: TENANT,
+  branchId: BRANCH,
+  actorUserId: COACH,
+  role: 'COACH',
+  locale: 'ar',
+};
+
+const slot = (startTime: string, endTime: string, status: GroupOccurrenceStatus = 'SCHEDULED') => ({
+  startTime,
+  endTime,
+  status,
+});
+
+describe('quick attendance helpers', () => {
+  it('reads the academy clock and keeps a quick session on its day', () => {
+    expect(clockNow('Africa/Cairo', NOW)).toBe('17:30');
+    expect(addMinutesSameDay('17:30', 90)).toBe('19:00');
+    expect(addMinutesSameDay('23:00', 90)).toBe('23:59');
+  });
+
+  it('picks the slot whose window is open, else the nearest one, never a cancelled one', () => {
+    const slots = [slot('09:00', '10:00'), slot('17:00', '19:00'), slot('20:00', '21:00')];
+    expect(pickOccurrence(slots, TODAY, 'Africa/Cairo', NOW)?.startTime).toBe('17:00');
+    const later = new Date('2026-12-10T17:40:00Z'); // 19:40, between the two evening slots
+    expect(pickOccurrence(slots, TODAY, 'Africa/Cairo', later)?.startTime).toBe('20:00');
+    expect(
+      pickOccurrence([slot('17:00', '19:00', 'CANCELLED')], TODAY, 'Africa/Cairo', NOW),
+    ).toBeNull();
+  });
+});
+
+describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
+  let tx: Record<string, any>;
+  let records: Array<Record<string, any>>;
+  let service: QuickAttendanceService;
+  let audit: { logEvent: ReturnType<typeof vi.fn> };
+
+  const groups = [
+    {
+      id: G_TODAY,
+      name: 'U12',
+      branchId: BRANCH,
+      sport: 'FOOTBALL',
+      status: 'ACTIVE',
+      coaches: [{ coachUserId: 'other-coach', isHeadCoach: true }],
+      schedules: [
+        {
+          id: 's1',
+          dayOfWeek: 4,
+          startTime: '17:00',
+          endTime: '19:00',
+          location: null,
+          status: 'ACTIVE',
+        },
+      ],
+      members: [{ playerId: P1 }, { playerId: P2 }, { playerId: P3 }],
+    },
+    {
+      id: G_FREE,
+      name: 'U14',
+      branchId: BRANCH,
+      sport: 'FOOTBALL',
+      status: 'ACTIVE',
+      coaches: [],
+      schedules: [],
+      members: [],
+    },
+  ];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    records = [];
+    let seq = 0;
+    tx = {
+      $executeRaw: vi.fn().mockResolvedValue(0),
+      tenant: { findUnique: vi.fn().mockResolvedValue({ timezone: 'Africa/Cairo' }) },
+      trainingGroup: {
+        findMany: vi.fn(({ where }) =>
+          Promise.resolve(groups.filter((g) => where.id.in.includes(g.id))),
+        ),
+      },
+      playerEnrollment: {
+        findMany: vi.fn().mockResolvedValue([P1, P2, P3, P4].map((playerId) => ({ playerId }))),
+      },
+      scheduleException: { findMany: vi.fn().mockResolvedValue([]) },
+      attendanceSession: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn(({ data }) => Promise.resolve({ id: `session-${data.groupId}`, ...data })),
+      },
+      attendanceRecord: {
+        findMany: vi.fn(({ where }) =>
+          Promise.resolve(
+            records.filter(
+              (r) =>
+                r.sessionId === where.sessionId &&
+                (!where.playerId || where.playerId.in.includes(r.playerId)),
+            ),
+          ),
+        ),
+        createMany: vi.fn(({ data }) => {
+          for (const d of data) records.push({ id: `r${++seq}`, checkInTime: null, ...d });
+          return Promise.resolve({ count: data.length });
+        }),
+        update: vi.fn(({ where, data }) => {
+          const r = records.find((x) => x.id === where.id)!;
+          Object.assign(r, data);
+          return Promise.resolve(r);
+        }),
+      },
+      attendanceEvent: { create: vi.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      withTenantTransaction: vi.fn((_ctx, fn) => fn(tx)),
+    } as unknown as PrismaService;
+    audit = { logEvent: vi.fn().mockResolvedValue(undefined) };
+    service = new QuickAttendanceService(
+      prisma,
+      audit as unknown as AuditService,
+      {} as PlayersService,
+      {} as GroupsService,
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('splits the marks by group, uses the timetable time, records unmarked members absent', async () => {
+    const res = await service.finish(coach, {
+      branchId: BRANCH,
+      date: TODAY,
+      marks: [
+        { playerId: P1, groupId: G_TODAY, status: 'PRESENT' },
+        { playerId: P2, groupId: G_TODAY, status: 'LATE' },
+        // P3 is a U12 member and was not marked; P4 belongs to no group and trained with U14.
+        { playerId: P4, groupId: G_FREE, status: 'PRESENT' },
+      ],
+    });
+
+    const u12 = res.sessions.find((s) => s.groupId === G_TODAY)!;
+    expect(u12).toMatchObject({ startTime: '17:00', endTime: '19:00', created: true });
+    expect(u12).toMatchObject({ present: 1, late: 1, absent: 1, excused: 0 });
+    const u14 = res.sessions.find((s) => s.groupId === G_FREE)!;
+    // No slot today: the time attendance was taken, for 90 minutes.
+    expect(u14).toMatchObject({ startTime: '17:30', endTime: '19:00', present: 1, absent: 0 });
+
+    const status = (playerId: string, groupId: string) =>
+      records.find((r) => r.playerId === playerId && r.sessionId === `session-${groupId}`)?.status;
+    expect(status(P1, G_TODAY)).toBe('PRESENT');
+    expect(status(P2, G_TODAY)).toBe('LATE');
+    expect(status(P3, G_TODAY)).toBe('ABSENT');
+    expect(status(P4, G_FREE)).toBe('PRESENT');
+    // The coach who took it leads the sessions he created.
+    expect(tx.attendanceSession.create.mock.calls[0][0].data.coachUserId).toBe(COACH);
+    // Every change is in the append-only stream.
+    expect(tx.attendanceEvent.create).toHaveBeenCalledTimes(4);
+  });
+
+  it("reuses today's session of the slot and keeps marks made on the sheet", async () => {
+    tx.attendanceSession.findFirst.mockImplementation(({ where }: { where: { groupId: string } }) =>
+      Promise.resolve(
+        where.groupId === G_TODAY
+          ? {
+              id: 'existing',
+              groupId: G_TODAY,
+              startTime: '17:00',
+              endTime: '19:00',
+              status: 'SCHEDULED',
+              closedByUserId: null,
+            }
+          : null,
+      ),
+    );
+    records.push({
+      id: 'old',
+      sessionId: 'existing',
+      playerId: P3,
+      status: 'EXCUSED',
+      version: 2,
+      checkInTime: null,
+    });
+    const res = await service.finish(coach, {
+      branchId: BRANCH,
+      date: TODAY,
+      marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+    });
+    expect(res.sessions[0]).toMatchObject({
+      sessionId: 'existing',
+      created: false,
+      excused: 1,
+      absent: 1,
+    });
+    expect(records.find((r) => r.id === 'old')?.status).toBe('EXCUSED');
+  });
+
+  it('refuses another day, another branch, a session closed by staff and players outside the branch', async () => {
+    await expect(
+      service.finish(coach, {
+        branchId: BRANCH,
+        date: '2026-12-09',
+        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.finish(coach, {
+        branchId: OTHER_BRANCH,
+        date: TODAY,
+        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    tx.playerEnrollment.findMany.mockResolvedValueOnce([]);
+    await expect(
+      service.finish(coach, {
+        branchId: BRANCH,
+        date: TODAY,
+        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    tx.attendanceSession.findFirst.mockResolvedValue({
+      id: 'closed',
+      groupId: G_TODAY,
+      startTime: '17:00',
+      endTime: '19:00',
+      status: 'CLOSED',
+      closedByUserId: 'manager-1',
+    });
+    await expect(
+      service.finish(coach, {
+        branchId: BRANCH,
+        date: TODAY,
+        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('does not record absent a member of two groups who trained with his other group', async () => {
+    const res = await service.finish(coach, {
+      branchId: BRANCH,
+      date: TODAY,
+      marks: [
+        { playerId: P1, groupId: G_TODAY, status: 'PRESENT' },
+        // P3 is a U12 member too, but trained with U14 today.
+        { playerId: P3, groupId: G_FREE, status: 'PRESENT' },
+      ],
+    });
+    expect(res.sessions.find((s) => s.groupId === G_TODAY)).toMatchObject({
+      present: 1,
+      absent: 1,
+    });
+    expect(records.some((r) => r.playerId === P3 && r.sessionId === `session-${G_TODAY}`)).toBe(
+      false,
+    );
+    expect(res.sessions.find((s) => s.groupId === G_FREE)).toMatchObject({ present: 1 });
+  });
+
+  it('refuses a group of another branch', async () => {
+    tx.trainingGroup.findMany.mockResolvedValueOnce([]);
+    await expect(
+      service.finish(coach, {
+        branchId: BRANCH,
+        date: TODAY,
+        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('QuickAttendanceService.addPlayer', () => {
+  it('registers through the regular registration, then joins the chosen group', async () => {
+    const tx = {
+      trainingGroup: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: G_TODAY,
+          branchId: BRANCH,
+          status: 'ACTIVE',
+          sport: 'FOOTBALL',
+          capacity: null,
+          _count: { members: 3 },
+        }),
+      },
+    };
+    const prisma = { withTenantTransaction: vi.fn((_c, fn) => fn(tx)) } as unknown as PrismaService;
+    const players = {
+      createPlayer: vi
+        .fn()
+        .mockResolvedValue({ id: P4, firstName: 'Omar', lastName: 'Ali', photoUrl: null }),
+    };
+    const groupsService = { assignPlayer: vi.fn().mockResolvedValue({}) };
+    const service = new QuickAttendanceService(
+      prisma,
+      { logEvent: vi.fn() } as unknown as AuditService,
+      players as unknown as PlayersService,
+      groupsService as unknown as GroupsService,
+    );
+    const res = await service.addPlayer(coach, {
+      branchId: BRANCH,
+      groupId: G_TODAY,
+      firstName: 'Omar',
+      lastName: 'Ali',
+      gender: 'MALE',
+      birthYear: 2014,
+      guardianName: 'Ali Hassan Omar',
+      guardianPhone: '01012345678',
+    });
+    expect(res).toEqual({
+      id: P4,
+      name: 'Omar Ali',
+      photoUrl: null,
+      groupIds: [G_TODAY],
+      today: null,
+    });
+    const dto = players.createPlayer.mock.calls[0]![1];
+    expect(dto).toMatchObject({
+      initialBranchId: BRANCH,
+      birthYear: 2014,
+      emergencyContactPhone: '01012345678',
+      primaryGuardian: { firstName: 'Ali', lastName: 'Hassan Omar', phone: '01012345678' },
+    });
+    // No sign-in accounts are ever created from this screen.
+    expect(dto.playerAccount).toBeUndefined();
+    expect(groupsService.assignPlayer).toHaveBeenCalledWith(coach, G_TODAY, { playerId: P4 });
+  });
+
+  it('checks the group before creating anyone (full group, other branch)', async () => {
+    const full = {
+      trainingGroup: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: G_TODAY,
+          branchId: BRANCH,
+          status: 'ACTIVE',
+          sport: 'FOOTBALL',
+          capacity: 3,
+          _count: { members: 3 },
+        }),
+      },
+    };
+    const players = { createPlayer: vi.fn() };
+    const service = new QuickAttendanceService(
+      { withTenantTransaction: vi.fn((_c, fn) => fn(full)) } as unknown as PrismaService,
+      { logEvent: vi.fn() } as unknown as AuditService,
+      players as unknown as PlayersService,
+      { assignPlayer: vi.fn() } as unknown as GroupsService,
+    );
+    const dto = {
+      branchId: BRANCH,
+      groupId: G_TODAY,
+      firstName: 'Omar',
+      lastName: 'Ali',
+      gender: 'MALE' as const,
+      guardianName: 'Ali Hassan',
+      guardianPhone: '01012345678',
+    };
+    await expect(service.addPlayer(coach, dto)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.addPlayer(coach, { ...dto, branchId: OTHER_BRANCH }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(players.createPlayer).not.toHaveBeenCalled();
+  });
+});

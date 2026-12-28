@@ -1477,6 +1477,41 @@ reports each deployment on the commit, so that job was removed and the workflow 
   local browser check 17/17 (owner desktop, coach phone in dark mode, English, platform owner without the entry, top bar
   after scrolling on a 390x844 phone, date-field colour scheme in both themes).
 
+## 9zm. Branch-wide quick attendance (2026-12-28)
+
+- **Owner request:** taking attendance should be fast: the coach sees every player whatever the group, can register a
+  new player on the spot (marked in this attendance), a player added from the player form shows up when he comes
+  back, and when he finishes the players are split by group and each group's session is created from who attended.
+  A group page can also take a brand-new player directly.
+- **Owner decisions (2026-12-28):** all players of the **coach's branch**; a player goes to the one of his groups that
+  trains today (or his only group), otherwise the coach picks; a group's **unmarked members are recorded absent**;
+  available **any time today**, each session at the group's timetable time for today, else the time it was taken
+  (90 minutes). The 15-minute window still applies to the per-session sheet. **Coaches may register a new player here
+  only** (into their branch and the chosen group); they still have no general `players.create` / `groups.manage`.
+- **API** (`attendance.mark`; owner, admin, coach; platform staff excluded as before), `QuickAttendanceService`:
+  - `GET /attendance/quick/roster?branchId=`: branch players (active enrollment), their groups, which groups train
+    today, and today's existing marks (so the screen resumes).
+  - `POST /attendance/quick/players`: checks the group (branch, capacity) first, then the regular
+    `PlayersService.createPlayer` (no sign-in accounts from here) and `GroupsService.assignPlayer`.
+  - `POST /attendance/quick/finish`: per group, reuses today's session of its slot (or the one already held today),
+    else creates it; writes the marks, records unmarked members absent, skips a member of two groups who trained with
+    the other one, writes `attendance_events` for every change and an audit entry per session. Idempotent: finishing
+    again updates the same sessions. Refused for another day, another branch, a player outside the branch, a group of
+    another branch, or a session closed by staff.
+- **Web:** `/attendance/branch` (side menu "الحضور السريع", replacing the today's-sessions view of 9zl): search, group
+  filter (groups training today flagged), one tap per status, "rest present", inline "new player"
+  (`QuickNewPlayerModal`, the shared player fields), group choice only when needed, marks kept on the device until
+  finish (`features/attendance/quick-roster.ts`) and the list reloads when the screen is shown again; a confirmation
+  previews each group (incl. who will be recorded absent), then a per-group summary links to each sheet. The
+  `?tab=today` view on `/sessions` and `TodayAttendanceSection` were removed (that entry now opens this screen).
+  Group page: "لاعب جديد" registers and adds to the group in one step (players.create + groups.manage).
+- **Tests:** API `quick-attendance.service.test.ts` (9); web `quick-roster.test.ts` (5) and the page-access map; API
+  suite 546, web 466 passing; local browser run 27/27 (coach phone in dark mode across two groups incl. one he does
+  not coach, a player registered from the form mid-attendance, inline new player, preview, DB check of both sessions,
+  re-finish without duplicates, coach still without the player form, group-page new player, platform owner without
+  the entry).
+- **Open:** no offline mode on this screen yet (the per-session quick sheet keeps its offline queue).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
