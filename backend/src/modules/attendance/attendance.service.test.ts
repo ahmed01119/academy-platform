@@ -1011,21 +1011,68 @@ describe('AttendanceService', () => {
 
   describe('listSessions (delegated to AttendanceRosterService)', () => {
     it('returns the roster page shape; an empty result reports totalPages 0', async () => {
-      mockPrisma.attendanceSession.count.mockResolvedValue(0);
+      const groupBy = vi.fn().mockResolvedValue([]);
+      Object.assign(mockPrisma.attendanceSession, { groupBy });
       mockPrisma.attendanceSession.findMany.mockResolvedValue([]);
 
       const result = await service.listSessions(tenantContext, { page: 2, limit: 10 });
 
-      // Pins the behaviour of the code that runs in production. The removed fallback copy
-      // returned totalPages 1 here; the extracted service has always returned 0.
       expect(result).toEqual({ items: [], total: 0, page: 2, limit: 10, totalPages: 0 });
-      expect(mockPrisma.attendanceSession.findMany).toHaveBeenCalledWith(
+      // Paged by sheet: groups finished together are one session (owner decision 2026-12-29).
+      expect(groupBy).toHaveBeenCalledWith(
         expect.objectContaining({
+          by: ['sheetId'],
           where: expect.objectContaining({ tenantId: tenantContext.tenantId }),
           skip: 10,
           take: 10,
         }),
       );
+    });
+
+    it('2026-12-29: groups finished together are one item with a section per group', async () => {
+      const row = (id: string, groupName: string, branch: string, statuses: string[]) => ({
+        id,
+        tenantId: tenantContext.tenantId,
+        sheetId: 'sheet-1',
+        branchId: `b-${branch}`,
+        branch: { name: branch },
+        groupId: `g-${id}`,
+        groupName,
+        coachUserId: null,
+        coachUser: null,
+        sport: 'FOOTBALL',
+        sessionDate: new Date('2026-12-29T00:00:00Z'),
+        startTime: id === 's1' ? '17:00' : '18:00',
+        endTime: id === 's1' ? '18:00' : '19:30',
+        status: 'CLOSED',
+        closedAt: null,
+        createdAt: new Date(),
+        records: statuses.map((status) => ({ status })),
+      });
+      Object.assign(mockPrisma.attendanceSession, {
+        groupBy: vi.fn().mockResolvedValue([{ sheetId: 'sheet-1' }]),
+      });
+      mockPrisma.attendanceSession.findMany.mockResolvedValue([
+        row('s2', 'U14', 'Zayed', ['LATE']),
+        row('s1', 'U12', 'Main', ['PRESENT', 'ABSENT']),
+      ]);
+
+      const { items, total } = await service.listSessions(tenantContext, { page: 1, limit: 10 });
+      expect(total).toBe(1);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({
+        id: 's1',
+        sheetId: 'sheet-1',
+        groupName: 'U12, U14',
+        branchName: 'Main, Zayed',
+        startTime: '17:00',
+        endTime: '19:30',
+        totalExpected: 3,
+        totalPresent: 1,
+        totalLate: 1,
+        totalAbsent: 1,
+      });
+      expect(items[0]!.sections?.map((s) => s.groupName)).toEqual(['U12', 'U14']);
     });
   });
 });

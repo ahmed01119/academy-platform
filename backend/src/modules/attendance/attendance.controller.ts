@@ -38,6 +38,7 @@ import {
   AttendanceChangeRequestQuerySchema,
   DecideAttendanceChangeRequestSchema,
   QuickAttendanceFinishRequestSchema,
+  QuickPaymentRequestSchema,
   SessionQuerySchema,
   StartTimetableSessionRequestSchema,
   UuidParamSchema,
@@ -136,7 +137,18 @@ export class AttendanceController {
     return this.quickService.addPlayer(tenantContext, dto);
   }
 
-  /** Splits the quick attendance by group into each group's session of today. */
+  /** What a player paid while attendance is taken: owner and admins, never required (owner decision 2026-12-29). */
+  @Post('quick/payments')
+  @RequirePermissions(Permission.ATTENDANCE_MARK, Permission.PAYMENTS_QUICK_RECORD)
+  @HttpCode(HttpStatus.CREATED)
+  async quickPayment(@Body() body: unknown, @Req() req: Request) {
+    const dto = QuickPaymentRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.quickService.recordPayment(tenantContext, dto);
+  }
+
+  /** Saves the quick attendance as one session of today with a section per group. */
   @Post('quick/finish')
   @RequirePermissions(Permission.ATTENDANCE_MARK)
   @HttpCode(HttpStatus.OK)
@@ -184,6 +196,16 @@ export class AttendanceController {
     const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
       .tenantContext;
     return this.attendanceService.listSessions(tenantContext, parsedQuery);
+  }
+
+  /** One session with its players split into sections by group (owner decision 2026-12-29). */
+  @Get('sheets/:sheetId')
+  @RequirePermissions(Permission.ATTENDANCE_READ)
+  async getSheet(@Param('sheetId') sheetId: string, @Req() req: Request) {
+    const validId = UuidParamSchema.parse(sheetId);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.attendanceService.getSheet(tenantContext, validId);
   }
 
   @Get('sessions/:id')

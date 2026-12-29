@@ -42,6 +42,8 @@ export const financeApi = {
     status?: string;
     search?: string;
     playerId?: string;
+    /** Only unpaid balances, the longest overdue first. */
+    unpaid?: boolean;
     limit?: number;
     offset?: number;
   }): Promise<PlayerSubscriptionItem[]> {
@@ -49,6 +51,7 @@ export const financeApi = {
     if (params?.status) query.set('status', params.status);
     if (params?.search) query.set('search', params.search);
     if (params?.playerId) query.set('playerId', params.playerId);
+    if (params?.unpaid) query.set('unpaid', 'true');
     if (params?.limit) query.set('limit', String(params.limit));
     if (params?.offset) query.set('offset', String(params.offset));
     const qs = query.toString() ? `?${query.toString()}` : '';

@@ -365,24 +365,36 @@ Whoever creates an account for someone else types (or generates) its first passw
   - A player is recorded only in a group of a **branch he is enrolled in**. A mark goes to the player's group that
     trains today, or his only group; otherwise the user picks the group among his branches' groups (a player without a
     group is recorded in the chosen group's session without changing his memberships).
-  - **Finish** splits the marks by group: each group gets its session of today (its timetable slot's time, else the one
+  - **Finish** saves **one session for the academy, its players split into sections by group and branch** (owner decision
+    2026-12-29), whatever the number of groups. Each section keeps its group's time (its timetable slot's, else the one
     already held today, else the time it was taken for 90 minutes); the group's **unmarked members are recorded
-    absent**, except a member of two groups who trained with his other group. Finishing **closes** those sessions
+    absent**, except a member of two groups who trained with his other group. Finishing **closes** the session
     (2026-12-28b); a closed session is refused and its players are locked on the screen (change request instead). A
     coach is not offered the sheet of another branch's session (the sheet keeps the branch scope).
   - **A new player can be registered from this screen by anyone who takes attendance, coaches included**, into the
     chosen group and its branch (no sign-in accounts); this is the only place a coach registers a player. A group page
     offers the same one-step "new player" to users with `players.create` + `groups.manage`.
+  - **How one session is stored:** a section is a row of `attendance_sessions` (branch, permissions, reports, portals and
+    evaluations depend on its group and branch); the rows of one session share `sheet_id`. The session list and the
+    attendance report count and show a sheet once (`GET /attendance/sheets/:sheetId` opens it). A coach sees only the
+    sections of his own groups and branch. The timetable report (`/reports`) still counts each group's training, because
+    it compares held with planned group sessions. A later finish on the same day (other groups) is another session.
+  - **Payments (owner decision 2026-12-29), never required:** the owner and the admins (`payments.quick_record`) see what
+    each player owes and may type what he pays next to his name. It is recorded at once, apart from finishing. The oldest
+    unpaid subscription is settled first; more than the balance is kept as paid in advance on the last one; a player
+    without a subscription may pay too. A repeated submission (`idempotencyKey`) records nothing twice. Coaches and
+    platform staff neither see nor record money here. The entry is a normal ledger row: the owner sees it in the finance
+    page and only the owner reverses it. What is not paid is listed there under "Unpaid by players", longest overdue first.
 - **QR inside quick attendance (owner decision 2026-12-28b):** the camera panel is open from the start on the quick
   attendance screen, next to manual marking (both at once; it can be closed). A scanned player card (or a typed code)
   shows the player's status at once and marks him PRESENT, or LATE when scanned past the academy's grace minutes after
   the start of his group that trains today; the mark is saved with the others on finish. The old scanner page opens
   quick attendance.
-- **Finishing closes for good (2026-12-28b):** "Finish attendance" closes each group's session at once; finishing is
+- **Finishing closes for good (2026-12-28b):** "Finish attendance" closes the session at once; finishing is
   refused for a session already closed (also by the automatic end-of-session close). A closed session is final.
 - **Changing a closed session (2026-12-28b, revised the same day):** the **owner**, the **admins** and a **coach given
   the permission** (`tenant_memberships.can_correct_attendance`, set by the owner or an admin from the staff list)
-  change it directly; any other coach sends a change request (new status + reason ≥ 3; one open request per player and
+  change it directly; any other coach sends a change request (new status; the reason is optional since 2026-12-29; one open request per player and
   session) that reaches the admins and the owner, and an admin or the owner approves or rejects it (the requester is
   notified). Every change goes through `attendance_corrections` + `attendance_events` + audit. Platform staff, who never
   take attendance, neither request nor change.
@@ -391,7 +403,7 @@ Whoever creates an account for someone else types (or generates) its first passw
 - **Idempotency**: mutation `idempotencyKey` unique per tenant; replays return the stored response.
 - Every change appends an `AttendanceEvent` (source MANUAL / QR_CHECKIN / BULK_MARK / SYSTEM).
 - **Closed sessions** reject marking, QR generation, scans and offline sync — changes go through **corrections**:
-  `attendance.correct`, reason ≥ 3 chars, version-checked, stored in append-only `attendance_corrections`.
+  `attendance.correct`, optional reason (2026-12-29), version-checked, stored in append-only `attendance_corrections`.
 - **Session QR** (`/qr` then `/checkin-qr`): time-limited secret; expired / invalid tokens rejected.
 - **Player-card scan** (`/scan-player-qr`): card must exist, not revoked, player ACTIVE and enrolled in the branch;
   duplicate check-in reported; status PRESENT or LATE using `computeLateness`:

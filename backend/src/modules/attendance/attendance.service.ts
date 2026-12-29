@@ -341,6 +341,10 @@ export class AttendanceService {
     return this.rosterService.listSessions(tenantContext, query);
   }
 
+  async getSheet(tenantContext: TenantContext, sheetId: string) {
+    return this.rosterService.getSheet(tenantContext, sheetId);
+  }
+
   /**
    * Closes an attendance session.
    * Records cannot be directly modified once session is CLOSED.
@@ -1068,12 +1072,8 @@ export class AttendanceService {
    * Inserts immutable audit history into attendance_corrections table and attendance_events.
    */
   async correctAttendance(tenantContext: TenantContext, dto: AttendanceCorrection) {
-    if (!dto.reason || dto.reason.trim().length < 3) {
-      throw new BadRequestException({
-        code: ErrorCode.VALIDATION_FAILED,
-        message: 'A valid correction reason is required (minimum 3 characters)',
-      });
-    }
+    // Optional since 2026-12-29 (owner decision); who changed what, and when, is always kept.
+    const reason = dto.reason?.trim() || null;
 
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
@@ -1129,7 +1129,7 @@ export class AttendanceService {
             recordId: record.id,
             previousStatus,
             newStatus: dto.newStatus,
-            reason: dto.reason.trim(),
+            reason,
             correctedByUserId: tenantContext.actorUserId,
           },
         });
@@ -1145,7 +1145,7 @@ export class AttendanceService {
             previousStatus,
             newStatus: dto.newStatus,
             source: 'MANUAL',
-            reason: dto.reason.trim(),
+            reason,
           },
         });
 
@@ -1160,7 +1160,7 @@ export class AttendanceService {
               recordId: record.id,
               previousStatus,
               newStatus: dto.newStatus,
-              reason: dto.reason,
+              reason,
             },
           },
           tx,
@@ -1302,6 +1302,7 @@ export class AttendanceService {
             presentRecords: number;
           }
         >();
+        const branchSheets = new Set<string>();
 
         for (const s of sessions) {
           // Branch aggregation
@@ -1312,7 +1313,9 @@ export class AttendanceService {
             totalRecords: 0,
             presentRecords: 0,
           };
-          bEntry.totalSessions++;
+          const branchSheet = `${s.branchId}|${s.sheetId}`;
+          if (!branchSheets.has(branchSheet)) bEntry.totalSessions++;
+          branchSheets.add(branchSheet);
 
           // Group aggregation
           const groupKey = s.groupId || 'no_group';
@@ -1382,7 +1385,8 @@ export class AttendanceService {
         }));
 
         return {
-          totalSessions: sessions.length,
+          // Groups finished together are one session (owner decision 2026-12-29).
+          totalSessions: new Set(sessions.map((s) => s.sheetId)).size,
           totalRecords,
           eligibleRecords,
           presentCount,

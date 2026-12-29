@@ -403,6 +403,9 @@ function SessionsContent() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {sessions.map((session) => {
+              // Groups finished together in quick attendance are one session with sections (owner decision 2026-12-29).
+              const sections = session.sections ?? [];
+              const isCombined = sections.length > 1;
               const totalExpected = session.totalExpected || 0;
               const attendedCount = (session.totalPresent || 0) + (session.totalLate || 0);
               const attendanceRate =
@@ -443,8 +446,17 @@ function SessionsContent() {
                         </div>
 
                         <h3 className="text-base font-bold text-(--text-main) mt-2 truncate">
-                          {session.groupName}
+                          {isCombined
+                            ? locale === 'ar'
+                              ? `حصة مجمّعة (${sections.length} مجموعات)`
+                              : `Combined session (${sections.length} groups)`
+                            : session.groupName}
                         </h3>
+                        {isCombined && (
+                          <p className="mt-0.5 text-[11px] text-(--text-muted) line-clamp-2">
+                            {session.groupName}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-(--badge-bg) text-[var(--accent-primary)]">
@@ -535,7 +547,11 @@ function SessionsContent() {
                   {/* Actions */}
                   <div className="pt-4 mt-4 border-t border-(--border-subtle) flex items-center justify-between gap-2.5">
                     <Link
-                      href={`/attendance/sessions/${session.id}`}
+                      href={
+                        isCombined
+                          ? `/attendance/sheets/${session.sheetId}`
+                          : `/attendance/sessions/${session.id}`
+                      }
                       id={`btn-mark-session-${session.id}`}
                       className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-(--accent-primary) px-3.5 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all"
                     >
@@ -543,7 +559,7 @@ function SessionsContent() {
                       <DirectionIcon className="h-3.5 w-3.5" />
                     </Link>
 
-                    {session.status !== 'CLOSED' && canCloseSheet && (
+                    {session.status !== 'CLOSED' && !isCombined && canCloseSheet && (
                       <button
                         type="button"
                         id={`btn-close-session-${session.id}`}

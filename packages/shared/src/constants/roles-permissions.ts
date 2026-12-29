@@ -67,6 +67,8 @@ export const Permission = {
   PAYMENTS_READ: 'payments.read',
   PAYMENTS_CREATE: 'payments.create',
   PAYMENTS_REFUND: 'payments.refund',
+  /** Record what a player pays on the quick attendance screen, and see his balance there; nothing else (2026-12-29). */
+  PAYMENTS_QUICK_RECORD: 'payments.quick_record',
   REPORTS_READ: 'reports.read',
   GROUPS_READ: 'groups.read',
   GROUPS_MANAGE: 'groups.manage',
@@ -120,6 +122,7 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
     Permission.PAYMENTS_READ,
     Permission.PAYMENTS_CREATE,
     Permission.PAYMENTS_REFUND,
+    Permission.PAYMENTS_QUICK_RECORD,
     Permission.SESSION_EXPENSES_READ,
     Permission.SESSION_EXPENSES_CREATE,
     Permission.SESSION_EXPENSES_APPROVE,
@@ -134,8 +137,8 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
     Permission.EVALUATIONS_MANAGE,
   ],
   // Admin (إداري, owner decision 2026-11-24): runs the sporting side (branches, groups, players, sessions, attendance,
-  // evaluations, join requests) and the staff; no money at all (payments, refunds, session expenses and the cashier are
-  // the owner's), and not the academy profile.
+  // evaluations, join requests) and the staff; not the academy profile. No money (payments, refunds, session expenses
+  // and the cashier are the owner's) except typing what a player pays on quick attendance (owner decision 2026-12-29).
   [TenantRole.MANAGER]: [
     Permission.BRANCHES_MANAGE,
     Permission.BRANCHES_READ,
@@ -151,6 +154,7 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
     Permission.ATTENDANCE_MARK,
     Permission.ATTENDANCE_CORRECT,
     Permission.ATTENDANCE_CLOSE,
+    Permission.PAYMENTS_QUICK_RECORD,
     Permission.REPORTS_READ,
     Permission.GROUPS_READ,
     Permission.GROUPS_MANAGE,
@@ -193,6 +197,7 @@ const PLATFORM_STAFF_EXCLUDED: readonly Permission[] = [
   Permission.ATTENDANCE_CLOSE,
   Permission.PAYMENTS_CREATE,
   Permission.PAYMENTS_REFUND,
+  Permission.PAYMENTS_QUICK_RECORD,
   Permission.SESSION_EXPENSES_CREATE,
   Permission.SESSION_EXPENSES_APPROVE,
   Permission.SESSION_CASHIER_CLOSE,

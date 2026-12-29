@@ -258,6 +258,8 @@ describe('FinanceService', () => {
 
       mockTx.playerSubscription.findUnique.mockResolvedValue({
         id: subId,
+        feeAmount: 700,
+        discountAmount: 50,
         paidAmount: 650,
         outstandingBalance: 0,
       });

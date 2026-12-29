@@ -494,6 +494,9 @@ model AttendanceSession {
   qrCodeExpiresAt DateTime?     @map("qr_code_expires_at") @db.Timestamptz(3)
   closedAt        DateTime?     @map("closed_at") @db.Timestamptz(3)
   closedByUserId  String?       @map("closed_by_user_id") @db.Uuid
+  /// The training sheet this row belongs to (owner decision 2026-12-29). One quick attendance is one session for the
+  /// academy: its groups are rows (sections) sharing this id. Every other session has a sheet of its own.
+  sheetId         String        @default(dbgenerated("gen_random_uuid()")) @map("sheet_id") @db.Uuid
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -511,6 +514,7 @@ model AttendanceSession {
 
   @@unique([tenantId, id])
   @@index([tenantId, sessionDate])
+  @@index([tenantId, sheetId])
   @@index([branchId])
   @@index([groupId])
   @@index([coachUserId])
@@ -551,7 +555,8 @@ model AttendanceCorrection {
   recordId          String           @map("record_id") @db.Uuid
   previousStatus    AttendanceStatus @map("previous_status")
   newStatus         AttendanceStatus @map("new_status")
-  reason            String
+  /// Optional since 2026-12-29 (owner decision).
+  reason            String?
   correctedByUserId String           @map("corrected_by_user_id") @db.Uuid
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -576,7 +581,8 @@ model AttendanceChangeRequest {
   sessionId         String                        @map("session_id") @db.Uuid
   playerId          String                        @map("player_id") @db.Uuid
   requestedStatus   AttendanceStatus              @map("requested_status")
-  reason            String
+  /// Optional since 2026-12-29 (owner decision).
+  reason            String?
   status            AttendanceChangeRequestStatus @default(PENDING)
   requestedByUserId String?                       @map("requested_by_user_id") @db.Uuid
   decidedByUserId   String?                       @map("decided_by_user_id") @db.Uuid

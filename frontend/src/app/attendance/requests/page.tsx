@@ -194,7 +194,11 @@ export default function AttendanceRequestsPage() {
                   </span>
                 </div>
                 <p className="rounded-xl bg-(--bg-surface-subtle) p-2.5 text-xs text-(--text-main)">
-                  {r.reason}
+                  {r.reason ?? (
+                    <span className="text-(--text-muted)">
+                      {isAr ? 'من غير سبب' : 'No reason given'}
+                    </span>
+                  )}
                   {r.requestedByName && (
                     <span className="block mt-1 text-(--text-muted)">
                       {isAr ? 'من: ' : 'From: '}

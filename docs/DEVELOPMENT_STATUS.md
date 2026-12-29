@@ -1612,6 +1612,30 @@ reports each deployment on the commit, so that job was removed and the workflow 
   read `backend/.env`, so on a laptop it stays on `packages/database/.env` (local) unless told otherwise. Check the
   `Datasource` line it prints before applying migrations.
 
+## 9zq. One session per quick attendance, payments on the screen, optional reason (2026-12-29)
+
+- **Owner:** paying during quick attendance should be easy (type the amount), never required per session, and money still
+  owed should show in the payments / transactions page; finishing should make one session with the players in sections by
+  group, not a session per group; the reason for a change is optional. Follow-up answers: payments by the **owner and the
+  admins**; **one session for all branches**.
+- **Database:** migration `20261229100000_one_session_per_quick_attendance` (additive): `attendance_sessions.sheet_id`
+  (every existing session gets its own), index, `reason` nullable on `attendance_corrections` and
+  `attendance_change_requests`, and its length check dropped. **It must be applied before this code runs.**
+- **Technical decision:** a session's groups stay rows of `attendance_sessions` sharing `sheet_id`, instead of a session
+  without a branch: branch permissions, RLS portal policies, reports, cashier and evaluations keep working unchanged.
+- **API:** `GET /attendance/sheets/:sheetId`, `POST /attendance/quick/payments`; `GET /attendance/sessions` returns one
+  item per sheet with `sections`; `quick/finish` returns `sheetId`; `quick/roster` returns `canRecordPayments` and, for
+  those users only, `money`; `GET /finance/player-subscriptions?unpaid=true`; `branchId` optional on
+  `payments/collect`. New permission `payments.quick_record` (owner, admin).
+- **Web:** payment row on `/attendance/branch`, new page `/attendance/sheets/[sheetId]`, combined card on `/sessions`,
+  "Unpaid by players" on `/finance`, optional reason in the correction dialog and the requests page.
+- **Bugs fixed on the way:** "Collect" on the finance page sent the academy id as the branch when the owner has no branch,
+  so the payment failed; reversing a payment larger than the balance invented a debt.
+- **Verified:** unit suites, lint, typecheck, build; the whole flow over HTTP and in a browser on a temporary clone of the
+  local database with a role subject to RLS. **Not run:** the SQL suites of `packages/database/tests`.
+- **Known:** sessions finished before this change stay one per group. The group sheet (`/attendance/sessions/:id`) still
+  shows a player's subscription balance to coaches, as before.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

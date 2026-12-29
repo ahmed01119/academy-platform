@@ -49,6 +49,7 @@ import {
   CreateSubscriptionModal,
   CreatePlanModal,
   OverviewTab,
+  UnpaidBalancesCard,
   SubscriptionsTab,
   PlansTab,
 } from '@/components/finance';
@@ -70,6 +71,7 @@ export default function FinanceDashboardPage() {
   const [metrics, setMetrics] = useState<AcademyFinancialDashboardMetrics | null>(null);
   const [tenantSub, setTenantSub] = useState<TenantSubscriptionItem | null>(null);
   const [subscriptions, setSubscriptions] = useState<PlayerSubscriptionItem[]>([]);
+  const [unpaid, setUnpaid] = useState<PlayerSubscriptionItem[]>([]);
   const [plans, setPlans] = useState<PlayerSubscriptionPlanItem[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(true);
 
@@ -88,16 +90,18 @@ export default function FinanceDashboardPage() {
   const loadFinancialData = useCallback(async () => {
     setIsLoadingData(true);
     try {
-      const [metricsData, tenantSubData, subsData, plansData] = await Promise.all([
+      const [metricsData, tenantSubData, subsData, unpaidData, plansData] = await Promise.all([
         apiClient.finance.getDashboardMetrics(),
         apiClient.finance.getTenantSubscription().catch(() => null),
         apiClient.finance.listPlayerSubscriptions({ limit: 100 }),
+        apiClient.finance.listPlayerSubscriptions({ unpaid: true, limit: 100 }),
         apiClient.finance.listPlayerPlans(),
       ]);
 
       setMetrics(metricsData);
       setTenantSub(tenantSubData);
       setSubscriptions(subsData);
+      setUnpaid(unpaidData);
       setPlans(plansData);
     } catch (err) {
       console.error('Failed to load financial data:', err);
@@ -396,6 +400,11 @@ export default function FinanceDashboardPage() {
 
           <TabContent value="OVERVIEW">
             <div className="space-y-6">
+              <UnpaidBalancesCard
+                subscriptions={unpaid}
+                total={metrics?.outstandingPlayerBalances ?? 0}
+                onCollectPayment={handleOpenPaymentModal}
+              />
               <OnlineCollectionsCard />
               <OverviewTab metrics={metrics} onReverseTransaction={setReversalTx} />
             </div>

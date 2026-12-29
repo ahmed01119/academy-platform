@@ -59,7 +59,7 @@ export function CollectPaymentModal({
       await apiClient.finance.recordPayment({
         playerId: subscription.playerId,
         subscriptionId: subscription.id,
-        branchId: branchId || subscription.tenantId,
+        branchId,
         amount: Number(paymentAmount),
         paymentMethod,
         referenceNumber: paymentRefNumber.trim() || undefined,

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { GroupOccurrenceStatus, TenantContext } from '@academy/shared';
 import {
   QuickAttendanceService,
   addMinutesSameDay,
+  allocatePayment,
   clockNow,
   pickOccurrence,
 } from './quick-attendance.service';
@@ -11,6 +12,7 @@ import type { PrismaService } from '../database/prisma.service';
 import type { AuditService } from '../audit/audit.service';
 import type { PlayersService } from '../players/players.service';
 import type { GroupsService } from '../groups/groups.service';
+import type { FinanceService } from '../finance/finance.service';
 
 const TENANT = '00000000-0000-4000-8000-000000000301';
 const BRANCH = '00000000-0000-4000-8000-000000000311';
@@ -169,6 +171,7 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
       audit as unknown as AuditService,
       {} as PlayersService,
       {} as GroupsService,
+      {} as FinanceService,
     );
   });
 
@@ -208,7 +211,12 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
     const closes = tx.attendanceSession.update.mock.calls.map((c: any[]) => c[0]);
     expect(closes).toHaveLength(2);
     for (const c of closes) {
-      expect(c.data).toMatchObject({ status: 'CLOSED', closedByUserId: COACH });
+      // Both groups are sections of the one session (owner decision 2026-12-29).
+      expect(c.data).toMatchObject({
+        status: 'CLOSED',
+        closedByUserId: COACH,
+        sheetId: res.sheetId,
+      });
     }
   });
 
@@ -374,6 +382,7 @@ describe('QuickAttendanceService.addPlayer', () => {
       { logEvent: vi.fn() } as unknown as AuditService,
       players as unknown as PlayersService,
       groupsService as unknown as GroupsService,
+      {} as FinanceService,
     );
     const res = await service.addPlayer(coach, {
       groupId: G_TODAY,
@@ -429,6 +438,7 @@ describe('QuickAttendanceService.addPlayer', () => {
       { logEvent: vi.fn() } as unknown as AuditService,
       players as unknown as PlayersService,
       { assignPlayer: vi.fn() } as unknown as GroupsService,
+      {} as FinanceService,
     );
     const dto = {
       groupId: G_TODAY,
@@ -440,5 +450,111 @@ describe('QuickAttendanceService.addPlayer', () => {
     };
     await expect(service.addPlayer(coach, dto)).rejects.toBeInstanceOf(BadRequestException);
     expect(players.createPlayer).not.toHaveBeenCalled();
+  });
+});
+
+describe('allocatePayment (owner decision 2026-12-29)', () => {
+  const unpaid = [
+    { id: 'old', outstanding: 100 },
+    { id: 'new', outstanding: 200 },
+  ];
+  it('settles the oldest debt first', () => {
+    expect(allocatePayment(60, unpaid, 'new')).toEqual([{ subscriptionId: 'old', amount: 60 }]);
+    expect(allocatePayment(150.5, unpaid, 'new')).toEqual([
+      { subscriptionId: 'old', amount: 100 },
+      { subscriptionId: 'new', amount: 50.5 },
+    ]);
+  });
+  it('keeps every pound: above the balance stays on the last, no debt goes to the latest', () => {
+    expect(allocatePayment(350, unpaid, 'new')).toEqual([
+      { subscriptionId: 'old', amount: 100 },
+      { subscriptionId: 'new', amount: 250 },
+    ]);
+    expect(allocatePayment(50, [], 'new')).toEqual([{ subscriptionId: 'new', amount: 50 }]);
+    expect(allocatePayment(50, [], null)).toEqual([{ subscriptionId: null, amount: 50 }]);
+  });
+});
+
+describe('QuickAttendanceService.recordPayment (owner decision 2026-12-29)', () => {
+  const KEY = '00000000-0000-4000-8000-000000000361';
+  const as = (role: TenantContext['role'], extra: Partial<TenantContext> = {}): TenantContext => ({
+    tenantId: TENANT,
+    actorUserId: COACH,
+    role,
+    locale: 'ar',
+    ...extra,
+  });
+  const setup = () => {
+    const tx = {
+      $executeRaw: vi.fn().mockResolvedValue(0),
+      tenant: { findUnique: vi.fn().mockResolvedValue({ timezone: 'Africa/Cairo' }) },
+      academyFinancialTransaction: {
+        findMany: vi.fn().mockResolvedValue([]),
+        groupBy: vi.fn().mockResolvedValue([{ playerId: P1, _sum: { amount: 150 } }]),
+      },
+      playerEnrollment: { findMany: vi.fn().mockResolvedValue([{ branchId: BRANCH }]) },
+      playerSubscription: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'old', outstandingBalance: 100 },
+          { id: 'new', outstandingBalance: 200 },
+        ]),
+        groupBy: vi.fn().mockResolvedValue([{ playerId: P1, _sum: { outstandingBalance: 150 } }]),
+      },
+    };
+    const finance = {
+      recordPaymentInTx: vi.fn((_tx, _ctx, dto) =>
+        Promise.resolve({ item: { receiptNumber: `REC-${dto.subscriptionId}` }, receipt: null }),
+      ),
+      dispatchReceipt: vi.fn(),
+    };
+    const service = new QuickAttendanceService(
+      { withTenantTransaction: vi.fn((_c, fn) => fn(tx)) } as unknown as PrismaService,
+      { logEvent: vi.fn() } as unknown as AuditService,
+      {} as PlayersService,
+      {} as GroupsService,
+      finance as unknown as FinanceService,
+    );
+    return { tx, finance, service };
+  };
+  const dto = { playerId: P1, amount: 150, idempotencyKey: KEY };
+
+  it('the admin records it: oldest debt first, explicit subscriptions, the player branch', async () => {
+    const { finance, service } = setup();
+    const res = await service.recordPayment(as('MANAGER'), dto);
+    expect(finance.recordPaymentInTx.mock.calls.map((c) => c[2])).toEqual([
+      expect.objectContaining({ subscriptionId: 'old', amount: 100, branchId: BRANCH }),
+      expect.objectContaining({ subscriptionId: 'new', amount: 50, paymentMethod: 'CASH' }),
+    ]);
+    expect(finance.recordPaymentInTx.mock.calls[0]).toContainEqual({ idempotencyKey: KEY });
+    expect(res).toMatchObject({
+      receiptNumbers: ['REC-old', 'REC-new'],
+      money: { outstanding: 150, paidToday: 150 },
+    });
+  });
+
+  it('refuses a coach and platform staff', async () => {
+    const { finance, service } = setup();
+    await expect(service.recordPayment(coach, dto)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.recordPayment(as('MANAGER', { platformView: true }), dto),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(finance.recordPaymentInTx).not.toHaveBeenCalled();
+  });
+
+  it('a repeated key records nothing twice', async () => {
+    const { tx, finance, service } = setup();
+    tx.academyFinancialTransaction.findMany.mockResolvedValue([
+      { receiptNumber: 'REC-1', playerId: P1 },
+    ]);
+    const res = await service.recordPayment(as('OWNER'), dto);
+    expect(res.receiptNumbers).toEqual(['REC-1']);
+    expect(finance.recordPaymentInTx).not.toHaveBeenCalled();
+  });
+
+  it('refuses a branch the player is not enrolled in', async () => {
+    const { service } = setup();
+    await expect(
+      service.recordPayment(as('OWNER'), { ...dto, branchId: OTHER_BRANCH }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

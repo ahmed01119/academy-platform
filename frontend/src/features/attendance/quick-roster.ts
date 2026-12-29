@@ -178,6 +178,34 @@ export function clearDraft(key: string): void {
   }
 }
 
+/**
+ * An amount typed next to a player (owner decision 2026-12-29): Arabic or English digits, at most 2 decimals. Null when
+ * it is empty or not a positive amount.
+ */
+export function parseAmount(text: string): number | null {
+  const plain = text
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/[٬,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(plain)) return null;
+  const value = Number(plain);
+  return value > 0 && value <= 1_000_000 ? value : null;
+}
+
+export interface PaymentAttempt {
+  payment: string;
+  key: string;
+}
+
+/** Retrying the same payment keeps its key (the API records a key once); any change makes it a new payment. */
+export function paymentAttempt(
+  previous: PaymentAttempt | null,
+  payment: string,
+  newKey: () => string,
+): PaymentAttempt {
+  return previous?.payment === payment ? previous : { payment, key: newKey() };
+}
+
 /** Case- and diacritics-tolerant name search (Arabic and English). */
 export function matchesSearch(name: string, query: string): boolean {
   const normalize = (s: string) =>

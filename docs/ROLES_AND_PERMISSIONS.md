@@ -91,7 +91,8 @@ Invited by the owner (or another admin). **Runs the academy day to day, without 
 | Evaluations           | Create evaluation templates and evaluate players.                                                          |
 | Staff                 | Invite and manage admins and coaches (cannot make someone an owner).                                       |
 
-- **Cannot**: anything with money (finance page, payments, refunds, session expenses, cashier), or edit the academy
+- **Money, on quick attendance only** (owner decision 2026-12-29): see what a player owes and record what he pays.
+- **Cannot**: anything else with money (finance page, refunds, session expenses, cashier), or edit the academy
   profile.
 - **Pages**: dashboard, players, groups, evaluations, sessions, QR scanner, attendance reports, branches, settings
   (staff part).

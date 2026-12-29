@@ -10,9 +10,17 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { PlayersModule } from '../players/players.module';
 import { GroupsModule } from '../groups/groups.module';
+import { FinanceModule } from '../finance/finance.module';
 
 @Module({
-  imports: [AuditModule, AuthModule, PlayersModule, GroupsModule, NotificationsModule],
+  imports: [
+    AuditModule,
+    AuthModule,
+    PlayersModule,
+    GroupsModule,
+    NotificationsModule,
+    FinanceModule,
+  ],
   controllers: [AttendanceController],
   providers: [
     AttendanceService,

@@ -149,6 +149,8 @@ export class FinanceService {
       status?: string;
       search?: string;
       playerId?: string;
+      /** Only subscriptions with an unpaid balance, the longest overdue first. */
+      unpaid?: boolean;
       limit?: number;
       offset?: number;
     },
@@ -166,6 +168,9 @@ export class FinanceService {
         if (query?.playerId) {
           where.playerId = query.playerId;
         }
+        if (query?.unpaid) {
+          where.outstandingBalance = { gt: 0 };
+        }
         if (query?.search?.trim()) {
           const s = query.search.trim();
           where.player = {
@@ -180,7 +185,7 @@ export class FinanceService {
           where,
           take,
           skip,
-          orderBy: { createdAt: 'desc' },
+          orderBy: query?.unpaid ? { dueDate: 'asc' } : { createdAt: 'desc' },
           include: {
             player: { select: { firstName: true, lastName: true } },
             plan: { select: { name: true } },
@@ -355,6 +360,7 @@ export class FinanceService {
     tx: TenantTransactionClient,
     tenantContext: TenantContext,
     dto: RecordPlayerPaymentRequest,
+    options: { idempotencyKey?: string } = {},
   ): Promise<{ item: FinancialTransactionItem; receipt: PaymentReceiptEmail | null }> {
     let pendingReceipt: PaymentReceiptEmail | null = null;
     const player = await tx.player.findUnique({
@@ -368,6 +374,23 @@ export class FinanceService {
       });
     }
 
+    const branchId =
+      dto.branchId ??
+      (
+        await tx.playerEnrollment.findFirst({
+          where: { tenantId: tenantContext.tenantId, playerId: dto.playerId },
+          // An active enrollment first ('ACTIVE' is the enum's first value), the oldest of them.
+          orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
+          select: { branchId: true },
+        })
+      )?.branchId;
+    if (!branchId) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: 'اللاعب غير مسجل في أي فرع (Player is not enrolled in any branch)',
+      });
+    }
+
     const now = new Date();
     const receiptNumber = dto.receiptNumber || generateReceiptNumber('REC', now);
 
@@ -376,7 +399,7 @@ export class FinanceService {
     const transaction = await tx.academyFinancialTransaction.create({
       data: {
         tenantId: tenantContext.tenantId,
-        branchId: dto.branchId,
+        branchId,
         sessionId: dto.sessionId,
         playerId: dto.playerId,
         subscriptionId: dto.subscriptionId,
@@ -389,6 +412,7 @@ export class FinanceService {
         receiptNumber,
         referenceNumber: dto.referenceNumber,
         notes: dto.notes,
+        ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
       },
       include: {
         branch: { select: { name: true } },
@@ -560,8 +584,18 @@ export class FinanceService {
           });
 
           if (sub) {
-            const reOutstanding = money(sub.outstandingBalance) + money(transaction.amount);
             const rePaid = Math.max(0, money(sub.paidAmount) - money(transaction.amount));
+            // Never more than the fee still unpaid: reversing a payment made above the balance (in advance) must not
+            // invent a debt.
+            const unpaidFee = Math.max(
+              0,
+              money(sub.feeAmount) - money(sub.discountAmount) - rePaid,
+            );
+            const current = money(sub.outstandingBalance);
+            const reOutstanding = Math.max(
+              current,
+              Math.min(money(current + money(transaction.amount)), money(unpaidFee)),
+            );
             const reStatus = reOutstanding > 0 ? (rePaid > 0 ? 'PARTIAL' : 'OVERDUE') : 'ACTIVE';
 
             await tx.playerSubscription.update({

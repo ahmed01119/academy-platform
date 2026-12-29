@@ -42,7 +42,7 @@ export function isApprover(tenantContext: TenantContext): boolean {
 
 /**
  * Changes to a closed session (owner decisions 2026-12-28). The owner, the admins and the coaches given the permission
- * change it directly; any other coach asks with a reason and an admin or the owner approves or rejects it (notified both
+ * change it directly; any other coach asks (a reason is optional, 2026-12-29) and an admin or the owner approves or rejects it (notified both
  * ways). Every change goes through the correction history (attendance_corrections + attendance_events + audit).
  */
 @Injectable()
@@ -61,6 +61,7 @@ export class AttendanceChangeRequestService {
     tenantContext: TenantContext,
     dto: CreateAttendanceChangeRequest,
   ): Promise<AttendanceChangeRequestItem> {
+    const reason = dto.reason?.trim() || null;
     const { item, ownerIds, applied } = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
@@ -110,7 +111,7 @@ export class AttendanceChangeRequestService {
             sessionId: dto.sessionId,
             playerId: dto.playerId,
             requestedStatus: dto.requestedStatus,
-            reason: dto.reason.trim(),
+            reason,
             requestedByUserId: tenantContext.actorUserId,
             ...(ownerApplies
               ? {
@@ -134,7 +135,7 @@ export class AttendanceChangeRequestService {
               sessionId: dto.sessionId,
               playerId: dto.playerId,
               requestedStatus: dto.requestedStatus,
-              reason: dto.reason.trim(),
+              reason,
             },
           },
           tx,
@@ -323,7 +324,7 @@ export class AttendanceChangeRequestService {
       sessionId: string;
       playerId: string;
       requestedStatus: string;
-      reason: string;
+      reason: string | null;
     },
   ): Promise<void> {
     const tenantId = tenantContext.tenantId;
@@ -354,7 +355,9 @@ export class AttendanceChangeRequestService {
         markedByUserId: tenantContext.actorUserId,
       },
     });
-    const reason = `Approved change request: ${request.reason}`.slice(0, 500);
+    const reason = request.reason
+      ? `Approved change request: ${request.reason}`.slice(0, 500)
+      : 'Approved change request';
     await tx.attendanceCorrection.create({
       data: {
         tenantId,
@@ -387,7 +390,7 @@ export class AttendanceChangeRequestService {
       sessionId: string;
       playerId: string;
       requestedStatus: string;
-      reason: string;
+      reason: string | null;
       status: string;
       decidedAt: Date | null;
       decisionNote: string | null;

@@ -8,6 +8,7 @@ import type {
   AttendanceReportQuery,
   AttendanceReportSummary,
   AttendanceRosterItem,
+  AttendanceSheet,
   BulkAttendanceSubmission,
   BulkRecordAttendanceResult,
   CreateAttendanceSession,
@@ -25,6 +26,8 @@ import type {
   QuickAddPlayerRequest,
   QuickAttendanceFinishRequest,
   QuickAttendanceFinishResponse,
+  QuickPaymentRequest,
+  QuickPaymentResponse,
   QuickRosterPlayer,
   QuickRosterResponse,
   QuickScanResponse,
@@ -92,7 +95,17 @@ export const attendanceApi = {
     return request('/attendance/quick/players', { method: 'POST', body: JSON.stringify(data) });
   },
 
-  /** Splits the quick attendance by group into each group's session of today. */
+  /** What a player paid while attendance is taken (owner and admins, never required). */
+  async quickPayment(data: QuickPaymentRequest): Promise<QuickPaymentResponse> {
+    return request('/attendance/quick/payments', { method: 'POST', body: JSON.stringify(data) });
+  },
+
+  /** One session with its players split into sections by group. */
+  async getSheet(sheetId: string): Promise<AttendanceSheet> {
+    return request(`/attendance/sheets/${sheetId}`, { method: 'GET', skipCache: true });
+  },
+
+  /** Saves the quick attendance as one session of today with a section per group. */
   async quickFinish(data: QuickAttendanceFinishRequest): Promise<QuickAttendanceFinishResponse> {
     return request('/attendance/quick/finish', { method: 'POST', body: JSON.stringify(data) });
   },

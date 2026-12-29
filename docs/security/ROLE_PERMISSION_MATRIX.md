@@ -46,6 +46,7 @@ own children and their progress).
 | `payments.read`             | View player invoices and payments         |  ✅   |   ❌    |     ❌     |
 | `payments.create`           | Record subscription payments and receipts |  ✅   |   ❌    |     ❌     |
 | `payments.refund`           | Process refunds and void receipts         |  ✅   |   ❌    |     ❌     |
+| `payments.quick_record`     | Type a payment on quick attendance        |  ✅   |   ✅    |     ❌     |
 | `session_expenses.read`     | View coach session allowances             |  ✅   |   ❌    |     ❌     |
 | `session_expenses.create`   | Submit session expense claims             |  ✅   |   ❌    |     ❌     |
 | `session_expenses.approve`  | Approve and disburse session payouts      |  ✅   |   ❌    |     ❌     |
@@ -60,6 +61,8 @@ own children and their progress).
 | `evaluations.manage`        | Define evaluation criteria and templates  |  ✅   |   ✅    |     ❌     |
 
 _\*Note: Coaches may only review player applications if explicitly granted `canReviewApplications: true` on their `TenantMembership`._
+
+_\*Note (2026-12-29): `payments.quick_record` lets the admin see a player's unpaid balance and record what he pays **on the quick attendance screen only**; the finance pages, refunds and financial reports stay the owner's, and a coach neither sees nor records money there._
 
 _\*Note (2026-12-28): a closed session is changed directly by the owner, admins and a coach granted `canCorrectAttendance: true` on his `TenantMembership`; any other coach sends a change request that an admin or the owner approves (`/attendance/change-requests`)._
 

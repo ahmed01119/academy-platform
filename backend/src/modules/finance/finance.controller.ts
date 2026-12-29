@@ -67,6 +67,7 @@ export class FinanceController {
     @Query('playerId') playerId: string,
     @Query('limit') limit: string,
     @Query('offset') offset: string,
+    @Query('unpaid') unpaid: string,
     @Req() req: Request,
   ) {
     const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
@@ -75,6 +76,7 @@ export class FinanceController {
       status,
       search,
       playerId,
+      unpaid: unpaid === 'true',
       limit: limit ? parseInt(limit, 10) : undefined,
       offset: offset ? parseInt(offset, 10) : undefined,
     });

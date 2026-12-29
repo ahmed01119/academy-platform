@@ -170,7 +170,8 @@ export type FinancialTransactionItem = z.infer<typeof FinancialTransactionItemSc
 export const RecordPlayerPaymentRequestSchema = z.object({
   playerId: z.string().uuid(),
   subscriptionId: z.string().uuid().optional(),
-  branchId: z.string().uuid(),
+  /** The branch that received the money; the player's own branch when left out (2026-12-29). */
+  branchId: z.string().uuid().optional(),
   sessionId: z.string().uuid().optional(),
   amount: z.number().positive('Payment amount must be greater than zero'),
   paymentMethod: z.enum(['CASH', 'BANK_TRANSFER', 'CARD', 'POS', 'ONLINE']).default('CASH'),

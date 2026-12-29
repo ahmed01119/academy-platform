@@ -109,14 +109,22 @@ export type BulkMarkAttendanceRequest = z.infer<typeof BulkMarkAttendanceRequest
 export const BulkAttendanceSubmissionSchema = BulkMarkAttendanceRequestSchema;
 export type BulkAttendanceSubmission = BulkMarkAttendanceRequest;
 
+/** Why an attendance was changed: optional (owner decision 2026-12-29). Blank means none. */
+const OptionalReasonSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .nullish()
+  .transform((v) => v || undefined);
+
 export const AttendanceCorrectionSchema = z.object({
   recordId: z.string().uuid(),
   newStatus: AttendanceStatusSchema.exclude(['UNMARKED']),
-  reason: z.string().trim().min(3, 'Correction reason is required').max(500),
+  reason: OptionalReasonSchema,
   expectedVersion: z.number().int().nonnegative(),
 });
 
-export type AttendanceCorrection = z.infer<typeof AttendanceCorrectionSchema>;
+export type AttendanceCorrection = z.input<typeof AttendanceCorrectionSchema>;
 
 export const CreateAttendanceSessionSchema = z.object({
   branchId: z.string().uuid(),
@@ -151,6 +159,25 @@ export const SessionQuerySchema = z.object({
 
 export type SessionQuery = z.infer<typeof SessionQuerySchema>;
 
+/** One group of a training sheet, with its own numbers (owner decision 2026-12-29). */
+export const SessionSectionSchema = z.object({
+  sessionId: z.string().uuid(),
+  groupId: z.string().uuid().nullable(),
+  groupName: z.string(),
+  branchId: z.string().uuid(),
+  branchName: z.string(),
+  startTime: z.string(),
+  endTime: z.string(),
+  status: SessionStatusSchema,
+  totalExpected: z.number(),
+  totalPresent: z.number(),
+  totalLate: z.number(),
+  totalAbsent: z.number(),
+  totalExcused: z.number(),
+  totalUnmarked: z.number(),
+});
+export type SessionSection = z.infer<typeof SessionSectionSchema>;
+
 export const SessionSummarySchema = z.object({
   id: z.string().uuid(),
   tenantId: z.string().uuid(),
@@ -178,9 +205,38 @@ export const SessionSummarySchema = z.object({
   attendanceOpensAt: z.string().optional(),
   attendanceClosesAt: z.string().optional(),
   attendanceWindow: z.enum(['UPCOMING', 'OPEN', 'ENDED']).optional(),
+  /** The sheet the session belongs to: groups finished together in quick attendance share one (2026-12-29). */
+  sheetId: z.string().uuid().optional(),
+  /**
+   * GET /attendance/sessions only: the groups inside this session. With more than one, the totals above cover them all
+   * and `id`, `branchId` and `groupId` are the first group's; open it with GET /attendance/sheets/:sheetId.
+   */
+  sections: z.array(SessionSectionSchema).optional(),
 });
 
 export type SessionSummary = z.infer<typeof SessionSummarySchema>;
+
+/** One session with its players split into sections by group (GET /attendance/sheets/:sheetId, 2026-12-29). */
+export const AttendanceSheetSchema = z.object({
+  sheetId: z.string().uuid(),
+  sessionDate: z.string(),
+  startTime: z.string(),
+  endTime: z.string(),
+  sections: z.array(
+    SessionSectionSchema.extend({
+      players: z.array(
+        z.object({
+          playerId: z.string().uuid(),
+          name: z.string(),
+          photoUrl: z.string().nullable(),
+          status: AttendanceStatusSchema,
+          checkInTime: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+});
+export type AttendanceSheet = z.infer<typeof AttendanceSheetSchema>;
 
 /** A session of today, from a group's weekly timetable or created by hand (GET /attendance/today). */
 export const TodaySessionSchema = z.object({
@@ -218,8 +274,8 @@ export type StartTimetableSessionRequest = z.infer<typeof StartTimetableSessionR
 
 /*
  * Academy-wide quick attendance (owner decisions 2026-12-28): one list of every player of every branch, for everyone
- * who takes attendance, marked in one go; on finish the marks are split by group into each group's session of today,
- * and a group's unmarked members are recorded absent. Available any time today (this screen only; the per-session
+ * who takes attendance, marked in one go; on finish the marks become one session for the academy with a section per
+ * group (owner decision 2026-12-29), and a group's unmarked members are recorded absent. Available any time today (this screen only; the per-session
  * sheet keeps its 15-minute window). A player is recorded only in a group of a branch he is enrolled in.
  */
 
@@ -260,6 +316,15 @@ export const QuickRosterPlayerSchema = z.object({
       locked: z.boolean(),
     })
     .nullable(),
+  /** Money, only for a viewer who may record quick payments (owner, admin); never sent to a coach (2026-12-29). */
+  money: z
+    .object({
+      /** Unpaid balance over all his subscriptions. */
+      outstanding: z.number(),
+      /** What he has already paid today. */
+      paidToday: z.number(),
+    })
+    .nullish(),
 });
 export type QuickRosterPlayer = z.infer<typeof QuickRosterPlayerSchema>;
 
@@ -267,6 +332,8 @@ export const QuickRosterResponseSchema = z.object({
   date: z.string(),
   /** The viewer changes closed sessions directly (owner, admin, coach given the permission); others send requests. */
   canCorrectDirectly: z.boolean(),
+  /** The viewer records payments on this screen (owner, admin; 2026-12-29). */
+  canRecordPayments: z.boolean(),
   branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   groups: z.array(QuickRosterGroupSchema),
   players: z.array(QuickRosterPlayerSchema),
@@ -303,8 +370,34 @@ export const QuickAttendanceFinishRequestSchema = z.object({
 });
 export type QuickAttendanceFinishRequest = z.infer<typeof QuickAttendanceFinishRequestSchema>;
 
+/** A payment typed next to a player on the quick attendance screen; never required (owner decision 2026-12-29). */
+export const QuickPaymentRequestSchema = z.object({
+  playerId: z.string().uuid(),
+  amount: z
+    .number()
+    .positive('Payment amount must be greater than zero')
+    .max(1_000_000)
+    .multipleOf(0.01),
+  paymentMethod: z.enum(['CASH', 'BANK_TRANSFER', 'CARD', 'POS']).default('CASH'),
+  /** The branch that received the money: one the player is enrolled in (defaults to his first). */
+  branchId: z.string().uuid().optional(),
+  /** Repeating the same key records nothing twice. */
+  idempotencyKey: z.string().uuid(),
+});
+export type QuickPaymentRequest = z.input<typeof QuickPaymentRequestSchema>;
+
+export const QuickPaymentResponseSchema = z.object({
+  playerId: z.string().uuid(),
+  amount: z.number(),
+  receiptNumbers: z.array(z.string()),
+  money: z.object({ outstanding: z.number(), paidToday: z.number() }),
+});
+export type QuickPaymentResponse = z.infer<typeof QuickPaymentResponseSchema>;
+
 export const QuickAttendanceFinishResponseSchema = z.object({
   date: z.string(),
+  /** The one session everything was saved in; `sessions` are its sections, one per group (2026-12-29). */
+  sheetId: z.string().uuid(),
   sessions: z.array(
     z.object({
       sessionId: z.string().uuid(),
@@ -352,9 +445,9 @@ export const CreateAttendanceChangeRequestSchema = z.object({
   sessionId: z.string().uuid(),
   playerId: z.string().uuid(),
   requestedStatus: QuickAttendanceStatusSchema,
-  reason: z.string().trim().min(3, 'A reason of at least 3 characters is required').max(500),
+  reason: OptionalReasonSchema,
 });
-export type CreateAttendanceChangeRequest = z.infer<typeof CreateAttendanceChangeRequestSchema>;
+export type CreateAttendanceChangeRequest = z.input<typeof CreateAttendanceChangeRequestSchema>;
 
 export const AttendanceChangeRequestQuerySchema = z.object({
   status: AttendanceChangeRequestStatusSchema.optional(),
@@ -378,7 +471,8 @@ export const AttendanceChangeRequestItemSchema = z.object({
   /** The record's status when the list was read (UNMARKED when he was not on the sheet). */
   currentStatus: AttendanceStatusSchema,
   requestedStatus: QuickAttendanceStatusSchema,
-  reason: z.string(),
+  /** Null when the requester gave none (optional since 2026-12-29). */
+  reason: z.string().nullable(),
   status: AttendanceChangeRequestStatusSchema,
   requestedByName: z.string().nullable(),
   decidedByName: z.string().nullable(),

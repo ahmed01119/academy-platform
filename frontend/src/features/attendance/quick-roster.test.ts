@@ -7,6 +7,8 @@ import {
   groupOptionsFor,
   matchesSearch,
   mergeDraft,
+  parseAmount,
+  paymentAttempt,
   previewFinish,
 } from './quick-roster';
 
@@ -171,5 +173,26 @@ describe('branch-wide quick attendance rules', () => {
     expect(matchesSearch('مريم', 'مريم')).toBe(true);
     expect(matchesSearch('Omar Khaled', 'omar')).toBe(true);
     expect(matchesSearch('Omar Khaled', 'zz')).toBe(false);
+  });
+});
+
+describe('paymentAttempt', () => {
+  it('keeps the key while the same payment is retried and changes it otherwise', () => {
+    let n = 0;
+    const newKey = () => `k${++n}`;
+    const first = paymentAttempt(null, '150|CASH|b1', newKey);
+    expect(paymentAttempt(first, '150|CASH|b1', newKey).key).toBe('k1');
+    expect(paymentAttempt(first, '200|CASH|b1', newKey).key).toBe('k2');
+  });
+});
+
+describe('parseAmount', () => {
+  it('reads Arabic and English digits and refuses anything that is not a positive amount', () => {
+    expect(parseAmount('250')).toBe(250);
+    expect(parseAmount('٢٥٠٫٥')).toBe(250.5);
+    expect(parseAmount(' 1,250.75 ')).toBe(1250.75);
+    for (const bad of ['', '0', '-5', 'abc', '1.234', '99999999']) {
+      expect(parseAmount(bad)).toBeNull();
+    }
   });
 });

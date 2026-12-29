@@ -1,12 +1,23 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   ErrorCode,
+  hasPermission,
+  Permission,
   type CreatePlayerRequest,
   type GroupOccurrence,
   type QuickAddPlayerRequest,
   type QuickAttendanceFinishRequest,
   type QuickAttendanceFinishResponse,
   type QuickAttendanceStatus,
+  type QuickPaymentRequest,
+  type QuickPaymentResponse,
   type QuickRosterPlayer,
   type QuickRosterResponse,
   type QuickScanRequest,
@@ -18,6 +29,8 @@ import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PlayersService } from '../players/players.service';
 import { GroupsService } from '../groups/groups.service';
+import { FinanceService } from '../finance/finance.service';
+import { money } from '../../common/money';
 import { isCoachContext } from '../../common/coach-scope';
 import { buildGroupCalendar, formatDay } from '../groups/group-calendar';
 import {
@@ -85,11 +98,41 @@ export function pickOccurrence<T extends Occurrence>(
   return [...usable].sort((a, b) => distance(a) - distance(b))[0] ?? null;
 }
 
+/** Who sees balances and records payments on this screen: owner and admin, never a coach or platform staff (2026-12-29). */
+export function canRecordQuickPayments(tenantContext: TenantContext): boolean {
+  return (
+    !tenantContext.platformView &&
+    Boolean(tenantContext.role) &&
+    hasPermission(tenantContext.role!, Permission.PAYMENTS_QUICK_RECORD)
+  );
+}
+
+/**
+ * How a payment is spread over a player's unpaid subscriptions: the oldest debt first; anything above the whole
+ * balance stays on the last one (paid in advance). With nothing unpaid it goes to the latest subscription, if any.
+ */
+export function allocatePayment(
+  amount: number,
+  unpaid: Array<{ id: string; outstanding: number }>,
+  latestSubscriptionId: string | null,
+): Array<{ subscriptionId: string | null; amount: number }> {
+  if (unpaid.length === 0) return [{ subscriptionId: latestSubscriptionId, amount }];
+  const parts: Array<{ subscriptionId: string | null; amount: number }> = [];
+  let rest = amount;
+  for (const [i, sub] of unpaid.entries()) {
+    if (rest <= 0) break;
+    const part = i === unpaid.length - 1 ? rest : Math.min(rest, sub.outstanding);
+    parts.push({ subscriptionId: sub.id, amount: money(part) });
+    rest = money(rest - part);
+  }
+  return parts;
+}
+
 /**
  * Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch on one list, for everyone
- * who takes attendance (a coach too, beyond his own branch on this screen only); finishing splits the marks by group
- * into each group's session of today (the timetable slot's time, else the session already held today, else the time
- * it was taken), and a group's members who were not marked are recorded absent. A player is recorded only in a group
+ * who takes attendance (a coach too, beyond his own branch on this screen only); finishing saves ONE session (a sheet,
+ * owner decision 2026-12-29) with a section per group: the group's row of today (the timetable slot's time, else the
+ * one already held today, else the time it was taken). A group's members who were not marked are recorded absent. A player is recorded only in a group
  * of a branch he is enrolled in. Available any time today on this screen; the per-session sheet keeps its 15-minute
  * window. A new player may be registered here by anyone who takes attendance (coaches nowhere else).
  */
@@ -100,6 +143,7 @@ export class QuickAttendanceService {
     @Inject(AuditService) private readonly auditService: AuditService,
     @Inject(PlayersService) private readonly playersService: PlayersService,
     @Inject(GroupsService) private readonly groupsService: GroupsService,
+    @Inject(FinanceService) private readonly financeService: FinanceService,
   ) {}
 
   async roster(tenantContext: TenantContext): Promise<QuickRosterResponse> {
@@ -161,6 +205,10 @@ export class QuickAttendanceService {
         ]);
 
         const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
+        const canRecordPayments = canRecordQuickPayments(tenantContext);
+        const moneyOf = canRecordPayments
+          ? await this.playersMoney(tx, tenantId, zonedInstant(today, '00:00', timeZone))
+          : null;
 
         // The latest mark of each player today, so the screen resumes where it was left.
         const todayMark = new Map<
@@ -219,6 +267,7 @@ export class QuickAttendanceService {
             tenantContext.role === 'OWNER' ||
             tenantContext.role === 'MANAGER' ||
             Boolean(ownMembership?.canCorrectAttendance),
+          canRecordPayments,
           branches,
           groups: groups.map((g) => {
             const slots = occurrences.get(g.id) ?? [];
@@ -252,6 +301,7 @@ export class QuickAttendanceService {
                     locked: mark.locked,
                   }
                 : null,
+              ...(moneyOf ? { money: moneyOf(p.id) } : {}),
             };
           }),
         };
@@ -331,7 +381,143 @@ export class QuickAttendanceService {
       branchIds: [group.branchId],
       groupIds: [group.id],
       today: null,
+      ...(canRecordQuickPayments(tenantContext) ? { money: { outstanding: 0, paidToday: 0 } } : {}),
     };
+  }
+
+  /**
+   * Records what a player paid while attendance is taken (owner decision 2026-12-29): optional, any amount, saved at
+   * once and independent of finishing the attendance. The oldest unpaid subscription is settled first. Ledger rows are
+   * the same as the owner's desk collections, so they show in the finance page and can be reversed there.
+   */
+  async recordPayment(
+    tenantContext: TenantContext,
+    dto: QuickPaymentRequest,
+  ): Promise<QuickPaymentResponse> {
+    if (!canRecordQuickPayments(tenantContext)) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: 'Only the owner and the admins record payments on quick attendance',
+      });
+    }
+    const { response, receipts } = await this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const tenantId = tenantContext.tenantId;
+        // One payment of a player at a time: a double tap, or two admins at once, never misreads his balance.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payment|${tenantId}|${dto.playerId}`}))`;
+
+        const timeZone = await this.timeZone(tx, tenantId);
+        const since = zonedInstant(todayIn(timeZone), '00:00', timeZone);
+        const respond = async (receiptNumbers: string[]): Promise<QuickPaymentResponse> => ({
+          playerId: dto.playerId,
+          amount: dto.amount,
+          receiptNumbers,
+          money: (await this.playersMoney(tx, tenantId, since, dto.playerId))(dto.playerId),
+        });
+
+        const already = await tx.academyFinancialTransaction.findMany({
+          where: { tenantId, idempotencyKey: dto.idempotencyKey },
+          select: { receiptNumber: true, playerId: true },
+        });
+        if (already.length > 0) {
+          if (already.some((t) => t.playerId !== dto.playerId)) {
+            throw new BadRequestException({
+              code: ErrorCode.VALIDATION_FAILED,
+              message: 'This idempotency key was used for another payment',
+            });
+          }
+          return {
+            response: await respond(already.map((t) => t.receiptNumber ?? '')),
+            receipts: [],
+          };
+        }
+
+        const enrollments = await tx.playerEnrollment.findMany({
+          where: { tenantId, playerId: dto.playerId, status: 'ACTIVE' },
+          select: { branchId: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        const branchId = dto.branchId ?? enrollments[0]?.branchId;
+        if (!branchId || !enrollments.some((e) => e.branchId === branchId)) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message:
+              'اللاعب غير مسجل بنشاط في هذا الفرع (Player is not actively enrolled in this branch)',
+          });
+        }
+
+        const subscriptions = await tx.playerSubscription.findMany({
+          where: { tenantId, playerId: dto.playerId },
+          select: { id: true, outstandingBalance: true },
+          orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
+        });
+        const parts = allocatePayment(
+          money(dto.amount),
+          subscriptions
+            .map((s) => ({ id: s.id, outstanding: money(s.outstandingBalance) }))
+            .filter((s) => s.outstanding > 0),
+          subscriptions.at(-1)?.id ?? null,
+        );
+
+        const recorded = [];
+        for (const part of parts) {
+          recorded.push(
+            await this.financeService.recordPaymentInTx(
+              tx,
+              tenantContext,
+              {
+                playerId: dto.playerId,
+                branchId,
+                subscriptionId: part.subscriptionId ?? undefined,
+                amount: part.amount,
+                paymentMethod: dto.paymentMethod ?? 'CASH',
+                notes: 'Training payment (quick attendance)',
+              },
+              { idempotencyKey: dto.idempotencyKey },
+            ),
+          );
+        }
+        return {
+          response: await respond(recorded.map((r) => r.item.receiptNumber ?? '')),
+          receipts: recorded.map((r) => r.receipt),
+        };
+      },
+    );
+    for (const receipt of receipts) this.financeService.dispatchReceipt(receipt);
+    return response;
+  }
+
+  /** Unpaid balance (every subscription) and what was paid since `since`, per player. */
+  private async playersMoney(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    since: Date,
+    playerId?: string,
+  ): Promise<(playerId: string) => { outstanding: number; paidToday: number }> {
+    const [balances, payments] = await Promise.all([
+      tx.playerSubscription.groupBy({
+        by: ['playerId'],
+        where: { tenantId, ...(playerId ? { playerId } : {}), outstandingBalance: { gt: 0 } },
+        _sum: { outstandingBalance: true },
+      }),
+      tx.academyFinancialTransaction.groupBy({
+        by: ['playerId'],
+        where: {
+          tenantId,
+          playerId: playerId ?? { not: null },
+          status: 'COMPLETED',
+          type: { in: ['MEMBERSHIP_FEE', 'REGISTRATION_FEE'] },
+          createdAt: { gte: since },
+        },
+        _sum: { amount: true },
+      }),
+    ]);
+    const outstanding = new Map(
+      balances.map((b) => [b.playerId, money(b._sum.outstandingBalance)]),
+    );
+    const paid = new Map(payments.map((p) => [p.playerId, money(p._sum.amount)]));
+    return (id) => ({ outstanding: outstanding.get(id) ?? 0, paidToday: paid.get(id) ?? 0 });
   }
 
   async finish(
@@ -396,6 +582,8 @@ export class QuickAttendanceService {
         const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
         const now = new Date();
         const result: QuickAttendanceFinishResponse['sessions'] = [];
+        // One finish is one session for the academy; each group below is a section of it (owner decision 2026-12-29).
+        const sheetId = randomUUID();
 
         for (const group of groups) {
           const slot = pickOccurrence(occurrences.get(group.id) ?? [], today, timeZone, now);
@@ -522,6 +710,7 @@ export class QuickAttendanceService {
             where: { id: session.id },
             data: {
               status: 'CLOSED',
+              sheetId,
               closedAt: now,
               closedByUserId: tenantContext.actorUserId,
               qrCodeSecret: null,
@@ -538,6 +727,7 @@ export class QuickAttendanceService {
               resourceId: session.id,
               metadata: {
                 source: 'QUICK_BRANCH',
+                sheetId,
                 groupId: group.id,
                 sessionDate: today,
                 startTime: session.startTime,
@@ -569,7 +759,7 @@ export class QuickAttendanceService {
           (a, b) =>
             a.startTime.localeCompare(b.startTime) || a.groupName.localeCompare(b.groupName),
         );
-        return { date: today, sessions: result };
+        return { date: today, sheetId, sessions: result };
       },
     );
   }

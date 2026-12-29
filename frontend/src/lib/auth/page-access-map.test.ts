@@ -33,6 +33,8 @@ const PAGE_RULES: Record<string, string> = {
   'attendance/quick/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   // 2026-12-28: branch-wide quick attendance.
   'attendance/branch/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
+  // 2026-12-29: one session with a section per group.
+  'attendance/sheets/[sheetId]/page.tsx': 'anyOf:Permission.ATTENDANCE_READ',
   'attendance/requests/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   'attendance/scanner/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   'finance/page.tsx': 'anyOf:Permission.PAYMENTS_READ',

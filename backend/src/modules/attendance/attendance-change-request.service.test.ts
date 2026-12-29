@@ -123,6 +123,15 @@ describe('AttendanceChangeRequestService', () => {
     );
   });
 
+  it('2026-12-29: the reason is optional, and the change is still kept in the history', async () => {
+    const item = await service.create(owner, { ...dto, reason: undefined });
+    expect(item).toMatchObject({ status: 'APPROVED', reason: null });
+    expect(record?.status).toBe('PRESENT');
+    expect(tx.attendanceCorrection.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ reason: 'Approved change request', newStatus: 'PRESENT' }),
+    });
+  });
+
   it('a coach given the permission changes it directly', async () => {
     tx.tenantMembership.findFirst.mockResolvedValue({ canCorrectAttendance: true });
     const item = await service.create(coach, dto);

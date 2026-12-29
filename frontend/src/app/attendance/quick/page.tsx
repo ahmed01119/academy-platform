@@ -94,7 +94,8 @@ function QuickAttendanceContent() {
       try {
         const todayStr = localDateString();
         const res = await api.attendance.listSessions({ dateFrom: todayStr, dateTo: todayStr });
-        const sessionList = res?.items || [];
+        // A finished quick attendance (several groups in one session) has its own page; nothing to mark in it here.
+        const sessionList = (res?.items || []).filter((s) => (s.sections?.length ?? 1) === 1);
         setSessions(sessionList);
         if (!selectedSessionId && sessionList.length > 0 && sessionList[0]) {
           setSelectedSessionId(sessionList[0].id);

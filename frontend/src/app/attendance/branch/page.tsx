@@ -24,6 +24,7 @@ import {
 } from '@academy/shared';
 import { useAuth } from '@/contexts/auth-context';
 import { useLocale } from '@/contexts/locale-context';
+import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import type { AccessRule } from '@/lib/auth/access-rules';
 import { apiClient } from '@/api/client';
@@ -32,6 +33,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { EmptyState, ErrorState, Modal, PageHeader, useToast } from '@/components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
+import { QuickPaymentRow } from '@/features/attendance/components/QuickPaymentRow';
 import { QrCameraScanner } from '@/features/attendance/components/QrCameraScanner';
 import {
   AttendanceCorrectionDialog,
@@ -94,8 +96,8 @@ const STATUS_BUTTONS: Array<{
 /**
  * Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch on one list, for everyone
  * who takes attendance, marked in a tap,
- * new players registered on the spot; "finish" splits the marks by group into each group's session of today and
- * records a group's unmarked members absent. Marks stay on the device until then, so leaving to the player form and
+ * new players registered on the spot; "finish" saves one session with a section per group (2026-12-29) and records a
+ * group's unmarked members absent. The owner and the admins may also type what a player pays, never required. Marks stay on the device until then, so leaving to the player form and
  * coming back keeps them, and the list reloads when the screen is shown again.
  */
 export default function QuickBranchAttendancePage() {
@@ -103,6 +105,7 @@ export default function QuickBranchAttendancePage() {
   const { locale } = useLocale();
   const isAr = locale === 'ar';
   const { toast } = useToast();
+  const { label: currencyLabel } = useAcademyCurrency();
   useAccessGuard(PAGE_ACCESS, {
     onForbidden: () =>
       toast.error(
@@ -115,6 +118,8 @@ export default function QuickBranchAttendancePage() {
   const [roster, setRoster] = useState<QuickRosterResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<QuickDraft>({ marks: {}, groups: {} });
+  /** playerId → the amount being typed for him (not recorded until saved). */
+  const [payTexts, setPayTexts] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState<string>('');
   const [branchFilter, setBranchFilter] = useState<string>('');
@@ -339,11 +344,7 @@ export default function QuickBranchAttendancePage() {
       setIsConfirmOpen(false);
       // The per-group summary is at the top of the page: bring it into view.
       document.querySelector('[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' });
-      toast.success(
-        isAr
-          ? `اتحفظ التحضير في ${res.sessions.length} ${res.sessions.length === 1 ? 'حصة' : 'حصص'}`
-          : `Attendance saved in ${res.sessions.length} session${res.sessions.length === 1 ? '' : 's'}`,
-      );
+      toast.success(isAr ? 'اتحفظ التحضير في حصة واحدة' : 'Attendance saved in one session');
       void load({ keepDraft: false });
     } catch (err) {
       toast.error(
@@ -374,6 +375,14 @@ export default function QuickBranchAttendancePage() {
   }
 
   const preview = previewFinish(players, groups, plan);
+  const unsavedPayments = Object.values(payTexts).filter((t) => t.trim() !== '').length;
+  const openSections = result?.sessions.filter((s) => s.canOpenSheet) ?? [];
+  const resultHref =
+    openSections.length === 0
+      ? null
+      : result!.sessions.length > 1
+        ? `/attendance/sheets/${result!.sheetId}`
+        : `/attendance/sessions/${openSections[0]!.sessionId}`;
   const defaultGroupForNew =
     groupFilter && groupFilter !== NO_GROUP
       ? groupFilter
@@ -388,8 +397,8 @@ export default function QuickBranchAttendancePage() {
           title={isAr ? 'الحضور السريع' : 'Quick attendance'}
           description={
             isAr
-              ? 'كل لاعيبة الأكاديمية في كل الفروع في قايمة واحدة. لما تخلص، كل لاعب بيتسجل في حصة مجموعته النهارده.'
-              : "Every player of every branch on one list. When you finish, each player is recorded in his group's session of today."
+              ? 'كل لاعيبة الأكاديمية في كل الفروع في قايمة واحدة. لما تخلص، بتتحفظ حصة واحدة واللاعيبة جواها متقسمين حسب مجموعاتهم.'
+              : 'Every player of every branch on one list. When you finish, one session is saved with the players split by group.'
           }
           icon={Zap}
           actions={
@@ -417,7 +426,7 @@ export default function QuickBranchAttendancePage() {
               className="flex items-center gap-2 text-sm font-bold text-(--text-main)"
             >
               <CheckCheck className="h-5 w-5 text-emerald-600" />
-              {isAr ? 'اتحفظ التحضير' : 'Attendance saved'}
+              {isAr ? 'اتحفظ التحضير في حصة واحدة' : 'Attendance saved in one session'}
             </h2>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {result.sessions.map((s) => (
@@ -442,25 +451,28 @@ export default function QuickBranchAttendancePage() {
                         : `${s.present} present · ${s.late} late · ${s.absent} absent${s.excused ? ` · ${s.excused} excused` : ''}`}
                     </div>
                   </div>
-                  {/* A coach opens only the sheets of his own branch. */}
-                  {s.canOpenSheet && (
-                    <Link
-                      href={`/attendance/sessions/${s.sessionId}`}
-                      className="shrink-0 rounded-lg border border-(--border-subtle) px-2.5 py-1.5 font-semibold text-(--accent-primary) hover:border-(--accent-primary)"
-                    >
-                      {isAr ? 'الكشف' : 'Sheet'}
-                    </Link>
-                  )}
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              onClick={() => setResult(null)}
-              className="text-xs font-semibold text-(--text-muted) hover:text-(--text-main)"
-            >
-              {isAr ? 'إخفاء' : 'Dismiss'}
-            </button>
+            <div className="flex items-center gap-4">
+              {/* A coach sees only the groups of his own branch in the sheet. */}
+              {resultHref && (
+                <Link
+                  href={resultHref}
+                  id="link-quick-sheet"
+                  className="rounded-lg border border-(--border-subtle) bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-(--accent-primary) hover:border-(--accent-primary)"
+                >
+                  {isAr ? 'افتح كشف الحصة' : 'Open the session sheet'}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => setResult(null)}
+                className="text-xs font-semibold text-(--text-muted) hover:text-(--text-main)"
+              >
+                {isAr ? 'إخفاء' : 'Dismiss'}
+              </button>
+            </div>
           </section>
         )}
 
@@ -775,6 +787,32 @@ export default function QuickBranchAttendancePage() {
                       </select>
                     </label>
                   )}
+
+                  {/* Owner and admins only (the API sends no balance to anyone else); never required. */}
+                  {roster.canRecordPayments && p.money && (
+                    <QuickPaymentRow
+                      playerId={p.id}
+                      playerName={p.name}
+                      money={p.money}
+                      branchId={groups.find((g) => g.id === groupId)?.branchId}
+                      isAr={isAr}
+                      currencyLabel={currencyLabel}
+                      text={payTexts[p.id] ?? ''}
+                      onTextChange={(text) => setPayTexts((prev) => ({ ...prev, [p.id]: text }))}
+                      onPaid={(money) =>
+                        setRoster((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                players: prev.players.map((x) =>
+                                  x.id === p.id ? { ...x, money } : x,
+                                ),
+                              }
+                            : prev,
+                        )
+                      }
+                    />
+                  )}
                 </li>
               );
             })}
@@ -802,6 +840,13 @@ export default function QuickBranchAttendancePage() {
                   : `${plan.closedGroup.length} in a closed session: send a change request`}
               </span>
             )}
+            {unsavedPayments > 0 && (
+              <span className="block text-amber-600 font-semibold">
+                {isAr
+                  ? `${unsavedPayments} مبلغ مكتوب ولسه متسجلش: دوس "سجّل"`
+                  : `${unsavedPayments} typed amount${unsavedPayments === 1 ? '' : 's'} not recorded yet: press "Record"`}
+              </span>
+            )}
           </div>
           <button
             type="button"
@@ -825,8 +870,8 @@ export default function QuickBranchAttendancePage() {
         title={isAr ? 'إنهاء التحضير' : 'Finish attendance'}
         description={
           isAr
-            ? 'هيتسجل الحضور في حصة كل مجموعة النهارده، واللي في المجموعة ومتحضّرش هيتسجل غياب. الحصص هتتقفل نهائي: بعد كده الإداري والمدرب المسموح له بس اللي يعدلوا، والباقي يبعت طلب تعديل.'
-            : "Attendance goes into each group's session of today; unmarked members are recorded absent. The sessions close for good: afterwards only admins and allowed coaches change them; others send a request."
+            ? 'هتتحفظ حصة واحدة واللاعيبة جواها متقسمين حسب المجموعات، واللي في المجموعة ومتحضّرش هيتسجل غياب. الحصة هتتقفل نهائي: بعد كده الإداري والمدرب المسموح له بس اللي يعدلوا، والباقي يبعت طلب تعديل.'
+            : 'One session is saved with the players split by group; unmarked members are recorded absent. It closes for good: afterwards only admins and allowed coaches change them; others send a request.'
         }
         footer={
           <div className="flex items-center justify-end gap-2">

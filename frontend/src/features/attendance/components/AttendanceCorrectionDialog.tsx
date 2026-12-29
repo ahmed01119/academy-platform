@@ -30,8 +30,8 @@ const STATUSES: CorrectableStatus[] = ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
 
 /**
  * Changes one player's attendance in a closed session (owner decisions 2026-12-28): the owner, the admins and a coach
- * given the permission change it at once; any other coach sends a request with a reason that an admin or the owner
- * approves. Every change is kept in the correction log.
+ * given the permission change it at once; any other coach sends a request that an admin or the owner approves. The
+ * reason is optional (owner decision 2026-12-29). Every change is kept in the correction log.
  */
 export function AttendanceCorrectionDialog({
   item,
@@ -59,18 +59,17 @@ export function AttendanceCorrectionDialog({
     ABSENT: isAr ? 'غائب' : 'Absent',
     EXCUSED: isAr ? 'بعذر' : 'Excused',
   };
-  const reasonValid = reason.trim().length >= 3;
   const unchanged = item?.status === status;
 
   const save = async () => {
-    if (!item || !reasonValid || unchanged) return;
+    if (!item || unchanged) return;
     setIsSaving(true);
     try {
       await apiClient.attendance.createChangeRequest({
         sessionId: item.sessionId,
         playerId: item.playerId,
         requestedStatus: status,
-        reason: reason.trim(),
+        reason: reason.trim() || undefined,
       });
       toast.success(
         canApplyDirectly
@@ -118,7 +117,7 @@ export function AttendanceCorrectionDialog({
             type="button"
             id="btn-submit-change-request"
             onClick={() => void save()}
-            disabled={!reasonValid || unchanged || isSaving}
+            disabled={unchanged || isSaving}
             className="rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
             {isSaving
@@ -176,11 +175,12 @@ export function AttendanceCorrectionDialog({
             htmlFor="correction-reason"
             className="mb-1 block text-xs font-semibold text-(--text-muted)"
           >
-            {isAr ? 'السبب' : 'Reason'}
+            {isAr ? 'السبب (اختياري)' : 'Reason (optional)'}
           </label>
           <textarea
             id="correction-reason"
-            rows={3}
+            rows={2}
+            maxLength={500}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-2 text-sm text-(--text-main) outline-none focus:border-(--accent-primary)"
