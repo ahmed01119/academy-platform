@@ -11,9 +11,12 @@ import { defineConfig } from 'prisma/config';
 // schema). Since Phase 3A.2 the API connects as the restricted runtime role, which cannot run
 // migrations, so the CLI prefers the owner connection in DATABASE_ADMIN_URL when it is set - the
 // same rule docker-entrypoint.sh applies.
+//
+// `engine: 'classic'` is required: without it Prisma 6 silently ignores `datasource` and uses the schema's
+// env("DATABASE_URL"), so migrations went to the wrong database.
 const databaseUrl = (process.env.DATABASE_ADMIN_URL || process.env.DATABASE_URL)?.trim();
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  ...(databaseUrl ? { datasource: { url: databaseUrl } } : {}),
+  ...(databaseUrl ? { engine: 'classic' as const, datasource: { url: databaseUrl } } : {}),
 });

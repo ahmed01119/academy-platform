@@ -719,7 +719,7 @@ Notes and pending:
 - Environment incident: the first `prisma migrate deploy` ran against the **local** database (`localhost:5432`,
   `packages/database/.env`), because the schema's `DATABASE_URL` wins over `DATABASE_ADMIN_URL` from the shell. That
   local database was 12 migrations behind (from `20261116090000` to this one) and all of them were applied; it holds
-  almost nothing (0 academies, 7 users) and nothing was deleted. To target Neon, set `DATABASE_URL` itself for the CLI.
+  almost nothing (0 academies, 7 users) and nothing was deleted. To target Neon, set `DATABASE_URL` itself for the CLI. (Fixed 2026-12-29, §9zp.)
 - To check: `FinanceService.getTenantSubscription` creates a missing subscription in the academy's context, which RLS
   allows only to platform staff; an academy without a subscription row would get an error there (pre-existing; every
   demo academy has a row).
@@ -1600,6 +1600,17 @@ reports each deployment on the commit, so that job was removed and the workflow 
 - **Tests:** API 560, shared 62, web 472; browser + database run 24/24 (camera open with manual marking, scan, close on
   finish, locked rows, coach request → admin + owner notified → admin approves, admin's own change at once, owner allows
   the coach from the staff list → his change at once, owner's change at once).
+
+## 9zp. Prisma CLI uses DATABASE_ADMIN_URL (2026-12-29)
+
+- **Problem:** `prisma.config.ts` meant to run the CLI on `DATABASE_ADMIN_URL`, but Prisma 6 ignores a config
+  `datasource` that has no `engine: 'classic'`, without any warning. The CLI used the schema's `DATABASE_URL`, so
+  migrations meant for Neon ran against the local database (§9l incident). On Render, `pnpm db:migrate:deploy` would
+  have used the runtime role. The Docker image was not affected: `docker-entrypoint.sh` sets `DATABASE_URL` itself.
+- **Fix:** `engine: 'classic'` added; unit test `packages/database/src/prisma-config.test.ts`.
+- **Rule:** `DATABASE_ADMIN_URL` (shell or `packages/database/.env`) wins over `DATABASE_URL`. The CLI still does not
+  read `backend/.env`, so on a laptop it stays on `packages/database/.env` (local) unless told otherwise. Check the
+  `Datasource` line it prints before applying migrations.
 
 ## 10. Backend requirements (recorded by owner decisions)
 
