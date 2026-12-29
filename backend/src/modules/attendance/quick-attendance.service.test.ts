@@ -6,6 +6,7 @@ import {
   addMinutesSameDay,
   allocatePayment,
   clockNow,
+  pickNewSessionSlot,
   pickOccurrence,
 } from './quick-attendance.service';
 import type { PrismaService } from '../database/prisma.service';
@@ -58,6 +59,15 @@ describe('quick attendance helpers', () => {
     expect(
       pickOccurrence([slot('17:00', '19:00', 'CANCELLED')], TODAY, 'Africa/Cairo', NOW),
     ).toBeNull();
+  });
+
+  it('gives another session a slot that has opened and is not closed, never one still to come', () => {
+    const slots = [slot('09:00', '10:00'), slot('17:00', '19:00'), slot('20:00', '21:00')];
+    const pick = (closed: string[]) =>
+      pickNewSessionSlot(slots, new Set(closed), TODAY, 'Africa/Cairo', NOW)?.startTime ?? null;
+    expect(pick([])).toBe('17:00');
+    expect(pick(['17:00'])).toBe('09:00');
+    expect(pick(['09:00', '17:00'])).toBeNull();
   });
 });
 
@@ -137,6 +147,7 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
       scheduleException: { findMany: vi.fn().mockResolvedValue([]) },
       attendanceSession: {
         findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn(({ data }) => Promise.resolve({ id: `session-${data.groupId}`, ...data })),
         update: vi.fn().mockResolvedValue({}),
       },
@@ -161,6 +172,8 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
         }),
       },
       attendanceEvent: { create: vi.fn().mockResolvedValue({}) },
+      academyFinancialTransaction: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      sessionCashierClosing: { count: vi.fn().mockResolvedValue(0) },
     };
     const prisma = {
       withTenantTransaction: vi.fn((_ctx, fn) => fn(tx)),
@@ -218,6 +231,93 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
         sheetId: res.sheetId,
       });
     }
+  });
+
+  it("counts what the session's players paid on the screen in its cashier (2026-12-30)", async () => {
+    await service.finish(coach, {
+      date: TODAY,
+      marks: [
+        { playerId: P1, groupId: G_TODAY, status: 'PRESENT' },
+        { playerId: P3, groupId: G_FREE, status: 'PRESENT' },
+      ],
+    });
+    const links = tx.academyFinancialTransaction.updateMany.mock.calls.map((c: any[]) => c[0]);
+    expect(links).toHaveLength(2);
+    const today = links.find((l: any) => l.data.sessionId === `session-${G_TODAY}`);
+    // P3 trained with the other group, so his payment goes there. Midnight in Cairo is 22:00 UTC.
+    expect(today.where).toMatchObject({
+      playerId: { in: [P1, P2] },
+      sessionId: null,
+      idempotencyKey: { not: null },
+      createdAt: { gte: new Date('2026-12-09T22:00:00Z') },
+    });
+    expect(links.find((l: any) => l.data.sessionId === `session-${G_FREE}`).where.playerId).toEqual(
+      {
+        in: [P3],
+      },
+    );
+  });
+
+  it('adds nothing to a session whose cashier is closed', async () => {
+    tx.attendanceSession.findFirst.mockResolvedValue({
+      id: 'open',
+      groupId: G_TODAY,
+      startTime: '17:00',
+      endTime: '19:00',
+      status: 'SCHEDULED',
+    });
+    tx.sessionCashierClosing.count.mockResolvedValue(1);
+    await service.finish(coach, {
+      date: TODAY,
+      marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+    });
+    expect(tx.academyFinancialTransaction.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('saves another session of the same group, leaving the closed one alone (2026-12-30)', async () => {
+    const closed = { id: 'closed', groupId: G_TODAY, startTime: '17:00', status: 'CLOSED' };
+    tx.attendanceSession.findMany.mockResolvedValue([closed]);
+    tx.attendanceSession.findFirst.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.status?.not === 'CLOSED' ? null : closed),
+    );
+    const res = await service.finish(coach, {
+      date: TODAY,
+      newSession: true,
+      marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+    });
+    // Its slot is taken by the closed session: the time attendance was taken.
+    expect(res.sessions[0]).toMatchObject({ created: true, startTime: '17:30', present: 1 });
+    expect(tx.attendanceSession.update.mock.calls.map((c: any[]) => c[0].where.id)).not.toContain(
+      'closed',
+    );
+  });
+
+  it('sent again with the same id returns the saved session and saves nothing', async () => {
+    const sheetId = '00000000-0000-4000-8000-0000000003a1';
+    tx.attendanceSession.findMany.mockResolvedValue([
+      {
+        id: 'saved',
+        groupId: G_TODAY,
+        groupName: 'U12',
+        branchId: BRANCH,
+        branch: { name: 'Nasr City' },
+        startTime: '17:00',
+        endTime: '19:00',
+        records: [{ status: 'PRESENT' }, { status: 'ABSENT' }],
+      },
+    ]);
+    const res = await service.finish(coach, {
+      date: TODAY,
+      newSession: true,
+      sheetId,
+      marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+    });
+    expect(res).toMatchObject({
+      sheetId,
+      sessions: [{ sessionId: 'saved', present: 1, absent: 1 }],
+    });
+    expect(tx.attendanceSession.create).not.toHaveBeenCalled();
+    expect(tx.attendanceSession.update).not.toHaveBeenCalled();
   });
 
   it('refuses a session already closed, even one closed automatically at its end', async () => {
@@ -493,6 +593,7 @@ describe('QuickAttendanceService.recordPayment (owner decision 2026-12-29)', () 
         groupBy: vi.fn().mockResolvedValue([{ playerId: P1, _sum: { amount: 150 } }]),
       },
       playerEnrollment: { findMany: vi.fn().mockResolvedValue([{ branchId: BRANCH }]) },
+      attendanceSession: { findFirst: vi.fn().mockResolvedValue(null) },
       playerSubscription: {
         findMany: vi.fn().mockResolvedValue([
           { id: 'old', outstandingBalance: 100 },
@@ -549,6 +650,27 @@ describe('QuickAttendanceService.recordPayment (owner decision 2026-12-29)', () 
     const res = await service.recordPayment(as('OWNER'), dto);
     expect(res.receiptNumbers).toEqual(['REC-1']);
     expect(finance.recordPaymentInTx).not.toHaveBeenCalled();
+  });
+
+  it('counts a payment made after finishing in that session, unless its cashier is closed', async () => {
+    const { tx, finance, service } = setup();
+    const paid = { ...dto, sessionId: '00000000-0000-4000-8000-0000000003b1' };
+    // Not recorded in that session.
+    await expect(service.recordPayment(as('OWNER'), paid)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    tx.attendanceSession.findFirst.mockResolvedValue({ id: paid.sessionId, cashierClosing: null });
+    await service.recordPayment(as('OWNER'), paid);
+    expect(finance.recordPaymentInTx.mock.calls[0]![2]).toMatchObject({
+      sessionId: paid.sessionId,
+    });
+    tx.attendanceSession.findFirst.mockResolvedValue({
+      id: paid.sessionId,
+      cashierClosing: { id: 'c' },
+    });
+    finance.recordPaymentInTx.mockClear();
+    await service.recordPayment(as('OWNER'), paid);
+    expect(finance.recordPaymentInTx.mock.calls[0]![2].sessionId).toBeUndefined();
   });
 
   it('refuses a branch the player is not enrolled in', async () => {

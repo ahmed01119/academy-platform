@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCheck,
   CheckCircle2,
+  CirclePlus,
   Clock,
   Lock,
   QrCode,
@@ -30,6 +31,7 @@ import type { AccessRule } from '@/lib/auth/access-rules';
 import { apiClient } from '@/api/client';
 import { getErrorMessage } from '@/lib/http/api-error';
 import { AppShell } from '@/components/layout/AppShell';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { EmptyState, ErrorState, Modal, PageHeader, useToast } from '@/components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
@@ -40,17 +42,26 @@ import {
   type CorrectionTarget,
 } from '@/features/attendance/components/AttendanceCorrectionDialog';
 import {
+  asNewSession,
   buildFinishPlan,
   clearDraft,
   draftKey,
+  EMPTY_DRAFT,
+  EMPTY_PAYMENT,
   groupForPlayer,
   groupOptionsFor,
   loadDraft,
   matchesSearch,
   mergeDraft,
+  newSessionDraft,
+  pendingPayments,
   previewFinish,
+  saveAttempt,
   saveDraft,
+  type PaymentEntry,
+  type PaymentMethod,
   type QuickDraft,
+  type SaveAttempt,
 } from '@/features/attendance/quick-roster';
 
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.ATTENDANCE_MARK] };
@@ -97,7 +108,8 @@ const STATUS_BUTTONS: Array<{
  * Academy-wide quick attendance (owner decisions 2026-12-28): every player of every branch on one list, for everyone
  * who takes attendance, marked in a tap,
  * new players registered on the spot; "finish" saves one session with a section per group (2026-12-29) and records a
- * group's unmarked members absent. The owner and the admins may also type what a player pays, never required. Marks stay on the device until then, so leaving to the player form and
+ * group's unmarked members absent. Another session can then be started on the same page (2026-12-30). The owner and the
+ * admins may also type what a player pays, never required; finishing records what is still typed. Marks stay on the device until then, so leaving to the player form and
  * coming back keeps them, and the list reloads when the screen is shown again.
  */
 export default function QuickBranchAttendancePage() {
@@ -105,6 +117,7 @@ export default function QuickBranchAttendancePage() {
   const { locale } = useLocale();
   const isAr = locale === 'ar';
   const { toast } = useToast();
+  const confirm = useConfirm();
   const { label: currencyLabel } = useAcademyCurrency();
   useAccessGuard(PAGE_ACCESS, {
     onForbidden: () =>
@@ -115,11 +128,20 @@ export default function QuickBranchAttendancePage() {
       ),
   });
 
-  const [roster, setRoster] = useState<QuickRosterResponse | null>(null);
+  /** The roster as the API sent it; `roster` below is how the session being taken sees it. */
+  const [loaded, setRoster] = useState<QuickRosterResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<QuickDraft>({ marks: {}, groups: {} });
-  /** playerId → the amount being typed for him (not recorded until saved). */
-  const [payTexts, setPayTexts] = useState<Record<string, string>>({});
+  const isNewSession = Boolean(draft.newSession);
+  const roster = useMemo(
+    () => (loaded && isNewSession ? asNewSession(loaded) : loaded),
+    [loaded, isNewSession],
+  );
+  /** playerId → the amount being typed for him (not recorded until saved or finished). */
+  const [payments, setPayments] = useState<Record<string, PaymentEntry>>({});
+  const [savingPayments, setSavingPayments] = useState<ReadonlySet<string>>(new Set());
+  // Kept while the same payment is retried, so a lost answer never records it twice.
+  const paymentAttempts = useRef(new Map<string, SaveAttempt>());
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState<string>('');
   const [branchFilter, setBranchFilter] = useState<string>('');
@@ -154,12 +176,10 @@ export default function QuickBranchAttendancePage() {
         setRoster(res);
         setLoadError(null);
         const key = draftKey(tenantId, res.date);
-        setDraft((prev) =>
-          mergeDraft(
-            res.players,
-            opts.keepDraft ? { marks: prev.marks, groups: prev.groups } : loadDraft(key),
-          ),
-        );
+        setDraft((prev) => {
+          const saved = opts.keepDraft ? prev : loadDraft(key);
+          return mergeDraft((saved?.newSession ? asNewSession(res) : res).players, saved);
+        });
       } catch (err) {
         setLoadError(
           getErrorMessage(err, isAr ? 'تعذر تحميل اللاعيبة' : 'Could not load the players'),
@@ -276,6 +296,7 @@ export default function QuickBranchAttendancePage() {
           : prev,
       );
       setDraft((prev) => ({
+        ...prev,
         marks: { ...prev.marks, [created.id]: 'PRESENT' },
         groups: { ...prev.groups, [created.id]: groupId },
       }));
@@ -331,15 +352,138 @@ export default function QuickBranchAttendancePage() {
     }
   };
 
+  /** Records one player's payment; throws when it was not recorded (the amount stays typed). */
+  const recordPayment = async (playerId: string, amount: number, method: PaymentMethod) => {
+    const player = players.find((p) => p.id === playerId);
+    if (!player) return;
+    const groupId = groupForPlayer(player, groups, draft);
+    const branchId = groups.find((g) => g.id === groupId)?.branchId;
+    // Paid after his session was finished: counted in that session. Otherwise it joins the session on finish.
+    const sessionId = player.today?.locked ? player.today.sessionId : undefined;
+    const attempt = saveAttempt(
+      paymentAttempts.current.get(playerId),
+      JSON.stringify([amount, method, branchId]),
+      () => crypto.randomUUID(),
+    );
+    paymentAttempts.current.set(playerId, attempt);
+    setSavingPayments((prev) => new Set(prev).add(playerId));
+    try {
+      const res = await apiClient.attendance.quickPayment({
+        playerId,
+        amount,
+        paymentMethod: method,
+        branchId,
+        sessionId,
+        idempotencyKey: attempt.key,
+      });
+      paymentAttempts.current.delete(playerId);
+      setPayments(({ [playerId]: _recorded, ...rest }) => rest);
+      setRoster((prev) =>
+        prev
+          ? {
+              ...prev,
+              players: prev.players.map((x) =>
+                x.id === playerId ? { ...x, money: res.money } : x,
+              ),
+            }
+          : prev,
+      );
+    } finally {
+      setSavingPayments((prev) => {
+        const next = new Set(prev);
+        next.delete(playerId);
+        return next;
+      });
+    }
+  };
+
+  const saveTypedPayment = async (playerId: string) => {
+    const typed = pendingPayments({ [playerId]: payments[playerId] ?? EMPTY_PAYMENT }).ready[0];
+    const name = players.find((p) => p.id === playerId)?.name ?? '';
+    if (!typed) return;
+    try {
+      await recordPayment(playerId, typed.amount, typed.method);
+      toast.success(
+        isAr
+          ? `اتسجل ${typed.amount.toLocaleString()} ${currencyLabel} من ${name}`
+          : `${typed.amount.toLocaleString()} ${currencyLabel} recorded from ${name}`,
+      );
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, isAr ? 'تعذر تسجيل المبلغ' : 'Could not record the payment'),
+      );
+    }
+  };
+
+  /** Records every amount still typed, a few at a time. Returns the names of the players whose payment failed. */
+  const recordTypedPayments = async (): Promise<string[]> => {
+    const queue = [...pendingPayments(payments).ready];
+    const failed: string[] = [];
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const { playerId, amount, method } = next;
+        try {
+          await recordPayment(playerId, amount, method);
+        } catch {
+          failed.push(players.find((p) => p.id === playerId)?.name ?? '');
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    return failed;
+  };
+
+  const startNewSession = () => {
+    setDraft((prev) => newSessionDraft(loaded?.players ?? [], prev));
+    setResult(null);
+    setLastScan(null);
+    document.querySelector('[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelNewSession = async () => {
+    if (
+      markedCount > 0 &&
+      !(await confirm({
+        title: isAr ? 'إلغاء الحصة الجديدة؟' : 'Discard the new session?',
+        message: isAr
+          ? 'التحضير اللي عملته في الحصة الجديدة هيتمسح. الحصص اللي خلصت مش هتتأثر.'
+          : 'The marks of the new session are lost. Finished sessions are not affected.',
+        confirmText: isAr ? 'إلغاء الحصة الجديدة' : 'Discard',
+        cancelText: isAr ? 'كمّل التحضير' : 'Keep going',
+        isDestructive: true,
+      }))
+    )
+      return;
+    setDraft(mergeDraft(loaded?.players ?? [], null));
+  };
+
   const finish = async () => {
     if (!roster) return;
     setFinishing(true);
     try {
+      // First the money: a payment that fails stops here, so no session is closed without what was collected in it.
+      const failed = await recordTypedPayments();
+      if (failed.length > 0) {
+        toast.error(
+          isAr
+            ? `الحصة لسه متحفظتش: تعذر تسجيل المبلغ من ${failed.join('، ')}. جرّب تاني أو امسح المبلغ.`
+            : `The session is not saved yet: could not record the payment from ${failed.join(', ')}. Try again or clear the amount.`,
+        );
+        setIsConfirmOpen(false);
+        return;
+      }
+      const attempt = saveAttempt(draft.finish, JSON.stringify([isNewSession, plan.marks]), () =>
+        crypto.randomUUID(),
+      );
+      setDraft((prev) => ({ ...prev, finish: attempt }));
       const res = await apiClient.attendance.quickFinish({
         date: roster.date,
         marks: plan.marks,
+        sheetId: attempt.key,
+        ...(isNewSession ? { newSession: true } : {}),
       });
       if (storageKey) clearDraft(storageKey);
+      setDraft(EMPTY_DRAFT);
       setResult(res);
       setIsConfirmOpen(false);
       // The per-group summary is at the top of the page: bring it into view.
@@ -375,7 +519,9 @@ export default function QuickBranchAttendancePage() {
   }
 
   const preview = previewFinish(players, groups, plan);
-  const unsavedPayments = Object.values(payTexts).filter((t) => t.trim() !== '').length;
+  const typedPayments = pendingPayments(payments);
+  const typedTotal = typedPayments.ready.reduce((n, p) => n + p.amount, 0);
+  const canStartNewSession = !isNewSession && groups.some((g) => g.closedToday);
   const openSections = result?.sessions.filter((s) => s.canOpenSheet) ?? [];
   const resultHref =
     openSections.length === 0
@@ -383,10 +529,7 @@ export default function QuickBranchAttendancePage() {
       : result!.sessions.length > 1
         ? `/attendance/sheets/${result!.sheetId}`
         : `/attendance/sessions/${openSections[0]!.sessionId}`;
-  const defaultGroupForNew =
-    groupFilter && groupFilter !== NO_GROUP
-      ? groupFilter
-      : (shownGroups.find((g) => g.trainsToday)?.id ?? undefined);
+  const defaultGroupForNew = groupFilter && groupFilter !== NO_GROUP ? groupFilter : undefined; // Never guessed: the user picks the player's group.
   // The new-player form lists every group with its branch (the player is enrolled in the chosen group's branch).
   const newPlayerGroups = shownGroups.map((g) => ({ id: g.id, name: groupLabel(g.id) }));
 
@@ -403,6 +546,17 @@ export default function QuickBranchAttendancePage() {
           icon={Zap}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              {canStartNewSession && !result && (
+                <button
+                  type="button"
+                  id="btn-quick-new-session"
+                  onClick={startNewSession}
+                  className="inline-flex items-center gap-2 rounded-xl border border-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary) cursor-pointer"
+                >
+                  <CirclePlus className="h-4 w-4" />
+                  {isAr ? 'حصة جديدة' : 'New session'}
+                </button>
+              )}
               <button
                 type="button"
                 id="btn-quick-add-player"
@@ -415,6 +569,26 @@ export default function QuickBranchAttendancePage() {
             </div>
           }
         />
+
+        {isNewSession && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-(--accent-primary) bg-(--badge-bg) p-3 text-xs"
+          >
+            <span className="font-semibold text-(--text-main)">
+              {isAr
+                ? 'بتحضّر حصة جديدة. اللي خلص قبل كده النهارده محفوظ زي ما هو.'
+                : 'Taking a new session. What was finished earlier today is saved as it is.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void cancelNewSession()}
+              className="font-bold text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+            >
+              {isAr ? 'إلغاء الحصة الجديدة' : 'Discard new session'}
+            </button>
+          </div>
+        )}
 
         {result && (
           <section
@@ -454,7 +628,16 @@ export default function QuickBranchAttendancePage() {
                 </li>
               ))}
             </ul>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                id="btn-quick-next-session"
+                onClick={startNewSession}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 cursor-pointer"
+              >
+                <CirclePlus className="h-4 w-4" />
+                {isAr ? 'ابدأ حصة جديدة' : 'Start a new session'}
+              </button>
               {/* A coach sees only the groups of his own branch in the sheet. */}
               {resultHref && (
                 <Link
@@ -794,23 +977,12 @@ export default function QuickBranchAttendancePage() {
                       playerId={p.id}
                       playerName={p.name}
                       money={p.money}
-                      branchId={groups.find((g) => g.id === groupId)?.branchId}
                       isAr={isAr}
                       currencyLabel={currencyLabel}
-                      text={payTexts[p.id] ?? ''}
-                      onTextChange={(text) => setPayTexts((prev) => ({ ...prev, [p.id]: text }))}
-                      onPaid={(money) =>
-                        setRoster((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                players: prev.players.map((x) =>
-                                  x.id === p.id ? { ...x, money } : x,
-                                ),
-                              }
-                            : prev,
-                        )
-                      }
+                      entry={payments[p.id] ?? EMPTY_PAYMENT}
+                      isSaving={savingPayments.has(p.id)}
+                      onChange={(entry) => setPayments((prev) => ({ ...prev, [p.id]: entry }))}
+                      onSave={() => void saveTypedPayment(p.id)}
                     />
                   )}
                 </li>
@@ -840,11 +1012,18 @@ export default function QuickBranchAttendancePage() {
                   : `${plan.closedGroup.length} in a closed session: send a change request`}
               </span>
             )}
-            {unsavedPayments > 0 && (
-              <span className="block text-amber-600 font-semibold">
+            {typedPayments.ready.length > 0 && (
+              <span className="block text-emerald-600 font-semibold">
                 {isAr
-                  ? `${unsavedPayments} مبلغ مكتوب ولسه متسجلش: دوس "سجّل"`
-                  : `${unsavedPayments} typed amount${unsavedPayments === 1 ? '' : 's'} not recorded yet: press "Record"`}
+                  ? `${typedTotal.toLocaleString()} ${currencyLabel} مكتوبة وهتتسجل مع الإنهاء`
+                  : `${typedTotal.toLocaleString()} ${currencyLabel} typed, recorded on finish`}
+              </span>
+            )}
+            {typedPayments.invalid.length > 0 && (
+              <span className="block text-rose-600 font-semibold">
+                {isAr
+                  ? `${typedPayments.invalid.length} مبلغ مكتوب غلط: صلّحه أو امسحه`
+                  : `${typedPayments.invalid.length} invalid amount${typedPayments.invalid.length === 1 ? '' : 's'}: fix or clear`}
               </span>
             )}
           </div>
@@ -852,7 +1031,11 @@ export default function QuickBranchAttendancePage() {
             type="button"
             id="btn-quick-finish"
             disabled={
-              plan.marks.length === 0 || plan.needGroup.length > 0 || plan.closedGroup.length > 0
+              plan.marks.length === 0 ||
+              plan.needGroup.length > 0 ||
+              plan.closedGroup.length > 0 ||
+              typedPayments.invalid.length > 0 ||
+              savingPayments.size > 0
             }
             onClick={() => setIsConfirmOpen(true)}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
@@ -895,6 +1078,13 @@ export default function QuickBranchAttendancePage() {
           </div>
         }
       >
+        {typedPayments.ready.length > 0 && (
+          <p className="rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            {isAr
+              ? `هيتسجل كمان ${typedTotal.toLocaleString()} ${currencyLabel} مدفوعات من ${typedPayments.ready.length} لاعب`
+              : `Payments of ${typedTotal.toLocaleString()} ${currencyLabel} from ${typedPayments.ready.length} player(s) will be recorded too`}
+          </p>
+        )}
         <ul className="space-y-2">
           {preview.map((g) => (
             <li key={g.groupId} className="rounded-xl border border-(--border-subtle) p-3 text-xs">

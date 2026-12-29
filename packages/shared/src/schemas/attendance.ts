@@ -231,10 +231,14 @@ export const AttendanceSheetSchema = z.object({
           photoUrl: z.string().nullable(),
           status: AttendanceStatusSchema,
           checkInTime: z.string().nullable(),
+          /** What he paid in this session; only for a viewer who records quick payments (owner, admin). */
+          paid: z.number().optional(),
         }),
       ),
     }),
   ),
+  /** What was collected in the session, for the same viewers only (2026-12-30). */
+  collected: z.object({ cash: z.number(), electronic: z.number() }).optional(),
 });
 export type AttendanceSheet = z.infer<typeof AttendanceSheetSchema>;
 
@@ -367,6 +371,10 @@ export const QuickAttendanceFinishRequestSchema = z.object({
     )
     .min(1, 'Mark at least one player')
     .max(1000),
+  /** Another session on a day whose earlier one is closed (2026-12-30): a closed session is left as it is. */
+  newSession: z.boolean().optional(),
+  /** The id the saved session gets. Sending the same id again returns that session instead of saving another. */
+  sheetId: z.string().uuid().optional(),
 });
 export type QuickAttendanceFinishRequest = z.infer<typeof QuickAttendanceFinishRequestSchema>;
 
@@ -381,6 +389,8 @@ export const QuickPaymentRequestSchema = z.object({
   paymentMethod: z.enum(['CASH', 'BANK_TRANSFER', 'CARD', 'POS']).default('CASH'),
   /** The branch that received the money: one the player is enrolled in (defaults to his first). */
   branchId: z.string().uuid().optional(),
+  /** The finished session he pays for; without it, the payment joins the session he is saved in on finish. */
+  sessionId: z.string().uuid().optional(),
   /** Repeating the same key records nothing twice. */
   idempotencyKey: z.string().uuid(),
 });

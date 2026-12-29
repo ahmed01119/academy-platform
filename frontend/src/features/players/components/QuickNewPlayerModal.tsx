@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { PlayerProfileFields } from './PlayerProfileFields';
@@ -29,7 +29,13 @@ export interface QuickNewPlayerModalProps {
  * Registers a new player and puts him in a group in one step (owner decision 2026-12-28), with the same fields as every
  * player form: from quick attendance (where he is then marked present) and from a group page.
  */
-export function QuickNewPlayerModal({
+export function QuickNewPlayerModal(props: QuickNewPlayerModalProps) {
+  // The form lives only while the window is open, so each opening starts empty and nothing the page does behind it
+  // (a reload when the phone returns to the tab, a scanned card) resets the chosen group or the typed fields.
+  return props.isOpen ? <QuickNewPlayerForm {...props} /> : null;
+}
+
+function QuickNewPlayerForm({
   isOpen,
   onClose,
   locale,
@@ -40,16 +46,11 @@ export function QuickNewPlayerModal({
 }: QuickNewPlayerModalProps) {
   const isAr = locale === 'ar';
   const [values, setValues] = useState<PlayerProfileFieldValues>(EMPTY_PLAYER_PROFILE);
-  const [groupId, setGroupId] = useState(defaultGroupId ?? '');
+  const [groupId, setGroupId] = useState(
+    defaultGroupId ?? (groups.length === 1 ? groups[0]!.id : ''),
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setValues(EMPTY_PLAYER_PROFILE);
-    setGroupId(defaultGroupId ?? (groups.length === 1 ? groups[0]!.id : ''));
-    setError(null);
-  }, [isOpen, defaultGroupId, groups]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

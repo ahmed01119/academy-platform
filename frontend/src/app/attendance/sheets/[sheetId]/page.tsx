@@ -2,10 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Building2, CalendarCheck, Users } from 'lucide-react';
+import { Building2, CalendarCheck, Users, Wallet } from 'lucide-react';
 import { Permission, type AttendanceSheet, type AttendanceStatus } from '@academy/shared';
 import { useAuth } from '@/contexts/auth-context';
 import { useLocale } from '@/contexts/locale-context';
+import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import type { AccessRule } from '@/lib/auth/access-rules';
 import { can } from '@/lib/auth/permissions';
@@ -50,6 +51,7 @@ export default function AttendanceSheetPage() {
   const { user, activeTenant, isLoading } = useAuth();
   const { locale } = useLocale();
   const isAr = locale === 'ar';
+  const { label: currencyLabel } = useAcademyCurrency();
   useAccessGuard(PAGE_ACCESS);
 
   const canMark = can(user, activeTenant, Permission.ATTENDANCE_MARK);
@@ -117,6 +119,24 @@ export default function AttendanceSheetPage() {
             excused: total((s) => s.totalExcused),
           })}
         </p>
+        {/* Sent by the API to the owner and the admins only. */}
+        {sheet.collected && (
+          <p
+            data-testid="sheet-collected"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] px-4 py-3 text-sm font-bold text-(--text-main)"
+          >
+            <Wallet className="h-4 w-4 text-(--accent-primary)" aria-hidden />
+            {isAr ? 'اتدفع في الحصة: ' : 'Paid in this session: '}
+            {(sheet.collected.cash + sheet.collected.electronic).toLocaleString()} {currencyLabel}
+            {sheet.collected.electronic > 0 && (
+              <span className="text-xs font-normal text-(--text-muted)">
+                {isAr
+                  ? `كاش ${sheet.collected.cash.toLocaleString()} · إلكتروني ${sheet.collected.electronic.toLocaleString()}`
+                  : `cash ${sheet.collected.cash.toLocaleString()} · electronic ${sheet.collected.electronic.toLocaleString()}`}
+              </span>
+            )}
+          </p>
+        )}
 
         {sheet.sections.map((s) => (
           <section
@@ -162,6 +182,11 @@ export default function AttendanceSheetPage() {
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold text-(--text-main)">
                       {p.name || (isAr ? 'لاعب غير معروف' : 'Unknown player')}
                     </span>
+                    {p.paid !== undefined && p.paid > 0 && (
+                      <span className="shrink-0 text-xs font-bold text-emerald-600">
+                        {isAr ? 'دفع' : 'Paid'} {p.paid.toLocaleString()} {currencyLabel}
+                      </span>
+                    )}
                     <span
                       className={`shrink-0 rounded-lg px-2 py-1 text-xs font-bold ${STATUS[p.status].className}`}
                     >

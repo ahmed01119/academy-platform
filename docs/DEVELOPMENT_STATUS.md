@@ -1636,6 +1636,24 @@ reports each deployment on the commit, so that job was removed and the workflow 
 - **Known:** sessions finished before this change stay one per group. The group sheet (`/attendance/sessions/:id`) still
   shows a player's subscription balance to coaches, as before.
 
+## 9zr. Session payments, new player's group, another session on the same page (2026-12-30)
+
+- **Payments missing from the session:** quick payments were saved without `session_id`, so the session's cashier stayed at
+  zero, and an amount typed without pressing "Record" was not saved by finishing. Finishing now records the typed amounts
+  and links the players' payments of today to the session (existing column, **no migration**). `quick/payments` accepts
+  `sessionId` for a payment made after finishing; `GET /attendance/sheets/:id` returns `collected` and `paid` (owner,
+  admins).
+- **New player in the wrong group:** the form reset itself to a default group whenever the page behind it re-rendered
+  (returning to the tab reloads the list; a scanned card). The form's state now lives only while it is open, and no group
+  is preselected unless the list is filtered by one.
+- **Another session:** `quick/finish` accepts `newSession` and `sheetId` (repeating an id returns the saved session).
+  "New session" on `/attendance/branch`; the choice survives a reload.
+- **Files:** `quick-attendance.service.ts`, `attendance-roster.service.ts`, `schemas/attendance.ts`, `quick-roster.ts`,
+  `QuickPaymentRow.tsx`, `QuickNewPlayerModal.tsx`, `/attendance/branch`, `/attendance/sheets/[sheetId]`.
+- **Verified:** unit suites; the flow in a browser and over HTTP on a temporary clone of the local database with a role
+  subject to RLS.
+- **Known:** payments recorded before this change stay outside their sessions (they are in the finance page).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

@@ -373,18 +373,28 @@ Whoever creates an account for someone else types (or generates) its first passw
     coach is not offered the sheet of another branch's session (the sheet keeps the branch scope).
   - **A new player can be registered from this screen by anyone who takes attendance, coaches included**, into the
     chosen group and its branch (no sign-in accounts); this is the only place a coach registers a player. A group page
-    offers the same one-step "new player" to users with `players.create` + `groups.manage`.
+    offers the same one-step "new player" to users with `players.create` + `groups.manage`. The group is always picked by
+    the user, never guessed (preselected only when the list is filtered by a group).
   - **How one session is stored:** a section is a row of `attendance_sessions` (branch, permissions, reports, portals and
     evaluations depend on its group and branch); the rows of one session share `sheet_id`. The session list and the
     attendance report count and show a sheet once (`GET /attendance/sheets/:sheetId` opens it). A coach sees only the
     sections of his own groups and branch. The timetable report (`/reports`) still counts each group's training, because
-    it compares held with planned group sessions. A later finish on the same day (other groups) is another session.
+    it compares held with planned group sessions. A later finish on the same day is another session.
+  - **Another session on the same day (owner request 2026-12-30):** once a session is finished, "New session" on the same
+    page starts another one at once, with no waiting time, even for the same groups. The finished one stays closed and
+    unchanged. The new one takes a timetable slot of today that has already opened and has no closed session, else the
+    time it is taken for 90 minutes; never a slot still to come. The absence rule applies to each session. Sending the
+    same finish twice (`sheetId`) saves one session.
   - **Payments (owner decision 2026-12-29), never required:** the owner and the admins (`payments.quick_record`) see what
     each player owes and may type what he pays next to his name. It is recorded at once, apart from finishing. The oldest
     unpaid subscription is settled first; more than the balance is kept as paid in advance on the last one; a player
     without a subscription may pay too. A repeated submission (`idempotencyKey`) records nothing twice. Coaches and
     platform staff neither see nor record money here. The entry is a normal ledger row: the owner sees it in the finance
-    page and only the owner reverses it. What is not paid is listed there under "Unpaid by players", longest overdue first.
+    page and only the owner reverses it. **A payment belongs to a session (2026-12-30):** finishing records the amounts
+    still typed (one that fails stops the finish), then counts what the session's players paid here today, and is in no
+    session yet, in that session's cashier. A payment typed for a player whose session is already finished goes to that
+    session. A session whose cashier is closed takes nothing more. The session sheet shows the total and what each player
+    paid to the owner and the admins only. A payer who is in no section stays in the finance page only. What is not paid is listed there under "Unpaid by players", longest overdue first.
 - **QR inside quick attendance (owner decision 2026-12-28b):** the camera panel is open from the start on the quick
   attendance screen, next to manual marking (both at once; it can be closed). A scanned player card (or a typed code)
   shows the player's status at once and marks him PRESENT, or LATE when scanned past the academy's grace minutes after

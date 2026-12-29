@@ -1,13 +1,10 @@
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-
-vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: {} }) }));
-vi.mock('@/api/client', () => ({ apiClient: { attendance: {} } }));
 
 import { QuickPaymentRow } from './QuickPaymentRow';
 
-const row = (text: string, money = { outstanding: 0, paidToday: 0 }) =>
+const row = (text: string, money = { outstanding: 0, paidToday: 0 }, isSaving = false) =>
   renderToStaticMarkup(
     <QuickPaymentRow
       playerId="p1"
@@ -15,9 +12,10 @@ const row = (text: string, money = { outstanding: 0, paidToday: 0 }) =>
       money={money}
       isAr={false}
       currencyLabel="EGP"
-      text={text}
-      onTextChange={() => undefined}
-      onPaid={() => undefined}
+      entry={{ text, method: 'CASH' }}
+      isSaving={isSaving}
+      onChange={() => undefined}
+      onSave={() => undefined}
     />,
   );
 const submitDisabled = (html: string) => /<button type="submit" disabled=""/.test(html);
@@ -28,6 +26,7 @@ describe('QuickPaymentRow (owner decision 2026-12-29)', () => {
     expect(submitDisabled(row('abc'))).toBe(true);
     expect(row('abc')).toContain('aria-invalid="true"');
     expect(submitDisabled(row('150'))).toBe(false);
+    expect(submitDisabled(row('150', undefined, true))).toBe(true);
   });
 
   it('shows what he owes and what he paid today, and nothing when there is neither', () => {

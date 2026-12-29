@@ -98,6 +98,30 @@ export function pickOccurrence<T extends Occurrence>(
   return [...usable].sort((a, b) => distance(a) - distance(b))[0] ?? null;
 }
 
+/**
+ * The timetable slot of another session on the same day (2026-12-30): one that has opened and has no closed session
+ * yet. Never a slot still to come, which keeps its own attendance.
+ */
+export function pickNewSessionSlot<T extends Occurrence>(
+  occurrences: T[],
+  closedStartTimes: Set<string>,
+  today: string,
+  timeZone: string,
+  now: Date = new Date(),
+): T | null {
+  return pickOccurrence(
+    occurrences.filter(
+      (o) =>
+        !closedStartTimes.has(o.startTime) &&
+        attendanceWindowState(attendanceWindow(today, o.startTime, o.endTime, timeZone), now) !==
+          'UPCOMING',
+    ),
+    today,
+    timeZone,
+    now,
+  );
+}
+
 /** Who sees balances and records payments on this screen: owner and admin, never a coach or platform staff (2026-12-29). */
 export function canRecordQuickPayments(tenantContext: TenantContext): boolean {
   return (
@@ -134,7 +158,8 @@ export function allocatePayment(
  * owner decision 2026-12-29) with a section per group: the group's row of today (the timetable slot's time, else the
  * one already held today, else the time it was taken). A group's members who were not marked are recorded absent. A player is recorded only in a group
  * of a branch he is enrolled in. Available any time today on this screen; the per-session sheet keeps its 15-minute
- * window. A new player may be registered here by anyone who takes attendance (coaches nowhere else).
+ * window. Another session may be started the same day after finishing, even for the same groups (2026-12-30); the
+ * closed one is untouched. A new player may be registered here by anyone who takes attendance (coaches nowhere else).
  */
 @Injectable()
 export class QuickAttendanceService {
@@ -460,6 +485,9 @@ export class QuickAttendanceService {
           subscriptions.at(-1)?.id ?? null,
         );
 
+        const sessionId = dto.sessionId
+          ? await this.payableSession(tx, tenantId, dto.sessionId, dto.playerId)
+          : undefined;
         const recorded = [];
         for (const part of parts) {
           recorded.push(
@@ -469,6 +497,7 @@ export class QuickAttendanceService {
               {
                 playerId: dto.playerId,
                 branchId,
+                sessionId,
                 subscriptionId: part.subscriptionId ?? undefined,
                 amount: part.amount,
                 paymentMethod: dto.paymentMethod ?? 'CASH',
@@ -486,6 +515,29 @@ export class QuickAttendanceService {
     );
     for (const receipt of receipts) this.financeService.dispatchReceipt(receipt);
     return response;
+  }
+
+  /**
+   * The session a payment made after finishing is counted in: one the player is recorded in. Undefined once its cashier
+   * is closed (a closed cashier is final); the payment is still recorded in the ledger.
+   */
+  private async payableSession(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    sessionId: string,
+    playerId: string,
+  ): Promise<string | undefined> {
+    const session = await tx.attendanceSession.findFirst({
+      where: { tenantId, id: sessionId, records: { some: { playerId } } },
+      select: { id: true, cashierClosing: { select: { id: true } } },
+    });
+    if (!session) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: 'The player is not recorded in this session',
+      });
+    }
+    return session.cashierClosing ? undefined : session.id;
   }
 
   /** Unpaid balance (every subscription) and what was paid since `since`, per player. */
@@ -579,23 +631,61 @@ export class QuickAttendanceService {
           });
         }
 
+        // One finish is one session for the academy; each group below is a section of it (owner decision 2026-12-29).
+        const sheetId = dto.sheetId ?? randomUUID();
+        if (dto.sheetId) {
+          // The answer of the first attempt was lost: return what it saved instead of saving a second session.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sheet|${tenantId}|${sheetId}`}))`;
+          const saved = await this.savedSheet(tx, tenantContext, sheetId);
+          if (saved.length > 0) return { date: today, sheetId, sessions: saved };
+        }
+
         const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
         const now = new Date();
+        const dayStart = zonedInstant(today, '00:00', timeZone);
         const result: QuickAttendanceFinishResponse['sessions'] = [];
-        // One finish is one session for the academy; each group below is a section of it (owner decision 2026-12-29).
-        const sheetId = randomUUID();
 
         for (const group of groups) {
-          const slot = pickOccurrence(occurrences.get(group.id) ?? [], today, timeZone, now);
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`attendance|${tenantId}|${group.id}|${today}|quick`}))`;
 
-          // The group's session of today: the one of its timetable slot, else the one already used today.
+          const slots = occurrences.get(group.id) ?? [];
+          const closedStartTimes = new Set(
+            dto.newSession
+              ? (
+                  await tx.attendanceSession.findMany({
+                    where: { tenantId, groupId: group.id, sessionDate: day, status: 'CLOSED' },
+                    select: { startTime: true },
+                  })
+                ).map((s) => s.startTime)
+              : [],
+          );
+          const slot = dto.newSession
+            ? pickNewSessionSlot(slots, closedStartTimes, today, timeZone, now)
+            : pickOccurrence(slots, today, timeZone, now);
+          // The group's session of today: the one of its timetable slot, else the one already used today. A new session
+          // never touches a closed one, nor takes over the open session of another slot.
+          const otherSlots = slots
+            .filter((o) => !slot || o.startTime !== slot.startTime)
+            .map((o) => o.startTime);
           let session = slot
             ? await tx.attendanceSession.findFirst({
-                where: { tenantId, groupId: group.id, sessionDate: day, startTime: slot.startTime },
+                where: {
+                  tenantId,
+                  groupId: group.id,
+                  sessionDate: day,
+                  startTime: slot.startTime,
+                  ...(dto.newSession ? { status: { not: 'CLOSED' as const } } : {}),
+                },
               })
             : await tx.attendanceSession.findFirst({
-                where: { tenantId, groupId: group.id, sessionDate: day },
+                where: {
+                  tenantId,
+                  groupId: group.id,
+                  sessionDate: day,
+                  ...(dto.newSession
+                    ? { status: { not: 'CLOSED' as const }, startTime: { notIn: otherSlots } }
+                    : {}),
+                },
                 orderBy: { createdAt: 'desc' },
               });
           // A closed session is final (owner decision 2026-12-28): changes go through a change request.
@@ -718,6 +808,26 @@ export class QuickAttendanceService {
             },
           });
 
+          // What these players paid on this screen today and is in no session yet belongs to this one (2026-12-30), so
+          // the session's cashier shows it. Only quick payments carry an idempotency key on a fee. A closed cashier is
+          // final, so nothing is added to it.
+          const cashierClosed =
+            !created &&
+            (await tx.sessionCashierClosing.count({ where: { sessionId: session.id } })) > 0;
+          if (!cashierClosed) {
+            await tx.academyFinancialTransaction.updateMany({
+              where: {
+                tenantId,
+                playerId: { in: [...byPlayer.keys()].filter((id) => !markedElsewhere(id)) },
+                sessionId: null,
+                idempotencyKey: { not: null },
+                type: { in: ['MEMBERSHIP_FEE', 'REGISTRATION_FEE'] },
+                createdAt: { gte: dayStart },
+              },
+              data: { sessionId: session.id },
+            });
+          }
+
           await this.auditService.logEvent(
             {
               tenantId,
@@ -762,6 +872,36 @@ export class QuickAttendanceService {
         return { date: today, sheetId, sessions: result };
       },
     );
+  }
+
+  /** The sections already saved under a sheet id, as finishing returned them. */
+  private async savedSheet(
+    tx: TenantTransactionClient,
+    tenantContext: TenantContext,
+    sheetId: string,
+  ): Promise<QuickAttendanceFinishResponse['sessions']> {
+    const rows = await tx.attendanceSession.findMany({
+      where: { tenantId: tenantContext.tenantId, sheetId, groupId: { not: null } },
+      include: { branch: { select: { name: true } }, records: { select: { status: true } } },
+      orderBy: [{ startTime: 'asc' }, { groupName: 'asc' }],
+    });
+    return rows.map((s) => {
+      const count = (status: string) => s.records.filter((r) => r.status === status).length;
+      return {
+        sessionId: s.id,
+        groupId: s.groupId!,
+        groupName: s.groupName,
+        branchName: s.branch.name,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        created: false,
+        canOpenSheet: !tenantContext.branchId || tenantContext.branchId === s.branchId,
+        present: count('PRESENT'),
+        late: count('LATE'),
+        absent: count('ABSENT'),
+        excused: count('EXCUSED'),
+      };
+    });
   }
 
   /**

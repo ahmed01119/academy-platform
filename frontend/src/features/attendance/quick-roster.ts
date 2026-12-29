@@ -1,8 +1,10 @@
 import type {
   QuickAttendanceFinishRequest,
   QuickAttendanceStatus,
+  QuickPaymentRequest,
   QuickRosterGroup,
   QuickRosterPlayer,
+  QuickRosterResponse,
 } from '@academy/shared';
 
 /*
@@ -16,6 +18,24 @@ export interface QuickDraft {
   marks: Record<string, QuickAttendanceStatus>;
   /** playerId → the group the coach picked for him (only when it is not obvious). */
   groups: Record<string, string>;
+  /** Another session is being taken after today's was finished (2026-12-30). */
+  newSession?: boolean;
+  /** The last finish sent, so sending the same one again never saves it twice. */
+  finish?: SaveAttempt;
+}
+
+/** Retrying the same save keeps its key (the API saves a key once); any change makes it a new save. */
+export interface SaveAttempt {
+  payload: string;
+  key: string;
+}
+
+export function saveAttempt(
+  previous: SaveAttempt | null | undefined,
+  payload: string,
+  newKey: () => string,
+): SaveAttempt {
+  return previous?.payload === payload ? previous : { payload, key: newKey() };
 }
 
 export const EMPTY_DRAFT: QuickDraft = { marks: {}, groups: {} };
@@ -51,9 +71,34 @@ export function groupForPlayer(
   return autoGroupFor(player, groups);
 }
 
+/**
+ * The roster as another session of the same day sees it (2026-12-30): the finished sessions no longer lock their
+ * players and groups. They stay saved as they are.
+ */
+export function asNewSession(roster: QuickRosterResponse): QuickRosterResponse {
+  return {
+    ...roster,
+    groups: roster.groups.map((g) => ({ ...g, closedToday: false, closedSessionId: null })),
+    players: roster.players.map((p) => (p.today?.locked ? { ...p, today: null } : p)),
+  };
+}
+
+/** Starts another session: the finished marks are left behind, whatever was not saved yet is kept. */
+export function newSessionDraft(players: QuickRosterPlayer[], draft: QuickDraft): QuickDraft {
+  const locked = new Set(players.filter((p) => p.today?.locked).map((p) => p.id));
+  const keep = <T>(map: Record<string, T>) =>
+    Object.fromEntries(Object.entries(map).filter(([id]) => !locked.has(id)));
+  return { marks: keep(draft.marks), groups: keep(draft.groups), newSession: true };
+}
+
 /** The screen's starting point: what was already recorded today, with the device's unsaved marks on top. */
 export function mergeDraft(players: QuickRosterPlayer[], saved: QuickDraft | null): QuickDraft {
-  const draft: QuickDraft = { marks: {}, groups: {} };
+  const draft: QuickDraft = {
+    marks: {},
+    groups: {},
+    ...(saved?.newSession ? { newSession: true } : {}),
+    ...(saved?.finish ? { finish: saved.finish } : {}),
+  };
   for (const p of players) {
     if (p.today) {
       draft.marks[p.id] = p.today.status;
@@ -156,7 +201,12 @@ export function loadDraft(key: string): QuickDraft | null {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<QuickDraft>;
-    return { marks: parsed.marks ?? {}, groups: parsed.groups ?? {} };
+    return {
+      marks: parsed.marks ?? {},
+      groups: parsed.groups ?? {},
+      ...(parsed.newSession ? { newSession: true } : {}),
+      ...(parsed.finish ? { finish: parsed.finish } : {}),
+    };
   } catch {
     return null;
   }
@@ -192,18 +242,30 @@ export function parseAmount(text: string): number | null {
   return value > 0 && value <= 1_000_000 ? value : null;
 }
 
-export interface PaymentAttempt {
-  payment: string;
-  key: string;
+export type PaymentMethod = NonNullable<QuickPaymentRequest['paymentMethod']>;
+
+/** What is typed in a player's payment field. */
+export interface PaymentEntry {
+  text: string;
+  method: PaymentMethod;
 }
 
-/** Retrying the same payment keeps its key (the API records a key once); any change makes it a new payment. */
-export function paymentAttempt(
-  previous: PaymentAttempt | null,
-  payment: string,
-  newKey: () => string,
-): PaymentAttempt {
-  return previous?.payment === payment ? previous : { payment, key: newKey() };
+export const EMPTY_PAYMENT: PaymentEntry = { text: '', method: 'CASH' };
+
+/** The typed amounts not recorded yet: finishing records the valid ones, and waits while one is not an amount. */
+export function pendingPayments(entries: Record<string, PaymentEntry>): {
+  ready: Array<{ playerId: string; amount: number; method: PaymentMethod }>;
+  invalid: string[];
+} {
+  const ready: Array<{ playerId: string; amount: number; method: PaymentMethod }> = [];
+  const invalid: string[] = [];
+  for (const [playerId, { text, method }] of Object.entries(entries)) {
+    if (text.trim() === '') continue;
+    const amount = parseAmount(text);
+    if (amount === null) invalid.push(playerId);
+    else ready.push({ playerId, amount, method });
+  }
+  return { ready, invalid };
 }
 
 /** Case- and diacritics-tolerant name search (Arabic and English). */

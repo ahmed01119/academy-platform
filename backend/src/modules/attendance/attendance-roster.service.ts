@@ -10,6 +10,8 @@ import {
   type TenantContext,
 } from '@academy/shared';
 import { coachSessionWhere, isCoachContext } from '../../common/coach-scope';
+import { money } from '../../common/money';
+import { canRecordQuickPayments } from './quick-attendance.service';
 import { attendanceWindow, attendanceWindowState, closeEndedSessions } from './attendance-window';
 
 type SectionRow = {
@@ -233,6 +235,20 @@ export class AttendanceRosterService {
           },
           select: { id: true, firstName: true, lastName: true, photoUrl: true },
         });
+        // Payments of the session, only for those who record them (owner, admin); never sent to a coach.
+        const payments = canRecordQuickPayments(tenantContext)
+          ? await tx.academyFinancialTransaction.findMany({
+              where: {
+                tenantId: tenantContext.tenantId,
+                sessionId: { in: rows.map((s) => s.id) },
+                status: 'COMPLETED',
+                type: { in: ['MEMBERSHIP_FEE', 'REGISTRATION_FEE'] },
+              },
+              select: { sessionId: true, playerId: true, amount: true, paymentMethod: true },
+            })
+          : null;
+        const sum = (items: NonNullable<typeof payments>) =>
+          money(items.reduce((n, t) => n + money(t.amount), 0));
         const playerOf = new Map(players.map((p) => [p.id, p]));
         const times = rows.map((s) => s.endTime).sort();
         return {
@@ -251,10 +267,25 @@ export class AttendanceRosterService {
                   photoUrl: p?.photoUrl ?? null,
                   status: r.status,
                   checkInTime: r.checkInTime ? r.checkInTime.toISOString() : null,
+                  ...(payments
+                    ? {
+                        paid: sum(
+                          payments.filter((t) => t.sessionId === s.id && t.playerId === r.playerId),
+                        ),
+                      }
+                    : {}),
                 };
               })
               .sort((a, b) => a.name.localeCompare(b.name)),
           })),
+          ...(payments
+            ? {
+                collected: {
+                  cash: sum(payments.filter((t) => t.paymentMethod === 'CASH')),
+                  electronic: sum(payments.filter((t) => t.paymentMethod !== 'CASH')),
+                },
+              }
+            : {}),
         };
       },
     );

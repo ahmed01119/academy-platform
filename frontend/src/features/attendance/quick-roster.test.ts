@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { QuickRosterGroup, QuickRosterPlayer } from '@academy/shared';
+import type { QuickRosterGroup, QuickRosterPlayer, QuickRosterResponse } from '@academy/shared';
 import {
+  asNewSession,
   autoGroupFor,
   buildFinishPlan,
   groupForPlayer,
   groupOptionsFor,
   matchesSearch,
   mergeDraft,
+  newSessionDraft,
   parseAmount,
-  paymentAttempt,
+  pendingPayments,
   previewFinish,
+  saveAttempt,
 } from './quick-roster';
 
 const G1 = '00000000-0000-4000-8000-000000000001'; // trains today
@@ -176,13 +179,13 @@ describe('branch-wide quick attendance rules', () => {
   });
 });
 
-describe('paymentAttempt', () => {
-  it('keeps the key while the same payment is retried and changes it otherwise', () => {
+describe('saveAttempt', () => {
+  it('keeps the key while the same save is retried and changes it otherwise', () => {
     let n = 0;
     const newKey = () => `k${++n}`;
-    const first = paymentAttempt(null, '150|CASH|b1', newKey);
-    expect(paymentAttempt(first, '150|CASH|b1', newKey).key).toBe('k1');
-    expect(paymentAttempt(first, '200|CASH|b1', newKey).key).toBe('k2');
+    const first = saveAttempt(null, '150|CASH|b1', newKey);
+    expect(saveAttempt(first, '150|CASH|b1', newKey).key).toBe('k1');
+    expect(saveAttempt(first, '200|CASH|b1', newKey).key).toBe('k2');
   });
 });
 
@@ -194,5 +197,59 @@ describe('parseAmount', () => {
     for (const bad of ['', '0', '-5', 'abc', '1.234', '99999999']) {
       expect(parseAmount(bad)).toBeNull();
     }
+  });
+});
+
+/** Owner request 2026-12-30. */
+describe('another session on the same day', () => {
+  const locked = { groupId: G1, sessionId: S1, status: 'PRESENT' as const, locked: true };
+  const roster: QuickRosterResponse = {
+    date: '2026-12-30',
+    canCorrectDirectly: true,
+    canRecordPayments: true,
+    branches: [],
+    groups: groups.map((g) => (g.id === G1 ? { ...g, closedToday: true, closedSessionId: S1 } : g)),
+    players: [player('a', [G1], locked), player('b', [G2])],
+  };
+
+  it('unlocks the finished players and groups, and keeps the marks not saved yet', () => {
+    const draft = newSessionDraft(roster.players, {
+      marks: { a: 'PRESENT', b: 'LATE' },
+      groups: { a: G1 },
+    });
+    expect(draft).toEqual({ marks: { b: 'LATE' }, groups: {}, newSession: true });
+
+    const marks = { ...draft.marks, a: 'PRESENT' as const };
+    const view = asNewSession(roster);
+    expect(buildFinishPlan(view.players, view.groups, { ...draft, marks })).toEqual({
+      marks: [
+        { playerId: 'a', groupId: G1, status: 'PRESENT' },
+        { playerId: 'b', groupId: G2, status: 'LATE' },
+      ],
+      needGroup: [],
+      closedGroup: [],
+    });
+    // Outside a new session the finished one stays final.
+    expect(
+      buildFinishPlan(roster.players, roster.groups, { marks, groups: {} }).marks,
+    ).toHaveLength(1);
+  });
+
+  it('is still being taken after a reload, and not after it is finished', () => {
+    const saved = { marks: { a: 'LATE' as const }, groups: {}, newSession: true };
+    expect(mergeDraft(asNewSession(roster).players, saved)).toEqual(saved);
+    expect(mergeDraft(roster.players, null).newSession).toBeUndefined();
+  });
+});
+
+describe('pendingPayments', () => {
+  it('lists the typed amounts finishing records, and the ones that are not amounts', () => {
+    expect(
+      pendingPayments({
+        a: { text: '٢٥٠', method: 'CASH' },
+        b: { text: ' ', method: 'CASH' },
+        c: { text: 'x', method: 'CARD' },
+      }),
+    ).toEqual({ ready: [{ playerId: 'a', amount: 250, method: 'CASH' }], invalid: ['c'] });
   });
 });
