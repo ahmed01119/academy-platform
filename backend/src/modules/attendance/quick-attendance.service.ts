@@ -18,10 +18,13 @@ import {
   type QuickAttendanceStatus,
   type QuickPaymentRequest,
   type QuickPaymentResponse,
+  type QuickPlayerMoney,
   type QuickRosterPlayer,
   type QuickRosterResponse,
   type QuickScanRequest,
   type QuickScanResponse,
+  type QuickSubscriptionRequest,
+  type QuickSubscriptionResponse,
   type TenantContext,
 } from '@academy/shared';
 import type { TenantTransactionClient } from '@academy/database';
@@ -30,6 +33,13 @@ import { AuditService } from '../audit/audit.service';
 import { PlayersService } from '../players/players.service';
 import { GroupsService } from '../groups/groups.service';
 import { FinanceService } from '../finance/finance.service';
+import {
+  groupByPlayer,
+  netFee,
+  nextPeriodStart,
+  renewSubscriptions,
+  SUBSCRIPTION_ORDER,
+} from '../finance/subscription-renewal';
 import { money } from '../../common/money';
 import { isCoachContext } from '../../common/coach-scope';
 import { buildGroupCalendar, formatDay } from '../groups/group-calendar';
@@ -132,20 +142,18 @@ export function canRecordQuickPayments(tenantContext: TenantContext): boolean {
 }
 
 /**
- * How a payment is spread over a player's unpaid subscriptions: the oldest debt first; anything above the whole
- * balance stays on the last one (paid in advance). With nothing unpaid it goes to the latest subscription, if any.
+ * How a payment is spread over a player's unpaid subscriptions: the oldest debt first. It never exceeds the whole
+ * balance (checked before).
  */
 export function allocatePayment(
   amount: number,
   unpaid: Array<{ id: string; outstanding: number }>,
-  latestSubscriptionId: string | null,
-): Array<{ subscriptionId: string | null; amount: number }> {
-  if (unpaid.length === 0) return [{ subscriptionId: latestSubscriptionId, amount }];
-  const parts: Array<{ subscriptionId: string | null; amount: number }> = [];
+): Array<{ subscriptionId: string; amount: number }> {
+  const parts: Array<{ subscriptionId: string; amount: number }> = [];
   let rest = amount;
-  for (const [i, sub] of unpaid.entries()) {
+  for (const sub of unpaid) {
     if (rest <= 0) break;
-    const part = i === unpaid.length - 1 ? rest : Math.min(rest, sub.outstanding);
+    const part = Math.min(rest, sub.outstanding);
     parts.push({ subscriptionId: sub.id, amount: money(part) });
     rest = money(rest - part);
   }
@@ -231,8 +239,21 @@ export class QuickAttendanceService {
 
         const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
         const canRecordPayments = canRecordQuickPayments(tenantContext);
+        if (canRecordPayments) await renewSubscriptions(tx, tenantId);
         const moneyOf = canRecordPayments
-          ? await this.playersMoney(tx, tenantId, zonedInstant(today, '00:00', timeZone))
+          ? await this.playersMoney(tx, tenantContext, zonedInstant(today, '00:00', timeZone))
+          : null;
+        const plans = canRecordPayments
+          ? await tx.playerSubscriptionPlan.findMany({
+              where: {
+                tenantId,
+                isActive: true,
+                feeAmount: { gt: 0 },
+                billingPeriod: { not: 'PER_SESSION' },
+              },
+              select: { id: true, name: true, billingPeriod: true, feeAmount: true },
+              orderBy: { name: 'asc' },
+            })
           : null;
 
         // The latest mark of each player today, so the screen resumes where it was left.
@@ -293,6 +314,16 @@ export class QuickAttendanceService {
             tenantContext.role === 'MANAGER' ||
             Boolean(ownMembership?.canCorrectAttendance),
           canRecordPayments,
+          ...(plans
+            ? {
+                plans: plans.map((p) => ({
+                  id: p.id,
+                  name: p.name,
+                  billingPeriod: p.billingPeriod as 'MONTHLY' | 'QUARTERLY' | 'ANNUAL',
+                  feeAmount: money(p.feeAmount),
+                })),
+              }
+            : {}),
           branches,
           groups: groups.map((g) => {
             const slots = occurrences.get(g.id) ?? [];
@@ -406,13 +437,16 @@ export class QuickAttendanceService {
       branchIds: [group.branchId],
       groupIds: [group.id],
       today: null,
-      ...(canRecordQuickPayments(tenantContext) ? { money: { outstanding: 0, paidToday: 0 } } : {}),
+      ...(canRecordQuickPayments(tenantContext)
+        ? { money: { outstanding: 0, paidToday: 0, subscription: null } }
+        : {}),
     };
   }
 
   /**
    * Records what a player paid while attendance is taken (owner decision 2026-12-29): optional, any amount, saved at
-   * once and independent of finishing the attendance. The oldest unpaid subscription is settled first. Ledger rows are
+   * once and independent of finishing the attendance. The oldest unpaid subscription is settled first, and nothing is
+   * taken above what he owes: once paid, he pays again when his next period starts (2026-12-30). Ledger rows are
    * the same as the owner's desk collections, so they show in the finance page and can be reversed there.
    */
   async recordPayment(
@@ -438,7 +472,7 @@ export class QuickAttendanceService {
           playerId: dto.playerId,
           amount: dto.amount,
           receiptNumbers,
-          money: (await this.playersMoney(tx, tenantId, since, dto.playerId))(dto.playerId),
+          money: (await this.playersMoney(tx, tenantContext, since, dto.playerId))(dto.playerId),
         });
 
         const already = await tx.academyFinancialTransaction.findMany({
@@ -472,18 +506,34 @@ export class QuickAttendanceService {
           });
         }
 
+        await renewSubscriptions(tx, tenantId, dto.playerId);
         const subscriptions = await tx.playerSubscription.findMany({
           where: { tenantId, playerId: dto.playerId },
           select: { id: true, outstandingBalance: true },
-          orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
+          orderBy: SUBSCRIPTION_ORDER,
         });
-        const parts = allocatePayment(
-          money(dto.amount),
-          subscriptions
-            .map((s) => ({ id: s.id, outstanding: money(s.outstandingBalance) }))
-            .filter((s) => s.outstanding > 0),
-          subscriptions.at(-1)?.id ?? null,
-        );
+        if (subscriptions.length === 0) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message:
+              'حدد قيمة اشتراك اللاعب الأول (Set the player subscription before recording a payment)',
+          });
+        }
+        const unpaid = subscriptions
+          .map((s) => ({ id: s.id, outstanding: money(s.outstandingBalance) }))
+          .filter((s) => s.outstanding > 0);
+        const owed = money(unpaid.reduce((n, s) => n + s.outstanding, 0));
+        if (money(dto.amount) > owed) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message:
+              owed > 0
+                ? `المبلغ أكبر من المتبقي على اللاعب: ${owed} (The amount is more than the player owes)`
+                : 'اللاعب مسدد اشتراكه ومفيش حاجة عليه (The player owes nothing)',
+            details: { outstanding: owed },
+          });
+        }
+        const parts = allocatePayment(money(dto.amount), unpaid);
 
         const sessionId = dto.sessionId
           ? await this.payableSession(tx, tenantId, dto.sessionId, dto.playerId)
@@ -498,7 +548,7 @@ export class QuickAttendanceService {
                 playerId: dto.playerId,
                 branchId,
                 sessionId,
-                subscriptionId: part.subscriptionId ?? undefined,
+                subscriptionId: part.subscriptionId,
                 amount: part.amount,
                 paymentMethod: dto.paymentMethod ?? 'CASH',
                 notes: 'Training payment (quick attendance)',
@@ -540,18 +590,165 @@ export class QuickAttendanceService {
     return session.cashierClosing ? undefined : session.id;
   }
 
-  /** Unpaid balance (every subscription) and what was paid since `since`, per player. */
+  /**
+   * Gives a player his subscription (owner decision 2026-12-30): a plan of the academy or a monthly amount, counted from
+   * the first session he attended (today when he has none yet) and renewed by itself from then on. Months already
+   * passed are owed, less what he paid before having a subscription. The owner may send it again to correct the fee
+   * while nothing was paid.
+   */
+  async setSubscription(
+    tenantContext: TenantContext,
+    dto: QuickSubscriptionRequest,
+  ): Promise<QuickSubscriptionResponse> {
+    if (!canRecordQuickPayments(tenantContext)) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: 'Only the owner and the admins set a subscription on quick attendance',
+      });
+    }
+    return this.prisma.withTenantTransaction(
+      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+      async (tx) => {
+        const tenantId = tenantContext.tenantId;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payment|${tenantId}|${dto.playerId}`}))`;
+        const player = await tx.player.findFirst({
+          where: { tenantId, id: dto.playerId, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        if (!player) {
+          throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Player not found' });
+        }
+        const plan = dto.planId
+          ? await tx.playerSubscriptionPlan.findFirst({
+              where: {
+                tenantId,
+                id: dto.planId,
+                isActive: true,
+                billingPeriod: { not: 'PER_SESSION' },
+              },
+            })
+          : null;
+        const fee = money(plan?.feeAmount ?? dto.feeAmount);
+        if ((dto.planId && !plan) || fee <= 0) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'Choose an active plan with a fee, or enter the monthly amount',
+          });
+        }
+
+        const timeZone = await this.timeZone(tx, tenantId);
+        const today = todayIn(timeZone);
+        const existing = await tx.playerSubscription.findMany({
+          where: { tenantId, playerId: dto.playerId },
+          include: { plan: { select: { billingPeriod: true } } },
+          orderBy: SUBSCRIPTION_ORDER,
+        });
+        let startDate: Date;
+        if (existing.length > 0) {
+          const period = plan?.billingPeriod ?? 'MONTHLY';
+          if (tenantContext.role !== 'OWNER' || existing.some((s) => money(s.paidAmount) > 0)) {
+            throw new BadRequestException({
+              code: ErrorCode.VALIDATION_FAILED,
+              message:
+                'اللاعب عنده اشتراك بالفعل، والمالك بس يعدل قيمته قبل أول دفعة (The player already has a subscription; only the owner corrects its fee before the first payment)',
+            });
+          }
+          if (existing.some((s) => (s.plan?.billingPeriod ?? 'MONTHLY') !== period)) {
+            throw new BadRequestException({
+              code: ErrorCode.VALIDATION_FAILED,
+              message:
+                'لازم تكون نفس مدة الاشتراك الحالي (The new fee must have the same billing period)',
+            });
+          }
+          startDate = existing[0]!.startDate;
+          await tx.playerSubscription.updateMany({
+            where: { tenantId, playerId: dto.playerId, paidAmount: 0 },
+            data: {
+              planId: plan?.id ?? null,
+              feeAmount: fee,
+              discountAmount: 0,
+              discountReason: null,
+              outstandingBalance: fee,
+              status: 'OVERDUE',
+            },
+          });
+        } else {
+          const first = await tx.attendanceSession.findFirst({
+            where: {
+              tenantId,
+              records: { some: { playerId: dto.playerId, status: { in: ['PRESENT', 'LATE'] } } },
+            },
+            orderBy: { sessionDate: 'asc' },
+            select: { sessionDate: true },
+          });
+          startDate = first?.sessionDate ?? new Date(`${today}T00:00:00Z`);
+          await tx.playerSubscription.create({
+            data: {
+              tenantId,
+              playerId: dto.playerId,
+              planId: plan?.id ?? null,
+              status: 'OVERDUE',
+              startDate,
+              dueDate: startDate,
+              feeAmount: fee,
+              discountAmount: 0,
+              paidAmount: 0,
+              outstandingBalance: fee,
+              notes: 'Set on quick attendance',
+            },
+          });
+          await renewSubscriptions(tx, tenantId, dto.playerId);
+          await this.financeService.applyEarlierPayments(tx, tenantId, dto.playerId);
+        }
+
+        await this.auditService.logEvent(
+          {
+            tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action:
+              existing.length > 0
+                ? 'PLAYER_SUBSCRIPTION_FEE_CORRECTED'
+                : 'PLAYER_SUBSCRIPTION_ENROLLED',
+            resourceType: 'Player',
+            resourceId: dto.playerId,
+            metadata: {
+              source: 'QUICK_ATTENDANCE',
+              planId: plan?.id ?? null,
+              feeAmount: fee,
+              ...(existing.length > 0 ? { previousFee: money(existing.at(-1)!.feeAmount) } : {}),
+              startDate: formatDay(startDate.getTime()),
+            },
+          },
+          tx,
+        );
+        const moneyOf = await this.playersMoney(
+          tx,
+          tenantContext,
+          zonedInstant(today, '00:00', timeZone),
+          dto.playerId,
+        );
+        return {
+          playerId: dto.playerId,
+          startDate: formatDay(startDate.getTime()),
+          money: moneyOf(dto.playerId),
+        };
+      },
+    );
+  }
+
+  /** What each player owes over all his subscriptions, their state, and what was paid since `since`. */
   private async playersMoney(
     tx: TenantTransactionClient,
-    tenantId: string,
+    tenantContext: TenantContext,
     since: Date,
     playerId?: string,
-  ): Promise<(playerId: string) => { outstanding: number; paidToday: number }> {
-    const [balances, payments] = await Promise.all([
-      tx.playerSubscription.groupBy({
-        by: ['playerId'],
-        where: { tenantId, ...(playerId ? { playerId } : {}), outstandingBalance: { gt: 0 } },
-        _sum: { outstandingBalance: true },
+  ): Promise<(playerId: string) => QuickPlayerMoney> {
+    const tenantId = tenantContext.tenantId;
+    const [subscriptions, payments] = await Promise.all([
+      tx.playerSubscription.findMany({
+        where: { tenantId, ...(playerId ? { playerId } : {}) },
+        include: { plan: { select: { billingPeriod: true } } },
+        orderBy: SUBSCRIPTION_ORDER,
       }),
       tx.academyFinancialTransaction.groupBy({
         by: ['playerId'],
@@ -565,11 +762,31 @@ export class QuickAttendanceService {
         _sum: { amount: true },
       }),
     ]);
-    const outstanding = new Map(
-      balances.map((b) => [b.playerId, money(b._sum.outstandingBalance)]),
-    );
+    const byPlayer = groupByPlayer(subscriptions);
     const paid = new Map(payments.map((p) => [p.playerId, money(p._sum.amount)]));
-    return (id) => ({ outstanding: outstanding.get(id) ?? 0, paidToday: paid.get(id) ?? 0 });
+    return (id) => {
+      const own = byPlayer.get(id) ?? [];
+      const unpaid = own.filter((s) => money(s.outstandingBalance) > 0);
+      const latest = own.at(-1);
+      const sum = (pick: (s: (typeof own)[number]) => number) =>
+        money(unpaid.reduce((n, s) => n + pick(s), 0));
+      const next = nextPeriodStart(own);
+      return {
+        outstanding: sum((s) => money(s.outstandingBalance)),
+        paidToday: paid.get(id) ?? 0,
+        subscription: latest
+          ? {
+              feeAmount: netFee(latest),
+              unpaidCount: unpaid.length,
+              partlyPaid: sum((s) => money(s.paidAmount)),
+              unpaidSince: unpaid[0] ? formatDay(unpaid[0].startDate.getTime()) : null,
+              nextDueDate: next ? formatDay(next.getTime()) : null,
+              canEditFee:
+                tenantContext.role === 'OWNER' && own.every((s) => money(s.paidAmount) === 0),
+            }
+          : null,
+      };
+    };
   }
 
   async finish(

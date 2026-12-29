@@ -21,6 +21,7 @@ import {
   Permission,
   type QuickAttendanceFinishResponse,
   type QuickAttendanceStatus,
+  type QuickPlayerMoney,
   type QuickRosterResponse,
 } from '@academy/shared';
 import { useAuth } from '@/contexts/auth-context';
@@ -35,6 +36,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { EmptyState, ErrorState, Modal, PageHeader, useToast } from '@/components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
+import { SubscriptionFeeFields } from '@/features/attendance/components/SubscriptionFeeFields';
 import { QuickPaymentRow } from '@/features/attendance/components/QuickPaymentRow';
 import { QrCameraScanner } from '@/features/attendance/components/QrCameraScanner';
 import {
@@ -47,6 +49,7 @@ import {
   clearDraft,
   draftKey,
   EMPTY_DRAFT,
+  EMPTY_FEE,
   EMPTY_PAYMENT,
   groupForPlayer,
   groupOptionsFor,
@@ -56,8 +59,10 @@ import {
   newSessionDraft,
   pendingPayments,
   previewFinish,
+  readFee,
   saveAttempt,
   saveDraft,
+  type FeeChoice,
   type PaymentEntry,
   type PaymentMethod,
   type QuickDraft,
@@ -146,6 +151,7 @@ export default function QuickBranchAttendancePage() {
   const [groupFilter, setGroupFilter] = useState<string>('');
   const [branchFilter, setBranchFilter] = useState<string>('');
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [newPlayerFee, setNewPlayerFee] = useState<FeeChoice>(EMPTY_FEE);
   // QR merged into quick attendance (owner decision 2026-12-28): ?scan=1 opens the camera (the old scanner link).
   // The camera is open from the start; tapping marks by hand at the same time (owner decision 2026-12-28).
   const [isScanOpen, setIsScanOpen] = useState(true);
@@ -271,11 +277,48 @@ export default function QuickBranchAttendancePage() {
       return { ...prev, marks };
     });
 
+  const updateMoney = (playerId: string, money: QuickPlayerMoney) =>
+    setRoster((prev) =>
+      prev
+        ? { ...prev, players: prev.players.map((x) => (x.id === playerId ? { ...x, money } : x)) }
+        : prev,
+    );
+
+  /** Gives a player his subscription. Returns false (with a message shown) when it was not saved. */
+  const setSubscription = async (
+    playerId: string,
+    fee: NonNullable<ReturnType<typeof readFee>>,
+  ): Promise<boolean> => {
+    try {
+      const res = await apiClient.attendance.quickSubscription({ playerId, ...fee });
+      updateMoney(playerId, res.money);
+      toast.success(
+        isAr
+          ? `الاشتراك اتحفظ، ومحسوب من ${res.startDate}`
+          : `Subscription saved, counted from ${res.startDate}`,
+      );
+      return true;
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, isAr ? 'تعذر حفظ الاشتراك' : 'Could not save the subscription'),
+      );
+      return false;
+    }
+  };
+
   const addPlayer = async (
     values: Parameters<React.ComponentProps<typeof QuickNewPlayerModal>['onSubmit']>[0],
     groupId: string,
   ) => {
     if (!roster) return;
+    const fee = readFee(newPlayerFee);
+    if (!fee && newPlayerFee.text.trim() !== '') {
+      throw new Error(
+        isAr
+          ? 'قيمة الاشتراك مش مكتوبة صح: صلّحها أو امسحها'
+          : 'The subscription fee is not a valid amount: fix or clear it',
+      );
+    }
     try {
       const created = await apiClient.attendance.quickAddPlayer({
         groupId,
@@ -304,6 +347,8 @@ export default function QuickBranchAttendancePage() {
       toast.success(
         isAr ? `اتسجل ${created.name} واتحضر` : `${created.name} registered and marked present`,
       );
+      // The player is saved whatever happens here; without a fee his card asks for it.
+      if (fee) await setSubscription(created.id, fee);
     } catch (err) {
       throw new Error(
         getErrorMessage(err, isAr ? 'تعذر تسجيل اللاعب' : 'Could not register the player'),
@@ -352,6 +397,9 @@ export default function QuickBranchAttendancePage() {
     }
   };
 
+  const owedBy = (playerId: string) =>
+    players.find((p) => p.id === playerId)?.money?.outstanding ?? 0;
+
   /** Records one player's payment; throws when it was not recorded (the amount stays typed). */
   const recordPayment = async (playerId: string, amount: number, method: PaymentMethod) => {
     const player = players.find((p) => p.id === playerId);
@@ -378,16 +426,7 @@ export default function QuickBranchAttendancePage() {
       });
       paymentAttempts.current.delete(playerId);
       setPayments(({ [playerId]: _recorded, ...rest }) => rest);
-      setRoster((prev) =>
-        prev
-          ? {
-              ...prev,
-              players: prev.players.map((x) =>
-                x.id === playerId ? { ...x, money: res.money } : x,
-              ),
-            }
-          : prev,
-      );
+      updateMoney(playerId, res.money);
     } finally {
       setSavingPayments((prev) => {
         const next = new Set(prev);
@@ -398,7 +437,8 @@ export default function QuickBranchAttendancePage() {
   };
 
   const saveTypedPayment = async (playerId: string) => {
-    const typed = pendingPayments({ [playerId]: payments[playerId] ?? EMPTY_PAYMENT }).ready[0];
+    const typed = pendingPayments({ [playerId]: payments[playerId] ?? EMPTY_PAYMENT }, owedBy)
+      .ready[0];
     const name = players.find((p) => p.id === playerId)?.name ?? '';
     if (!typed) return;
     try {
@@ -412,12 +452,14 @@ export default function QuickBranchAttendancePage() {
       toast.error(
         getErrorMessage(err, isAr ? 'تعذر تسجيل المبلغ' : 'Could not record the payment'),
       );
+      // Someone else may have recorded it: show what he owes now.
+      void load({ keepDraft: true });
     }
   };
 
   /** Records every amount still typed, a few at a time. Returns the names of the players whose payment failed. */
   const recordTypedPayments = async (): Promise<string[]> => {
-    const queue = [...pendingPayments(payments).ready];
+    const queue = [...pendingPayments(payments, owedBy).ready];
     const failed: string[] = [];
     const worker = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
@@ -470,6 +512,7 @@ export default function QuickBranchAttendancePage() {
             : `The session is not saved yet: could not record the payment from ${failed.join(', ')}. Try again or clear the amount.`,
         );
         setIsConfirmOpen(false);
+        void load({ keepDraft: true });
         return;
       }
       const attempt = saveAttempt(draft.finish, JSON.stringify([isNewSession, plan.marks]), () =>
@@ -519,7 +562,7 @@ export default function QuickBranchAttendancePage() {
   }
 
   const preview = previewFinish(players, groups, plan);
-  const typedPayments = pendingPayments(payments);
+  const typedPayments = pendingPayments(payments, owedBy);
   const typedTotal = typedPayments.ready.reduce((n, p) => n + p.amount, 0);
   const canStartNewSession = !isNewSession && groups.some((g) => g.closedToday);
   const openSections = result?.sessions.filter((s) => s.canOpenSheet) ?? [];
@@ -560,7 +603,10 @@ export default function QuickBranchAttendancePage() {
               <button
                 type="button"
                 id="btn-quick-add-player"
-                onClick={() => setIsAddOpen(true)}
+                onClick={() => {
+                  setNewPlayerFee(EMPTY_FEE);
+                  setIsAddOpen(true);
+                }}
                 className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
               >
                 <UserPlus className="h-4 w-4" />
@@ -979,6 +1025,8 @@ export default function QuickBranchAttendancePage() {
                       money={p.money}
                       isAr={isAr}
                       currencyLabel={currencyLabel}
+                      plans={roster.plans ?? []}
+                      onSetFee={(fee) => setSubscription(p.id, fee)}
                       entry={payments[p.id] ?? EMPTY_PAYMENT}
                       isSaving={savingPayments.has(p.id)}
                       onChange={(entry) => setPayments((prev) => ({ ...prev, [p.id]: entry }))}
@@ -1022,8 +1070,8 @@ export default function QuickBranchAttendancePage() {
             {typedPayments.invalid.length > 0 && (
               <span className="block text-rose-600 font-semibold">
                 {isAr
-                  ? `${typedPayments.invalid.length} مبلغ مكتوب غلط: صلّحه أو امسحه`
-                  : `${typedPayments.invalid.length} invalid amount${typedPayments.invalid.length === 1 ? '' : 's'}: fix or clear`}
+                  ? `${typedPayments.invalid.length} مبلغ غلط أو أكتر من اللي على اللاعب`
+                  : `${typedPayments.invalid.length} amount${typedPayments.invalid.length === 1 ? '' : 's'} invalid or more than owed`}
               </span>
             )}
           </div>
@@ -1121,7 +1169,25 @@ export default function QuickBranchAttendancePage() {
         groups={newPlayerGroups}
         defaultGroupId={defaultGroupForNew}
         onSubmit={addPlayer}
-      />
+      >
+        {roster.canRecordPayments && (
+          <fieldset className="space-y-2">
+            <legend className="mb-1 block text-xs font-semibold text-(--text-muted)">
+              {isAr
+                ? 'الاشتراك (اختياري، وتقدر تحدده بعدين)'
+                : 'Subscription (optional, can be set later)'}
+            </legend>
+            <SubscriptionFeeFields
+              idPrefix="quick-player-subscription"
+              plans={roster.plans ?? []}
+              value={newPlayerFee}
+              onChange={setNewPlayerFee}
+              isAr={isAr}
+              currencyLabel={currencyLabel}
+            />
+          </fieldset>
+        )}
+      </QuickNewPlayerModal>
     </AppShell>
   );
 }

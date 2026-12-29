@@ -1,38 +1,71 @@
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-
+import type { QuickPlayerMoney } from '@academy/shared';
 import { QuickPaymentRow } from './QuickPaymentRow';
 
-const row = (text: string, money = { outstanding: 0, paidToday: 0 }, isSaving = false) =>
+const owing = (
+  outstanding: number,
+  over: Partial<NonNullable<QuickPlayerMoney['subscription']>> = {},
+): QuickPlayerMoney => ({
+  outstanding,
+  paidToday: 0,
+  subscription: {
+    feeAmount: 600,
+    unpaidCount: outstanding > 0 ? 1 : 0,
+    partlyPaid: 0,
+    unpaidSince: outstanding > 0 ? '2026-12-10' : null,
+    nextDueDate: '2027-01-10',
+    canEditFee: false,
+    ...over,
+  },
+});
+
+const row = (text: string, money: QuickPlayerMoney, isSaving = false, isAr = false) =>
   renderToStaticMarkup(
     <QuickPaymentRow
       playerId="p1"
       playerName="Omar"
       money={money}
-      isAr={false}
+      plans={[]}
+      isAr={isAr}
       currencyLabel="EGP"
       entry={{ text, method: 'CASH' }}
       isSaving={isSaving}
       onChange={() => undefined}
       onSave={() => undefined}
+      onSetFee={() => Promise.resolve(true)}
     />,
   );
 const submitDisabled = (html: string) => /<button type="submit" disabled=""/.test(html);
 
-describe('QuickPaymentRow (owner decision 2026-12-29)', () => {
-  it('is optional: only a valid amount can be recorded', () => {
-    expect(submitDisabled(row(''))).toBe(true);
-    expect(submitDisabled(row('abc'))).toBe(true);
-    expect(row('abc')).toContain('aria-invalid="true"');
-    expect(submitDisabled(row('150'))).toBe(false);
-    expect(submitDisabled(row('150', undefined, true))).toBe(true);
+describe('QuickPaymentRow (owner decisions 2026-12-29 and 2026-12-30)', () => {
+  it('is optional, and records an amount up to what he owes', () => {
+    expect(submitDisabled(row('', owing(600)))).toBe(true);
+    expect(submitDisabled(row('abc', owing(600)))).toBe(true);
+    expect(submitDisabled(row('600', owing(600)))).toBe(false);
+    expect(submitDisabled(row('601', owing(600)))).toBe(true);
+    expect(row('601', owing(600))).toContain('More than he owes (600 EGP)');
+    expect(submitDisabled(row('600', owing(600), true))).toBe(true);
   });
 
-  it('shows what he owes and what he paid today, and nothing when there is neither', () => {
-    const html = row('', { outstanding: 300, paidToday: 50 });
-    expect(html).toContain('Owes 300 EGP');
-    expect(html).toContain('Paid today 50 EGP');
-    expect(row('')).not.toContain('Owes');
+  it('closes recording once he is paid up, and says when the next one is due', () => {
+    const html = row('', owing(0));
+    expect(html).toContain('Subscription paid');
+    expect(html).toContain('2027-01-10');
+    expect(html).toMatch(/<input[^>]*disabled=""/);
+    expect(submitDisabled(html)).toBe(true);
+  });
+
+  it('shows what is left of a partly paid one, and how many months add up', () => {
+    expect(row('', owing(250, { partlyPaid: 350 }))).toContain('Paid 350 EGP, 250 EGP left');
+    expect(row('', owing(1200, { unpaidCount: 2 }), false, true)).toContain('عليه اشتراكين');
+    expect(row('', owing(1800, { unpaidCount: 3 }), false, true)).toContain('عليه 3 اشتراكات');
+  });
+
+  it('asks for the subscription of a player who has none', () => {
+    const html = row('', { outstanding: 0, paidToday: 0, subscription: null });
+    expect(html).toContain('No subscription yet');
+    expect(html).not.toContain('Record');
   });
 });

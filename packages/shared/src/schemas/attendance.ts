@@ -302,6 +302,32 @@ export const QuickRosterGroupSchema = z.object({
 });
 export type QuickRosterGroup = z.infer<typeof QuickRosterGroupSchema>;
 
+/** What a player owes, for the owner and the admins only (2026-12-29, subscription state 2026-12-30). */
+export const QuickPlayerMoneySchema = z.object({
+  /** Unpaid balance over all his subscriptions (one per month): what he may pay now. */
+  outstanding: z.number(),
+  /** What he has already paid today. */
+  paidToday: z.number(),
+  /** Null when he has none yet: its fee is entered before he pays. */
+  subscription: z
+    .object({
+      /** Net fee of one period, as it renews. */
+      feeAmount: z.number(),
+      /** How many periods are not fully paid. */
+      unpaidCount: z.number(),
+      /** What was paid of those periods. */
+      partlyPaid: z.number(),
+      /** The start of the oldest unpaid period. */
+      unpaidSince: z.string().nullable(),
+      /** When the next period starts and is owed; null when it does not renew. */
+      nextDueDate: z.string().nullable(),
+      /** The owner may correct the fee while nothing was paid. */
+      canEditFee: z.boolean(),
+    })
+    .nullable(),
+});
+export type QuickPlayerMoney = z.infer<typeof QuickPlayerMoneySchema>;
+
 export const QuickRosterPlayerSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -321,14 +347,7 @@ export const QuickRosterPlayerSchema = z.object({
     })
     .nullable(),
   /** Money, only for a viewer who may record quick payments (owner, admin); never sent to a coach (2026-12-29). */
-  money: z
-    .object({
-      /** Unpaid balance over all his subscriptions. */
-      outstanding: z.number(),
-      /** What he has already paid today. */
-      paidToday: z.number(),
-    })
-    .nullish(),
+  money: QuickPlayerMoneySchema.nullish(),
 });
 export type QuickRosterPlayer = z.infer<typeof QuickRosterPlayerSchema>;
 
@@ -338,6 +357,17 @@ export const QuickRosterResponseSchema = z.object({
   canCorrectDirectly: z.boolean(),
   /** The viewer records payments on this screen (owner, admin; 2026-12-29). */
   canRecordPayments: z.boolean(),
+  /** The academy's plans to give a player without a subscription; only with `canRecordPayments`. */
+  plans: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string(),
+        billingPeriod: z.enum(['MONTHLY', 'QUARTERLY', 'ANNUAL']),
+        feeAmount: z.number(),
+      }),
+    )
+    .optional(),
   branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   groups: z.array(QuickRosterGroupSchema),
   players: z.array(QuickRosterPlayerSchema),
@@ -378,7 +408,10 @@ export const QuickAttendanceFinishRequestSchema = z.object({
 });
 export type QuickAttendanceFinishRequest = z.infer<typeof QuickAttendanceFinishRequestSchema>;
 
-/** A payment typed next to a player on the quick attendance screen; never required (owner decision 2026-12-29). */
+/**
+ * A payment typed next to a player on the quick attendance screen; never required (owner decision 2026-12-29), and never
+ * more than what he owes (2026-12-30).
+ */
 export const QuickPaymentRequestSchema = z.object({
   playerId: z.string().uuid(),
   amount: z
@@ -400,9 +433,32 @@ export const QuickPaymentResponseSchema = z.object({
   playerId: z.string().uuid(),
   amount: z.number(),
   receiptNumbers: z.array(z.string()),
-  money: z.object({ outstanding: z.number(), paidToday: z.number() }),
+  money: QuickPlayerMoneySchema,
 });
 export type QuickPaymentResponse = z.infer<typeof QuickPaymentResponseSchema>;
+
+/**
+ * Gives a player his subscription on the quick attendance screen (2026-12-30): one of the academy's plans or a monthly
+ * amount. It counts from his first attended session and renews by itself. The owner may send it again to correct the
+ * fee while nothing was paid.
+ */
+export const QuickSubscriptionRequestSchema = z
+  .object({
+    playerId: z.string().uuid(),
+    planId: z.string().uuid().optional(),
+    feeAmount: z.number().positive().max(1_000_000).multipleOf(0.01).optional(),
+  })
+  .refine((v) => Boolean(v.planId) !== (v.feeAmount !== undefined), {
+    message: 'Choose a plan or enter the monthly amount',
+  });
+export type QuickSubscriptionRequest = z.infer<typeof QuickSubscriptionRequestSchema>;
+
+export const QuickSubscriptionResponseSchema = z.object({
+  playerId: z.string().uuid(),
+  startDate: z.string(),
+  money: QuickPlayerMoneySchema,
+});
+export type QuickSubscriptionResponse = z.infer<typeof QuickSubscriptionResponseSchema>;
 
 export const QuickAttendanceFinishResponseSchema = z.object({
   date: z.string(),

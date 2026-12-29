@@ -176,11 +176,9 @@ describe('FinanceService', () => {
         recordedByUser: { name: 'Coach Ahmed' },
       });
 
-      mockTx.playerSubscription.findUnique.mockResolvedValue({
-        id: subId,
-        paidAmount: 300,
-        outstandingBalance: 350,
-      });
+      mockTx.playerSubscription.findMany.mockResolvedValue([
+        { id: subId, paidAmount: 300, outstandingBalance: 350 },
+      ]);
 
       const res = await service.recordPayment(tenantContext, {
         playerId,
@@ -772,6 +770,74 @@ describe('FinanceService', () => {
       await expect(
         service.getSessionCashierSummary(unassignedCoachContext, sessionId),
       ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('payments over several months (2026-12-30)', () => {
+    const month = (id: string, start: string, paidAmount: number) => ({
+      id,
+      tenantId: tenantContext.tenantId,
+      playerId: 'p',
+      startDate: new Date(start),
+      feeAmount: 600,
+      discountAmount: 0,
+      paidAmount,
+      outstandingBalance: 600 - paidAmount,
+    });
+
+    it('a reversed payment is taken back from every month it settled', async () => {
+      const row = {
+        id: 't1',
+        type: 'MEMBERSHIP_FEE',
+        status: 'COMPLETED',
+        subscriptionId: 'nov',
+        amount: 900,
+        branch: { name: 'Main' },
+        player: { firstName: 'A', lastName: 'B' },
+        recordedByUser: { name: 'Owner' },
+        createdAt: new Date(),
+      };
+      mockTx.academyFinancialTransaction.findUnique.mockResolvedValue(row);
+      mockTx.academyFinancialTransaction.update.mockResolvedValue({ ...row, status: 'REVERSED' });
+      mockTx.playerSubscription.findUnique.mockResolvedValue(month('nov', '2026-11-01', 600));
+      mockTx.playerSubscription.findMany.mockResolvedValue([month('dec', '2026-12-01', 300)]);
+
+      await service.reverseTransaction(tenantContext, 't1', { reason: 'Typed by mistake' });
+
+      expect(mockTx.playerSubscription.update.mock.calls.map((c) => c[0])).toEqual([
+        {
+          where: { id: 'nov' },
+          data: { paidAmount: 0, outstandingBalance: 600, status: 'OVERDUE' },
+        },
+        {
+          where: { id: 'dec' },
+          data: { paidAmount: 0, outstandingBalance: 600, status: 'OVERDUE' },
+        },
+      ]);
+    });
+
+    it('refuses to enter by hand a month that is already running', async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      mockTx.player.findUnique.mockResolvedValue({ id: 'p' });
+      mockTx.playerSubscription.findMany.mockResolvedValue([
+        {
+          ...month('now', today, 0),
+          planId: null,
+          plan: null,
+          status: 'OVERDUE',
+          dueDate: new Date(today),
+          renewalDate: null,
+        },
+      ]);
+      await expect(
+        service.createPlayerSubscription(tenantContext, {
+          playerId: 'p',
+          feeAmount: 600,
+          discountAmount: 0,
+          dueDate: today,
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(mockTx.playerSubscription.create).not.toHaveBeenCalled();
     });
   });
 

@@ -10,8 +10,10 @@ import {
   mergeDraft,
   newSessionDraft,
   parseAmount,
+  paymentProblem,
   pendingPayments,
   previewFinish,
+  readFee,
   saveAttempt,
 } from './quick-roster';
 
@@ -243,13 +245,26 @@ describe('another session on the same day', () => {
 });
 
 describe('pendingPayments', () => {
-  it('lists the typed amounts finishing records, and the ones that are not amounts', () => {
+  it('lists the typed amounts finishing records, and the ones that cannot be recorded', () => {
     expect(
-      pendingPayments({
-        a: { text: '٢٥٠', method: 'CASH' },
-        b: { text: ' ', method: 'CASH' },
-        c: { text: 'x', method: 'CARD' },
-      }),
-    ).toEqual({ ready: [{ playerId: 'a', amount: 250, method: 'CASH' }], invalid: ['c'] });
+      pendingPayments(
+        {
+          a: { text: '٢٥٠', method: 'CASH' },
+          b: { text: ' ', method: 'CASH' },
+          c: { text: 'x', method: 'CARD' },
+          d: { text: '251', method: 'CASH' },
+        },
+        () => 250,
+      ),
+    ).toEqual({ ready: [{ playerId: 'a', amount: 250, method: 'CASH' }], invalid: ['c', 'd'] });
+    expect(paymentProblem('1', 0)).toBe('TOO_MUCH');
+  });
+});
+
+describe('readFee', () => {
+  it('takes a plan or a monthly amount', () => {
+    expect(readFee({ planId: 'p', text: '5' })).toEqual({ planId: 'p' });
+    expect(readFee({ planId: '', text: '٦٠٠' })).toEqual({ feeAmount: 600 });
+    expect(readFee({ planId: '', text: '' })).toBeNull();
   });
 });

@@ -23,6 +23,8 @@ export interface QuickNewPlayerModalProps {
   /** Saves the player; throws with a message to show. */
   onSubmit: (values: PlayerProfileFieldValues, groupId: string) => Promise<void>;
   idPrefix?: string;
+  /** Extra fields of the page that opens the form, shown after the player's own. */
+  children?: React.ReactNode;
 }
 
 /**
@@ -43,6 +45,7 @@ function QuickNewPlayerForm({
   defaultGroupId,
   onSubmit,
   idPrefix = 'quick-player',
+  children,
 }: QuickNewPlayerModalProps) {
   const isAr = locale === 'ar';
   const [values, setValues] = useState<PlayerProfileFieldValues>(EMPTY_PLAYER_PROFILE);
@@ -136,6 +139,8 @@ function QuickNewPlayerForm({
           hideSensitive
           disabled={saving}
         />
+
+        {children}
 
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-(--border-subtle)">
           <button

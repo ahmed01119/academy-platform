@@ -1,3 +1,4 @@
+import { resumeRenewal } from '../finance/subscription-renewal';
 import { EmailService } from '../email/email.service';
 import crypto from 'node:crypto';
 import {
@@ -818,6 +819,11 @@ export class PlayersService {
           updateData.emergencyContactPhone = dto.guardianPhone.trim();
         if (dto.guardianName !== undefined || dto.guardianPhone !== undefined) {
           await this.updatePrimaryGuardian(tx, tenantContext.tenantId, playerId, dto);
+        }
+
+        // Coming back after being stopped: the time away is not charged (subscriptions renew by themselves, 2026-12-30).
+        if (dto.status === 'ACTIVE' && existing.status !== 'ACTIVE') {
+          await resumeRenewal(tx, tenantContext.tenantId, playerId);
         }
 
         const updated = await tx.player

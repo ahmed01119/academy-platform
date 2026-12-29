@@ -387,8 +387,12 @@ Whoever creates an account for someone else types (or generates) its first passw
     same finish twice (`sheetId`) saves one session.
   - **Payments (owner decision 2026-12-29), never required:** the owner and the admins (`payments.quick_record`) see what
     each player owes and may type what he pays next to his name. It is recorded at once, apart from finishing. The oldest
-    unpaid subscription is settled first; more than the balance is kept as paid in advance on the last one; a player
-    without a subscription may pay too. A repeated submission (`idempotencyKey`) records nothing twice. Coaches and
+    unpaid subscription is settled first. Each player shows: paid (and when the next one is due), partly paid with what is
+    left, or how many unpaid subscriptions and their total (2026-12-30). Nothing is taken above what he owes, so
+    recording closes once he is paid up and opens when his next period starts. A player **without a subscription** is
+    given one first, there or in the new-player form: a plan or a monthly amount, counted from his first attended session
+    (today if none), less what he paid before. The owner may correct the fee while nothing was paid.
+    A repeated submission (`idempotencyKey`) records nothing twice. Coaches and
     platform staff neither see nor record money here. The entry is a normal ledger row: the owner sees it in the finance
     page and only the owner reverses it. **A payment belongs to a session (2026-12-30):** finishing records the amounts
     still typed (one that fails stops the finish), then counts what the session's players paid here today, and is in no
@@ -432,12 +436,19 @@ Whoever creates an account for someone else types (or generates) its first passw
 
 - **Plans**: per branch (optional), billing period MONTHLY/QUARTERLY/ANNUAL/PER_SESSION, fee, currency (default EGP).
 - **Player subscription**: net fee = max(0, fee − discount); status starts **ACTIVE if net fee = 0 else OVERDUE**.
+- **Automatic renewal (owner decision 2026-12-30):** each period is a subscription row of its own. When the player's latest
+  one ends (its plan's 1/3/12 months, never before the renewal date written on it), the next is added with the same plan,
+  fee and discount, on the same day of the month, whether he attended or not. Unpaid periods add up; all the months
+  passed since an old subscription are counted. No renewal for inactive players (the time away is not charged when they
+  come back), per-session plans, free subscriptions, or EXEMPT / PAUSED / EXPIRED. What was paid in advance covers the next
+  periods. It runs hourly and before balances are read. Entering by hand a period of the same plan that is already running
+  is refused (409).
 - **Collect payment** (`payments.create`): creates a COMPLETED `MEMBERSHIP_FEE` transaction with receipt number
-  (given or `REC-<yyyymmdd>-<8 random characters>`, unique per academy); applies the amount to the given subscription or the player's latest one:
+  (given or `REC-<yyyymmdd>-<8 random characters>`, unique per academy); applies the amount to the given subscription, else the oldest unpaid one, then to his other unpaid ones (2026-12-30):
   `paid += amount`, `outstanding = max(0, outstanding − amount)`, status `ACTIVE` if nothing outstanding else `PARTIAL`.
   Emails a receipt to the player's primary guardian with an email.
 - **Reverse** (`payments.refund`): reason required; never deletes; sets REVERSED with who/when; a reversed transaction cannot be reversed again;
-  for membership fees, restores outstanding/paid and recomputes status (`PARTIAL` / `OVERDUE` / `ACTIVE`).
+  for membership fees, takes it back from every subscription it settled, restores outstanding/paid and recomputes status (`PARTIAL` / `OVERDUE` / `ACTIVE`).
 - **Session expense** (`session_expenses.create`): amount > 0 (rounded to 2 dp); session branch must match; branch-scoped users only for their branch;
   since 2026-11-24 only the OWNER records session expenses (and they are approved at once);
   idempotency key + 60-second duplicate guard. Created as PENDING.

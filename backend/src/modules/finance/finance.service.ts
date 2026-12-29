@@ -3,6 +3,14 @@ import { money, moneyOrNull } from '../../common/money';
 import { EmailService } from '../email/email.service';
 import { FinancePlansService } from './finance-plans.service';
 import {
+  nextPeriodStart,
+  renewSubscriptions,
+  spreadPayment,
+  SUBSCRIPTION_ORDER,
+  summarizeSubscriptions,
+  groupByPlayer,
+} from './subscription-renewal';
+import {
   Inject,
   Injectable,
   Optional,
@@ -158,6 +166,7 @@ export class FinanceService {
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
+        await renewSubscriptions(tx, tenantContext.tenantId);
         const take = Math.min(query?.limit ?? 50, 100);
         const skip = query?.offset ?? 0;
 
@@ -225,9 +234,10 @@ export class FinanceService {
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
+        await renewSubscriptions(tx, tenantContext.tenantId, playerId);
         const sub = await tx.playerSubscription.findFirst({
           where: { tenantId: tenantContext.tenantId, playerId },
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
           include: {
             player: { select: { firstName: true, lastName: true } },
             plan: { select: { name: true } },
@@ -282,13 +292,36 @@ export class FinanceService {
 
         const netFee = Math.max(0, dto.feeAmount - (dto.discountAmount || 0));
 
+        // Subscriptions renew by themselves (2026-12-30): entering a month already billed would charge it twice.
+        await renewSubscriptions(tx, tenantContext.tenantId, dto.playerId);
+        const existing = await tx.playerSubscription.findMany({
+          where: { tenantId: tenantContext.tenantId, playerId: dto.playerId },
+          include: { plan: { select: { billingPeriod: true } } },
+          orderBy: SUBSCRIPTION_ORDER,
+        });
+        const latest = existing.at(-1);
+        const renewsOn = nextPeriodStart(existing);
+        const startDate = dto.startDate ? new Date(dto.startDate) : new Date();
+        if (
+          latest &&
+          renewsOn &&
+          latest.planId === (dto.planId ?? null) &&
+          startDate >= latest.startDate &&
+          startDate < renewsOn
+        ) {
+          throw new ConflictException({
+            code: ErrorCode.CONFLICT,
+            message: `اللاعب عنده نفس الاشتراك لحد ${renewsOn.toISOString().slice(0, 10)} وبيتجدد لوحده (This subscription is already running and renews by itself)`,
+          });
+        }
+
         const sub = await tx.playerSubscription.create({
           data: {
             tenantId: tenantContext.tenantId,
             playerId: dto.playerId,
             planId: dto.planId,
             status: netFee === 0 ? 'ACTIVE' : 'OVERDUE',
-            startDate: dto.startDate ? new Date(dto.startDate) : new Date(),
+            startDate,
             dueDate: new Date(dto.dueDate),
             renewalDate: new Date(dto.dueDate),
             feeAmount: money(dto.feeAmount),
@@ -393,6 +426,18 @@ export class FinanceService {
 
     const now = new Date();
     const receiptNumber = dto.receiptNumber || generateReceiptNumber('REC', now);
+    // The given subscription first, else the oldest unpaid one; anything more settles his other unpaid ones.
+    const subscriptions = await tx.playerSubscription.findMany({
+      where: { tenantId: tenantContext.tenantId, playerId: dto.playerId },
+      orderBy: SUBSCRIPTION_ORDER,
+    });
+    if (dto.subscriptionId && !subscriptions.some((s) => s.id === dto.subscriptionId)) {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_FAILED,
+        message: 'The subscription does not belong to this player',
+      });
+    }
+    const parts = spreadPayment(money(dto.amount), subscriptions, dto.subscriptionId);
 
     // 1. Create financial transaction in ledger, in the academy's own currency (K4)
     const currency = await academyCurrency(tx, tenantContext.tenantId);
@@ -402,7 +447,7 @@ export class FinanceService {
         branchId,
         sessionId: dto.sessionId,
         playerId: dto.playerId,
-        subscriptionId: dto.subscriptionId,
+        subscriptionId: dto.subscriptionId ?? parts[0]?.id,
         recordedByUserId: tenantContext.actorUserId,
         type: 'MEMBERSHIP_FEE',
         amount: money(dto.amount),
@@ -421,29 +466,8 @@ export class FinanceService {
       },
     });
 
-    // 2. Synchronize PlayerSubscription balance if subscription exists
-    const sub = dto.subscriptionId
-      ? await tx.playerSubscription.findUnique({ where: { id: dto.subscriptionId } })
-      : await tx.playerSubscription.findFirst({
-          where: { tenantId: tenantContext.tenantId, playerId: dto.playerId },
-          orderBy: { createdAt: 'desc' },
-        });
-
-    if (sub) {
-      const newPaidAmount = money(sub.paidAmount) + dto.amount;
-      const newOutstanding = Math.max(0, money(sub.outstandingBalance) - dto.amount);
-      const newStatus = newOutstanding <= 0 ? 'ACTIVE' : 'PARTIAL';
-
-      await tx.playerSubscription.update({
-        where: { id: sub.id },
-        data: {
-          paidAmount: newPaidAmount,
-          outstandingBalance: newOutstanding,
-          status: newStatus,
-          lastPaymentDate: now,
-        },
-      });
-    }
+    // 2. Synchronize the balances it settles
+    await this.applyParts(tx, subscriptions, parts, now);
 
     await this.auditService.logEvent({
       tenantId: tenantContext.tenantId,
@@ -517,6 +541,116 @@ export class FinanceService {
   }
 
   /** Sends a payment receipt prepared by recordPaymentInTx; a slow or failing mail provider never affects the payment. */
+  /** Adds a payment's parts to the subscriptions they settle. */
+  private async applyParts(
+    tx: TenantTransactionClient,
+    subscriptions: Array<{
+      id: string;
+      paidAmount: Parameters<typeof money>[0];
+      outstandingBalance: Parameters<typeof money>[0];
+    }>,
+    parts: Array<{ id: string; amount: number }>,
+    paidAt: Date,
+  ): Promise<void> {
+    for (const part of parts) {
+      const sub = subscriptions.find((s) => s.id === part.id)!;
+      const outstanding = money(Math.max(0, money(sub.outstandingBalance) - part.amount));
+      await tx.playerSubscription.update({
+        where: { id: sub.id },
+        data: {
+          paidAmount: money(money(sub.paidAmount) + part.amount),
+          outstandingBalance: outstanding,
+          status: outstanding <= 0 ? 'ACTIVE' : 'PARTIAL',
+          lastPaymentDate: paidAt,
+        },
+      });
+    }
+  }
+
+  /**
+   * Counts what a player paid before he had a subscription towards the ones he has just been given, so he is not asked
+   * for it again.
+   */
+  async applyEarlierPayments(
+    tx: TenantTransactionClient,
+    tenantId: string,
+    playerId: string,
+  ): Promise<void> {
+    const earlier = await tx.academyFinancialTransaction.findMany({
+      where: {
+        tenantId,
+        playerId,
+        subscriptionId: null,
+        status: 'COMPLETED',
+        type: 'MEMBERSHIP_FEE',
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, amount: true, createdAt: true },
+    });
+    for (const payment of earlier) {
+      const subscriptions = await tx.playerSubscription.findMany({
+        where: { tenantId, playerId },
+        orderBy: SUBSCRIPTION_ORDER,
+      });
+      const parts = spreadPayment(money(payment.amount), subscriptions);
+      if (parts.length === 0) return;
+      await this.applyParts(tx, subscriptions, parts, payment.createdAt);
+      await tx.academyFinancialTransaction.update({
+        where: { id: payment.id },
+        data: { subscriptionId: parts[0]!.id },
+      });
+    }
+  }
+
+  /**
+   * Takes a reversed payment back from the subscriptions it settled: its own first, then, for what was above it, the
+   * player's other paid ones, the ones after it first.
+   */
+  private async takeBack(
+    tx: TenantTransactionClient,
+    subscriptionId: string,
+    amount: number,
+  ): Promise<void> {
+    const own = await tx.playerSubscription.findUnique({ where: { id: subscriptionId } });
+    if (!own) return;
+    let rest = money(amount);
+    const take = async (sub: typeof own) => {
+      const paid = money(sub.paidAmount);
+      const taken = Math.min(rest, paid);
+      const rePaid = money(paid - taken);
+      // Never more than the fee still unpaid: reversing a payment made above the balance (in advance) must not
+      // invent a debt.
+      const unpaidFee = Math.max(0, money(sub.feeAmount) - money(sub.discountAmount) - rePaid);
+      const current = money(sub.outstandingBalance);
+      const reOutstanding = Math.max(current, Math.min(money(current + taken), money(unpaidFee)));
+      await tx.playerSubscription.update({
+        where: { id: sub.id },
+        data: {
+          paidAmount: rePaid,
+          outstandingBalance: reOutstanding,
+          status: reOutstanding > 0 ? (rePaid > 0 ? 'PARTIAL' : 'OVERDUE') : 'ACTIVE',
+        },
+      });
+      rest = money(rest - taken);
+    };
+    await take(own);
+    if (rest <= 0) return;
+    const others = await tx.playerSubscription.findMany({
+      where: {
+        tenantId: own.tenantId,
+        playerId: own.playerId,
+        id: { not: own.id },
+        paidAmount: { gt: 0 },
+      },
+      orderBy: SUBSCRIPTION_ORDER,
+    });
+    const after = others.filter((s) => s.startDate >= own.startDate);
+    for (const sub of [...after, ...others.filter((s) => s.startDate < own.startDate).reverse()]) {
+      if (rest <= 0) break;
+      await take(sub);
+    }
+  }
+
   dispatchReceipt(receipt: PaymentReceiptEmail | null): void {
     if (receipt && this.emailService) {
       void this.emailService.sendPaymentReceipt(receipt).catch((mailErr: unknown) => {
@@ -579,34 +713,7 @@ export class FinanceService {
 
         // Re-adjust player subscription balance if this was a membership fee
         if (transaction.type === 'MEMBERSHIP_FEE' && transaction.subscriptionId) {
-          const sub = await tx.playerSubscription.findUnique({
-            where: { id: transaction.subscriptionId },
-          });
-
-          if (sub) {
-            const rePaid = Math.max(0, money(sub.paidAmount) - money(transaction.amount));
-            // Never more than the fee still unpaid: reversing a payment made above the balance (in advance) must not
-            // invent a debt.
-            const unpaidFee = Math.max(
-              0,
-              money(sub.feeAmount) - money(sub.discountAmount) - rePaid,
-            );
-            const current = money(sub.outstandingBalance);
-            const reOutstanding = Math.max(
-              current,
-              Math.min(money(current + money(transaction.amount)), money(unpaidFee)),
-            );
-            const reStatus = reOutstanding > 0 ? (rePaid > 0 ? 'PARTIAL' : 'OVERDUE') : 'ACTIVE';
-
-            await tx.playerSubscription.update({
-              where: { id: sub.id },
-              data: {
-                paidAmount: rePaid,
-                outstandingBalance: reOutstanding,
-                status: reStatus,
-              },
-            });
-          }
+          await this.takeBack(tx, transaction.subscriptionId, money(transaction.amount));
         }
 
         await this.auditService.logEvent({
@@ -1147,10 +1254,12 @@ export class FinanceService {
           },
         });
 
-        const totalActiveSubscribers = playerSubs.filter((s) => s.status === 'ACTIVE').length;
-        const totalOverdueSubscribers = playerSubs.filter(
-          (s) => s.status === 'OVERDUE' || s.status === 'PARTIAL',
-        ).length;
+        // Players, not subscriptions: a player has one per month.
+        const owing = [...groupByPlayer(playerSubs).values()].map(
+          (subs) => summarizeSubscriptions(subs).outstanding > 0,
+        );
+        const totalOverdueSubscribers = owing.filter(Boolean).length;
+        const totalActiveSubscribers = owing.length - totalOverdueSubscribers;
 
         let totalCashCollected = 0;
         let totalElectronicCollected = 0;
@@ -1334,6 +1443,7 @@ export class FinanceService {
           }
         }
 
+        await renewSubscriptions(tx, tenantContext.tenantId);
         const playerSubs = await tx.playerSubscription.findMany({
           where: { tenantId: tenantContext.tenantId },
         });

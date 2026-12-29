@@ -1654,6 +1654,22 @@ reports each deployment on the commit, so that job was removed and the workflow 
   subject to RLS.
 - **Known:** payments recorded before this change stay outside their sessions (they are in the finance page).
 
+## 9zs. Monthly subscriptions on quick attendance, automatic renewal (2026-12-30)
+
+- **Owner:** show whether a player paid, what is left, and how many months add up; close recording once he is paid up until
+  his next month. Answers: fee = a plan or a typed amount; the first month counts from the first attended session; old
+  subscriptions owe every month passed since; a month without attendance is owed.
+- **Technical decision:** a period is a row of `player_subscriptions`, so finance, the portal's dues and online payment work
+  unchanged. **No migration.** `finance/subscription-renewal.ts` (rules) and `subscription-renewal.job.ts` (hourly,
+  `SUBSCRIPTION_RENEWAL=off` disables the job only).
+- **API:** new `POST /attendance/quick/subscriptions` (`payments.quick_record`); `quick/roster` adds `plans` and
+  `money.subscription`; `quick/payments` refuses more than what is owed; `POST /finance/player-subscriptions` answers 409 for
+  a running period of the same plan; collecting without a subscription settles the oldest unpaid one.
+- **On deploy, the months passed since each old subscription appear as debt within an hour.** The local API ran the job
+  once on the Neon database of `backend/.env` during development (10 rows, notes `Renewed automatically`).
+- **Known:** the price of a player who has already paid changes only by a new subscription from the finance page; the
+  platform's count of active player subscriptions counts periods, not players.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

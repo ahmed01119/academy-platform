@@ -252,8 +252,19 @@ export interface PaymentEntry {
 
 export const EMPTY_PAYMENT: PaymentEntry = { text: '', method: 'CASH' };
 
-/** The typed amounts not recorded yet: finishing records the valid ones, and waits while one is not an amount. */
-export function pendingPayments(entries: Record<string, PaymentEntry>): {
+/** Why a typed amount cannot be recorded: not an amount, or more than he owes. Null when it can, or nothing is typed. */
+export function paymentProblem(text: string, owed: number): 'NOT_AN_AMOUNT' | 'TOO_MUCH' | null {
+  if (text.trim() === '') return null;
+  const amount = parseAmount(text);
+  if (amount === null) return 'NOT_AN_AMOUNT';
+  return amount > owed ? 'TOO_MUCH' : null;
+}
+
+/** The typed amounts not recorded yet: finishing records the valid ones, and waits while one cannot be recorded. */
+export function pendingPayments(
+  entries: Record<string, PaymentEntry>,
+  owedBy: (playerId: string) => number,
+): {
   ready: Array<{ playerId: string; amount: number; method: PaymentMethod }>;
   invalid: string[];
 } {
@@ -261,11 +272,25 @@ export function pendingPayments(entries: Record<string, PaymentEntry>): {
   const invalid: string[] = [];
   for (const [playerId, { text, method }] of Object.entries(entries)) {
     if (text.trim() === '') continue;
-    const amount = parseAmount(text);
-    if (amount === null) invalid.push(playerId);
-    else ready.push({ playerId, amount, method });
+    if (paymentProblem(text, owedBy(playerId))) invalid.push(playerId);
+    else ready.push({ playerId, amount: parseAmount(text)!, method });
   }
   return { ready, invalid };
+}
+
+/** A subscription being chosen: a plan, or the monthly amount typed. */
+export interface FeeChoice {
+  planId: string;
+  text: string;
+}
+
+export const EMPTY_FEE: FeeChoice = { planId: '', text: '' };
+
+/** The chosen subscription as the API takes it; null while it is not complete. */
+export function readFee(choice: FeeChoice): { planId: string } | { feeAmount: number } | null {
+  if (choice.planId) return { planId: choice.planId };
+  const feeAmount = parseAmount(choice.text);
+  return feeAmount === null ? null : { feeAmount };
 }
 
 /** Case- and diacritics-tolerant name search (Arabic and English). */

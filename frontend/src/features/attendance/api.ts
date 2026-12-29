@@ -31,6 +31,8 @@ import type {
   QuickRosterPlayer,
   QuickRosterResponse,
   QuickScanResponse,
+  QuickSubscriptionRequest,
+  QuickSubscriptionResponse,
   AttendanceChangeRequestItem,
   AttendanceChangeRequestStatus,
   CreateAttendanceChangeRequest,
@@ -103,6 +105,14 @@ export const attendanceApi = {
   /** One session with its players split into sections by group. */
   async getSheet(sheetId: string): Promise<AttendanceSheet> {
     return request(`/attendance/sheets/${sheetId}`, { method: 'GET', skipCache: true });
+  },
+
+  /** Gives a player his subscription (a plan or a monthly amount) from the quick attendance screen. */
+  async quickSubscription(data: QuickSubscriptionRequest): Promise<QuickSubscriptionResponse> {
+    return request('/attendance/quick/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
   },
 
   /** Saves the quick attendance as one session of today with a section per group. */

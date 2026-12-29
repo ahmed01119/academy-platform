@@ -39,6 +39,7 @@ import {
   DecideAttendanceChangeRequestSchema,
   QuickAttendanceFinishRequestSchema,
   QuickPaymentRequestSchema,
+  QuickSubscriptionRequestSchema,
   SessionQuerySchema,
   StartTimetableSessionRequestSchema,
   UuidParamSchema,
@@ -146,6 +147,17 @@ export class AttendanceController {
     const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
       .tenantContext;
     return this.quickService.recordPayment(tenantContext, dto);
+  }
+
+  /** Gives a player his subscription (plan or monthly amount) while attendance is taken; owner and admins. */
+  @Post('quick/subscriptions')
+  @RequirePermissions(Permission.ATTENDANCE_MARK, Permission.PAYMENTS_QUICK_RECORD)
+  @HttpCode(HttpStatus.CREATED)
+  async quickSubscription(@Body() body: unknown, @Req() req: Request) {
+    const dto = QuickSubscriptionRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.quickService.setSubscription(tenantContext, dto);
   }
 
   /** Saves the quick attendance as one session of today with a section per group. */
