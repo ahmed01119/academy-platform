@@ -28,7 +28,7 @@ export async function platformViewMembership(
   const tenant = await prisma.withPlatformAdminTransaction({ actorUserId: user.id }, (tx) =>
     tx.tenant.findUnique({
       where: { id: tenantId },
-      select: { id: true, name: true, slug: true, currency: true },
+      select: { id: true, name: true, slug: true, currency: true, logoUrl: true },
     }),
   );
   if (!tenant) return null;
@@ -38,6 +38,7 @@ export async function platformViewMembership(
     tenantName: tenant.name,
     tenantSlug: tenant.slug,
     tenantCurrency: tenant.currency,
+    tenantLogoUrl: tenant.logoUrl,
     role: PLATFORM_STAFF_ACADEMY_ROLE,
     status: 'ACTIVE',
     branchId: null,

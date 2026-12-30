@@ -1716,6 +1716,25 @@ reports each deployment on the commit, so that job was removed and the workflow 
   database when the API starts (`docker-entrypoint.sh`); the backups in `backups/` are of the `.env` database.
 - **Known:** `relationJoins` is a Prisma 6 preview feature; removing the line returns to one query per relation.
 
+## 9zv. The academy's own logo and name across the app (2026-12-30)
+
+- **Owner:** whoever registers an academy adds its logo and name, and the dashboard must feel like the academy's own platform.
+- **Before:** `tenants.logo_url` was a typed link in the settings that no page showed.
+- **Registration and settings:** `LogoPicker` takes a PNG, JPG or WebP from the device, shrinks it in the browser (512 px at
+  most) and sends it. Optional at registration; without it the first letter of the name is shown and the dashboard offers
+  the owner "add your academy logo". In the settings it is saved as soon as it is chosen (owner only, `tenant.update`).
+- **Where it shows:** menu header, dashboard banner, phone top bar, browser tab (title and icon), and the platform's
+  application review. The menu ends with "Powered by Sportexus". The academy switcher now appears only for members of several
+  academies and platform staff.
+- **API:** `POST /auth/register` accepts an optional `logo` (data URL); `PUT` / `DELETE /tenants/logo`; public
+  `GET /academy-logos/:id`; memberships carry `tenantLogoUrl` and applications `logoUrl`.
+- **Database:** migration `20261230110000_academy_logos` (additive): table `academy_logos` (RLS) and the function
+  `academy_logo_content`. The logo belongs to the application, then to the academy on approval, in the same transaction. The
+  type is checked from the bytes; SVG is refused (it can carry scripts); 300 KB at most. Stored in PostgreSQL because the
+  project has no file storage and the servers' disks are not permanent.
+- **Files:** `frontend/src/features/branding/`, `backend/src/common/academy-logo.ts`, `backend/src/modules/{tenancy,auth,platform}`.
+- **Not covered:** the player and guardian portals, e-mails and the public academy list still carry the Sportexus identity.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

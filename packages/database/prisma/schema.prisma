@@ -359,6 +359,7 @@ model Tenant {
   notifications           AppNotification[]
 
   reportDeliveries AcademyReportDelivery[]
+  logo             AcademyLogo?
 
   @@map("tenants")
 }
@@ -1191,11 +1192,28 @@ model AcademyApplication {
 
   applicant  User  @relation("AcademyApplicant", fields: [applicantUserId], references: [id], onDelete: Cascade)
   reviewedBy User? @relation("AcademyApplicationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  logo       AcademyLogo?
 
   @@index([status, createdAt])
   @@index([applicantUserId])
   @@index([academySlug])
   @@map("academy_applications")
+}
+
+/// An academy's uploaded logo (owner request 2026-12-30). It belongs to the application it came with, then to the academy
+/// once approved (exactly one of the two, CHECK academy_logos_one_owner). Served by GET /v1/academy-logos/:id.
+model AcademyLogo {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String?  @unique @map("tenant_id") @db.Uuid
+  applicationId String?  @unique @map("application_id") @db.Uuid
+  contentType   String   @map("content_type")
+  data          Bytes
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant      Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application AcademyApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("academy_logos")
 }
 
 /// Player/guardian requests to join an existing academy. Academy staff must approve.

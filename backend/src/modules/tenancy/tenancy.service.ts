@@ -16,9 +16,11 @@ import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
 import { withProvisionErrors } from '../auth/provisioned-account';
 import { singleRow } from '../../common/db-function-error';
+import { academyLogoPath, decodeAcademyLogo } from '../../common/academy-logo';
 import {
   ErrorCode,
   TenantRole,
+  type AcademyLogoResult,
   type AcceptInviteRequest,
   type CreatedAccountResult,
   type CreateStaffAccountRequest,
@@ -85,6 +87,7 @@ export class TenancyService {
         tenantName: m.tenant.name,
         tenantSlug: m.tenant.slug,
         tenantCurrency: m.tenant.currency,
+        tenantLogoUrl: m.tenant.logoUrl,
         role: m.role as TenantRole,
         status: m.status,
         branchId: m.branchId,
@@ -155,6 +158,7 @@ export class TenancyService {
       tenantName: membership.tenant.name,
       tenantSlug: membership.tenant.slug,
       tenantCurrency: membership.tenant.currency,
+      tenantLogoUrl: membership.tenant.logoUrl,
       role: membership.role as TenantRole,
       status: membership.status,
       branchId: membership.branchId,
@@ -1012,6 +1016,49 @@ export class TenancyService {
         };
       },
     );
+  }
+
+  /** One logo image by its random id (public: requested by <img> tags). */
+  async getLogoImage(id: string): Promise<{ contentType: string; data: Uint8Array }> {
+    const [logo] = await this.prisma.$queryRaw<Array<{ contentType: string; data: Uint8Array }>>`
+      SELECT content_type AS "contentType", data FROM public.academy_logo_content(${id}::uuid)`;
+    if (!logo) {
+      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Logo not found' });
+    }
+    return logo;
+  }
+
+  /** Replaces the academy's logo, or removes it (null). */
+  async updateLogo(
+    tenantContext: TenantContext,
+    logoDataUrl: string | null,
+  ): Promise<AcademyLogoResult> {
+    const { tenantId, actorUserId } = tenantContext;
+    const image = logoDataUrl ? decodeAcademyLogo(logoDataUrl) : null;
+    return this.prisma.withTenantTransaction({ tenantId, actorUserId }, async (tx) => {
+      await tx.academyLogo.deleteMany({ where: { tenantId } });
+      const created = image
+        ? await tx.academyLogo.create({ data: { tenantId, ...image }, select: { id: true } })
+        : null;
+      const logoUrl = created ? academyLogoPath(created.id) : null;
+      await tx.tenant.update({
+        where: { id: tenantId },
+        data: { logoUrl },
+        select: { id: true },
+      });
+      await this.auditService.logEvent(
+        {
+          tenantId,
+          actorUserId,
+          action: 'TENANT_UPDATE',
+          resourceType: 'Tenant',
+          resourceId: tenantId,
+          metadata: { changedFields: ['logo'], removed: !image },
+        },
+        tx,
+      );
+      return { logoUrl };
+    });
   }
 
   /**

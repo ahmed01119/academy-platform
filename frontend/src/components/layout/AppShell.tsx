@@ -12,6 +12,7 @@ import React, {
 import { usePathname } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
+import { AcademyTabIdentity } from '@/features/branding/components/AcademyTabIdentity';
 
 export interface BreadcrumbItem {
   label: string;
@@ -117,6 +118,7 @@ export function AppShellFrame({ children }: { children: React.ReactNode }) {
       >
         {showFrame && (
           <div className="contents print:hidden">
+            <AcademyTabIdentity />
             <React.Suspense
               fallback={<div className="w-16 shrink-0 h-full bg-[var(--bg-surface)]" />}
             >

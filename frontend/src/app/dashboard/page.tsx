@@ -11,6 +11,7 @@ import { AppShell } from '../../components/layout/AppShell';
 import { StatCard, StatusBadge } from '../../components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/api/client';
+import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { translateDataString } from '@/utils/data-translator';
 import { PlayerJoinRequestsTab } from '../../components/dashboard/PlayerJoinRequestsTab';
 import { Permission, type BranchSummary, type PlayerSummary } from '@academy/shared';
@@ -28,7 +29,7 @@ import {
   Layers,
   CalendarCheck,
   BarChart3,
-  Building2,
+  ImagePlus,
 } from 'lucide-react';
 
 interface DashboardCacheData {
@@ -51,7 +52,7 @@ function getStoredDashboardCache(cacheKey: string): DashboardCacheData | null {
 }
 
 export default function DashboardPage() {
-  const { user, activeTenant, memberships, isLoading, refreshUser, switchTenant } = useAuth();
+  const { user, activeTenant, isLoading, refreshUser } = useAuth();
   const { t, locale, isRtl } = useLocale();
 
   const cacheKey = activeTenant
@@ -86,6 +87,7 @@ export default function DashboardPage() {
   // dashboard neither offers dead links nor shows a "0" that is really a refused request.
   const canReadGroups = can(user, activeTenant, Permission.GROUPS_READ);
   const canReadSessions = can(user, activeTenant, Permission.SESSIONS_READ);
+  const canEditAcademy = can(user, activeTenant, Permission.TENANT_UPDATE);
   const canCreatePlayers = can(user, activeTenant, Permission.PLAYERS_CREATE);
   const canReadAttendanceReports = canAll(user, activeTenant, [
     Permission.ATTENDANCE_READ,
@@ -196,7 +198,7 @@ export default function DashboardPage() {
   }
 
   const DirectionIcon = isRtl ? ChevronLeft : ChevronRight;
-  const primaryMembership = memberships[0];
+  const academyName = translateDataString(activeTenant?.tenantName, locale) || 'Sportexus';
 
   return (
     <AppShell>
@@ -206,70 +208,28 @@ export default function DashboardPage() {
           <div className="absolute top-0 start-0 w-80 h-80 bg-(--accent-primary)/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-(--badge-fg) bg-(--badge-bg) px-3 py-1 rounded-full border border-(--badge-border)">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  {user.isPlatformSuperAdmin && !activeTenant
-                    ? locale === 'ar'
-                      ? 'لوحة قيادة المنصة المركزية'
-                      : 'Central Platform Console'
-                    : locale === 'ar'
-                      ? 'لوحة تحكم العمليات المركزية'
-                      : 'Academy Operations Hub'}
-                </span>
-                <span className="text-xs text-(--text-muted) font-medium">
-                  {activeTenant?.tenantName
-                    ? translateDataString(activeTenant.tenantName, locale)
-                    : user.isPlatformSuperAdmin
-                      ? locale === 'ar'
-                        ? 'منظومة المنصة المركزية'
-                        : 'Central Platform System'
-                      : ''}
-                </span>
-                {user.isPlatformSuperAdmin && !activeTenant && primaryMembership && (
-                  <button
-                    type="button"
-                    onClick={() => void switchTenant(primaryMembership.tenantId)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full hover:bg-emerald-500/20 transition-all cursor-pointer"
+            <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+              {/* The academy's own platform: its logo and name lead the page (owner request 2026-12-30). */}
+              <AcademyMark name={academyName} logoUrl={activeTenant?.tenantLogoUrl} size="lg" />
+              <div className="min-w-0 space-y-1.5">
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-(--text-main) break-words">
+                  <bdi>{academyName}</bdi>
+                </h1>
+                <p className="text-sm text-(--text-sub)">
+                  {locale === 'ar' ? 'أهلاً بك،' : 'Welcome back,'}{' '}
+                  <bdi className="font-bold text-(--text-main)">{user.name}</bdi> 👋
+                </p>
+                {!activeTenant?.tenantLogoUrl && canEditAcademy && (
+                  <Link
+                    href="/settings"
+                    id="btn-add-logo"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-(--accent-primary) hover:underline"
                   >
-                    <Building2 className="h-3 w-3" />
-                    <span>
-                      {locale === 'ar'
-                        ? `التبديل إلى ${primaryMembership.tenantName}`
-                        : `Switch to ${primaryMembership.tenantName}`}
-                    </span>
-                  </button>
+                    <ImagePlus className="h-4 w-4" />
+                    {locale === 'ar' ? 'ضيف لوجو أكاديميتك' : 'Add your academy logo'}
+                  </Link>
                 )}
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-(--text-main)">
-                {locale === 'ar' ? (
-                  <>
-                    أهلاً بك،{' '}
-                    <bdi className="inline-block" dir="auto">
-                      {user.name}
-                    </bdi>{' '}
-                    👋
-                  </>
-                ) : (
-                  <>
-                    Welcome back,{' '}
-                    <bdi className="inline-block" dir="auto">
-                      {user.name}
-                    </bdi>{' '}
-                    👋
-                  </>
-                )}
-              </h1>
-              <p className="text-xs sm:text-sm text-(--text-muted) max-w-2xl leading-relaxed">
-                {user.isPlatformSuperAdmin && !activeTenant
-                  ? locale === 'ar'
-                    ? 'نظرة شمولية عليا على مؤشرات المنصة، الأكاديميات المشتركة، وطلبات التأسيس الجديدة.'
-                    : 'High-level overview of platform operations, registered academies, and onboarding requests.'
-                  : locale === 'ar'
-                    ? 'المنظومة السحابية المتكاملة لإدارة اللاعبين، الحصص، التحضير الذكي، وذكاء الأداء الرياضي.'
-                    : 'Centralized operations console for squad management, training sessions, QR check-ins, and performance intelligence.'}
-              </p>
             </div>
 
             {/* Quick Action Buttons */}

@@ -178,6 +178,52 @@ describe('TenancyService', () => {
     });
   });
 
+  describe('academy logo (owner request 2026-12-30)', () => {
+    const context = {
+      tenantId: 'tenant-1',
+      actorUserId: 'user-1',
+      role: TenantRole.OWNER,
+    } as unknown as Parameters<TenancyService['updateLogo']>[0];
+    const png = `data:image/png;base64,${Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1,
+    ]).toString('base64')}`;
+    const academyLogo = { deleteMany: vi.fn(), create: vi.fn() };
+    const tenantUpdate = vi.fn();
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      academyLogo.create.mockResolvedValue({ id: 'logo-2' });
+      Object.assign(mockPrisma, { academyLogo });
+      Object.assign(mockPrisma.tenant, { update: tenantUpdate });
+    });
+
+    it('replaces the logo and points the academy at its new address', async () => {
+      await expect(service.updateLogo(context, png)).resolves.toEqual({
+        logoUrl: '/v1/academy-logos/logo-2',
+      });
+      expect(academyLogo.deleteMany).toHaveBeenCalledWith({ where: { tenantId: 'tenant-1' } });
+      expect(academyLogo.create.mock.calls[0]?.[0].data).toMatchObject({
+        tenantId: 'tenant-1',
+        contentType: 'image/png',
+      });
+      expect(tenantUpdate.mock.calls[0]?.[0]).toMatchObject({
+        where: { id: 'tenant-1' },
+        data: { logoUrl: '/v1/academy-logos/logo-2' },
+      });
+    });
+
+    it('removes the logo', async () => {
+      await expect(service.updateLogo(context, null)).resolves.toEqual({ logoUrl: null });
+      expect(academyLogo.create).not.toHaveBeenCalled();
+      expect(tenantUpdate.mock.calls[0]?.[0].data).toEqual({ logoUrl: null });
+    });
+
+    it('answers 404 for an unknown logo', async () => {
+      mockPrisma.$queryRaw.mockResolvedValue([]);
+      await expect(service.getLogoImage('x')).rejects.toThrow('Logo not found');
+    });
+  });
+
   describe('inviteStaff', () => {
     it('throws ConflictException if invitee is already an active member', async () => {
       mockPrisma.tenantMembership.findFirst.mockResolvedValue({

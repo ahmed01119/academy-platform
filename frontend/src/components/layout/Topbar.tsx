@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useLocale } from '@/contexts/locale-context';
+import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { ThemeToggle } from '../ThemeToggle';
 import { LocaleToggle } from '../LocaleToggle';
 import { CommandPalette } from '../CommandPalette';
@@ -238,17 +239,28 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
         onClose={() => setIsCommandPaletteOpen(false)}
       />
 
-      <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-(--border-app) bg-[var(--bg-base)]/85 px-4 backdrop-blur-md sm:px-6 transition-colors">
+      <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-(--border-app) bg-[var(--bg-base)]/85 px-3 backdrop-blur-md sm:px-6 transition-colors">
         {/* Left / Start: Mobile Menu Toggle & Contextual Breadcrumbs */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenMobile}
-            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-xl border border-(--border-app) text-(--text-main) hover:bg-[var(--bg-surface)] transition-colors"
+            className="lg:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-(--border-app) text-(--text-main) hover:bg-[var(--bg-surface)] transition-colors"
             aria-label={t('common.menu', 'القائمة')}
           >
             <Menu className="h-5 w-5" />
           </button>
+
+          {/* On phones the menu is closed, so the academy's logo stays in sight here. */}
+          {activeTenant && (
+            <Link
+              href="/dashboard"
+              aria-label={activeTenant.tenantName}
+              className="shrink-0 sm:hidden max-[379px]:hidden"
+            >
+              <AcademyMark name={activeTenant.tenantName} logoUrl={activeTenant.tenantLogoUrl} />
+            </Link>
+          )}
 
           {/* Breadcrumb Path: Anchored at Dashboard */}
           <nav
@@ -295,7 +307,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
         </div>
 
         {/* Right / End: Global Controls (Search, Academy, Notifications, Locale, Theme, Profile) */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3">
           {showQuickAttendance && (
             <Link
               href="/attendance/branch"
@@ -450,7 +462,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
                         : ''}
                   </span>
                 </div>
-                <ChevronDown className="h-3 w-3 text-(--text-muted)" />
+                <ChevronDown className="hidden h-3 w-3 text-(--text-muted) sm:block" />
               </button>
 
               {isProfileOpen && (

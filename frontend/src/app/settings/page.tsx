@@ -16,6 +16,7 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { api, apiClient } from '@/api/client';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { LogoPicker } from '@/features/branding/components/LogoPicker';
 import type { AcademyProfile, UpdateAcademySettings } from '@academy/shared';
 import { InitialPasswordField, isInitialPasswordValid } from '@/components/ui/InitialPasswordField';
 import {
@@ -61,7 +62,8 @@ interface StaffMemberItem {
 function SettingsContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const { user, activeTenant, isLoading } = useAuth();
+  const { user, activeTenant, isLoading, refreshUser } = useAuth();
+  const tenantId = activeTenant?.tenantId;
   const { locale, setLocale, t } = useLocale();
   const { theme, setTheme } = useTheme();
   const requestConfirmation = useConfirm();
@@ -120,7 +122,6 @@ function SettingsContent() {
 
   // Form Fields for Profile
   const [name, setName] = useState('');
-  const [logoUrl, setLogoUrl] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -153,7 +154,7 @@ function SettingsContent() {
   });
 
   const loadData = useCallback(async () => {
-    if (!user || !activeTenant) {
+    if (!user || !tenantId) {
       setIsFetching(false);
       return;
     }
@@ -174,7 +175,6 @@ function SettingsContent() {
       setPendingInvitations(invitesData);
 
       setName(profileData.name || '');
-      setLogoUrl(profileData.logoUrl || '');
       setEmail(profileData.email || '');
       setPhone(profileData.phone || '');
       setAddress(profileData.address || '');
@@ -192,11 +192,22 @@ function SettingsContent() {
     } finally {
       setIsFetching(false);
     }
-  }, [user, activeTenant, ar]);
+    // The academy's id, not the whole object: a new logo or name must not reload the form over unsaved edits.
+  }, [user, tenantId, ar]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  /** The logo is saved as soon as it is chosen, apart from the form below it. */
+  const saveLogo = async (logo: string | null) => {
+    const { logoUrl } = await api.tenancy.updateLogo(logo);
+    setProfile((current) => (current ? { ...current, logoUrl } : current));
+    toast.success(
+      logoUrl ? (ar ? 'اللوجو اتحفظ' : 'Logo saved') : ar ? 'اللوجو اتشال' : 'Logo removed',
+    );
+    await refreshUser();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -212,7 +223,6 @@ function SettingsContent() {
     try {
       const payload: UpdateAcademySettings = {
         name: name.trim(),
-        logoUrl: logoUrl.trim() || undefined,
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
         address: address.trim() || undefined,
@@ -223,6 +233,8 @@ function SettingsContent() {
 
       const updated = await api.tenancy.updateProfile(payload);
       setProfile(updated);
+      // The name shows across the app (menu, dashboard, browser tab).
+      void refreshUser();
       if (activeTenant) setCachedAcademySports(activeTenant.tenantId, updated.sports ?? sports);
       setSuccessMessage(ar ? 'تم حفظ التعديلات بنجاح' : 'Settings saved successfully');
     } catch (err: unknown) {
@@ -565,6 +577,14 @@ function SettingsContent() {
                   <span>{ar ? 'المعلومات الأساسية والهوية' : 'General Academy Information'}</span>
                 </h3>
 
+                <LogoPicker
+                  academyName={name}
+                  value={profile?.logoUrl ?? null}
+                  onChange={saveLogo}
+                  isAr={ar}
+                  disabled={!profile || !can(user, activeTenant, Permission.TENANT_UPDATE)}
+                />
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-[var(--text-main)] block">
@@ -575,19 +595,6 @@ function SettingsContent() {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder={ar ? 'اسم الأكاديمية' : 'Academy name'}
-                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-primary)]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[var(--text-main)] block">
-                      {ar ? 'رابط الشعار الرسمي (Logo URL)' : 'Official Logo URL'}
-                    </label>
-                    <input
-                      type="url"
-                      value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
-                      placeholder="https://example.com/logo.png"
                       className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-primary)]"
                     />
                   </div>

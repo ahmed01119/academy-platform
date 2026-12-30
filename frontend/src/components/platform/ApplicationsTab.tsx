@@ -11,7 +11,6 @@ import {
   XCircle,
   HelpCircle,
   Clock,
-  Building,
   User,
   Phone,
   Mail,
@@ -20,6 +19,7 @@ import {
   Filter,
 } from 'lucide-react';
 import type { AcademyApplicationItem, SaaSPlanItem } from '@academy/shared';
+import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { selectablePlans } from '@/features/platform/plan-options';
 import { governorateLabel } from '@/features/auth/egypt-governorates';
 
@@ -217,9 +217,7 @@ export function ApplicationsTab({
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-(--border-subtle) pb-3">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400">
-                    <Building className="w-5 h-5" />
-                  </div>
+                  <AcademyMark name={app.academyName} logoUrl={app.logoUrl} size="md" />
                   <div>
                     <h3 className="text-sm font-bold text-(--text-main) flex items-center gap-2">
                       {app.academyName}

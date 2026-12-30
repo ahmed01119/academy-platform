@@ -279,6 +279,8 @@ export const AcademyApplicationItemSchema = z.object({
   reviewedByName: z.string().nullable().optional(),
   reviewedAt: z.string().or(z.date()).nullable().optional(),
   provisionedTenantId: z.string().uuid().nullable().optional(),
+  /** The logo sent with the application; after approval it belongs to the academy. */
+  logoUrl: z.string().nullable().optional(),
   /** The applicant's latest answer to a "more details" request, sent from the e-mailed reply link. */
   applicantReply: z.string().nullable().optional(),
   applicantRepliedAt: z.string().or(z.date()).nullable().optional(),

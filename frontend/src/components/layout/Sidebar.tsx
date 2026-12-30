@@ -8,6 +8,7 @@ import { useLocale } from '@/contexts/locale-context';
 import { Permission } from '@academy/shared';
 import { canAll, canAny } from '@/lib/auth/permissions';
 import { SportexusLogo } from '../brand/SportexusLogo';
+import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { AcademySwitcher } from './AcademySwitcher';
 import {
   LayoutDashboard,
@@ -83,7 +84,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') || 'academies';
-  const { user, activeTenant, logout } = useAuth();
+  const { user, activeTenant, memberships, logout } = useAuth();
   const { t, locale, isRtl } = useLocale();
 
   // Server render and the very first client render start expanded; later mounts reuse the remembered value at once.
@@ -373,8 +374,38 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
             isCollapsed ? 'justify-center' : 'justify-between'
           }`}
         >
-          <div onClick={onCloseMobile} className="overflow-hidden">
-            <SportexusLogo variant={isCollapsed ? 'symbol' : 'full'} href="/dashboard" size="sm" />
+          <div onClick={onCloseMobile} className="min-w-0 overflow-hidden">
+            {activeTenant ? (
+              // Inside an academy the app carries the academy's own name and logo (owner request 2026-12-30).
+              <Link
+                href="/dashboard"
+                aria-label={activeTenant.tenantName}
+                title={activeTenant.tenantName}
+                className="flex items-center gap-2.5 no-underline"
+              >
+                <AcademyMark name={activeTenant.tenantName} logoUrl={activeTenant.tenantLogoUrl} />
+                {!isCollapsed && (
+                  <span className="min-w-0">
+                    <bdi className="block truncate text-sm font-extrabold text-(--text-main)">
+                      {activeTenant.tenantName}
+                    </bdi>
+                    <span className="block truncate text-[10px] text-(--text-muted)">
+                      {activeTenant.platformView
+                        ? locale === 'ar'
+                          ? 'إدارة المنصة'
+                          : 'Platform'
+                        : roleLabels[activeTenant.role] || activeTenant.role}
+                    </span>
+                  </span>
+                )}
+              </Link>
+            ) : (
+              <SportexusLogo
+                variant={isCollapsed ? 'symbol' : 'full'}
+                href="/dashboard"
+                size="sm"
+              />
+            )}
           </div>
 
           {/* Mobile close button */}
@@ -389,8 +420,9 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
           )}
         </div>
 
-        {/* The academy the app works in; platform staff can open any academy (owner decision 2026-11-28). */}
-        {!isCollapsed && (activeTenant || isSuperAdmin) && (
+        {/* Shown only to those with another academy to go to: members of several, and platform staff, who can open any
+            (owner decision 2026-11-28). Everyone else sees just their academy, in the header above. */}
+        {!isCollapsed && (memberships.length > 1 || isSuperAdmin) && (
           <AcademySwitcher locale={locale} roleLabels={roleLabels} />
         )}
 
@@ -531,6 +563,12 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
               {t('common.login')}
             </Link>
           </div>
+        )}
+
+        {activeTenant && !isCollapsed && (
+          <p className="text-center text-[10px] text-(--text-muted)">
+            {locale === 'ar' ? 'يعمل على منصة سبورتكسس' : 'Powered by Sportexus'}
+          </p>
         )}
       </div>
     </div>

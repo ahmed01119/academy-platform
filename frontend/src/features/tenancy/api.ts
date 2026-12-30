@@ -3,6 +3,7 @@
  */
 import type {
   AcademyProfile,
+  AcademyLogoResult,
   TenantMembershipSummary,
   UpdateAcademySettings,
   DelegateCoachReviewRequest,
@@ -130,6 +131,15 @@ export const tenancyApi = {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  },
+
+  async updateLogo(logo: string | null): Promise<AcademyLogoResult> {
+    return logo
+      ? request<AcademyLogoResult>('/tenants/logo', {
+          method: 'PUT',
+          body: JSON.stringify({ logo }),
+        })
+      : request<AcademyLogoResult>('/tenants/logo', { method: 'DELETE' });
   },
 
   async listInvitations(): Promise<

@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   Res,
   UseGuards,
@@ -31,6 +32,7 @@ import {
   UuidParamSchema,
   Permission,
   SwitchTenantRequestSchema,
+  UpdateAcademyLogoSchema,
   UpdateAcademySettingsSchema,
   type AcceptInviteRequest,
   type CreateStaffAccountRequest,
@@ -215,5 +217,20 @@ export class TenancyController {
   async updateProfile(@CurrentTenantContext() tenantContext: TenantContext, @Body() body: unknown) {
     const dto: UpdateAcademySettings = UpdateAcademySettingsSchema.parse(body);
     return this.tenancyService.updateProfile(tenantContext, dto);
+  }
+
+  @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
+  @RequirePermissions(Permission.TENANT_UPDATE)
+  @Put('logo')
+  async updateLogo(@CurrentTenantContext() tenantContext: TenantContext, @Body() body: unknown) {
+    return this.tenancyService.updateLogo(tenantContext, UpdateAcademyLogoSchema.parse(body).logo);
+  }
+
+  @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard)
+  @RequirePermissions(Permission.TENANT_UPDATE)
+  @Delete('logo')
+  @HttpCode(HttpStatus.OK)
+  async removeLogo(@CurrentTenantContext() tenantContext: TenantContext) {
+    return this.tenancyService.updateLogo(tenantContext, null);
   }
 }

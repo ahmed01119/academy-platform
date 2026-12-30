@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SportCodeSchema } from '../constants/sports';
+import { AcademyLogoDataUrlSchema } from './academy-logo';
 import { ActiveTenantRoleSchema, TenantRoleSchema } from '../constants/roles-permissions';
 
 export const PasswordSchema = z
@@ -69,6 +70,8 @@ export const RegisterRequestSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens')
     .optional(),
   sport: SportCodeSchema.default('FOOTBALL'),
+  /** The academy's logo (optional; it can be added later in the settings). */
+  logo: AcademyLogoDataUrlSchema.optional(),
   /** Proof that `email` was confirmed with a code (POST /auth/email-code/verify). */
   emailProof: EmailProofSchema,
 });
@@ -220,6 +223,8 @@ export const TenantMembershipSummarySchema = z.object({
   tenantSlug: z.string(),
   /** ISO 4217 code of the academy's currency (K4); money in this academy is shown and recorded in it. */
   tenantCurrency: z.string().length(3).optional(),
+  /** The academy's logo, shown with its name across the app. */
+  tenantLogoUrl: z.string().nullable().optional(),
   role: TenantRoleSchema,
   status: z.enum(['INVITED', 'ACTIVE', 'SUSPENDED', 'REVOKED']),
   branchId: z.string().uuid().nullable().optional(),

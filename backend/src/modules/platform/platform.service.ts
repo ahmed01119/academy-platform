@@ -52,6 +52,7 @@ import {
   type TenantRole,
 } from '@academy/shared';
 import { HealthService } from '../health/health.service';
+import { academyLogoPath } from '../../common/academy-logo';
 import { databaseFunctionErrorCode, singleRow } from '../../common/db-function-error';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EmailService } from '../email/email.service';
@@ -1610,6 +1611,7 @@ export class PlatformService {
         include: {
           applicant: { select: { name: true } },
           reviewedBy: { select: { name: true } },
+          logo: { select: { id: true } },
         },
       });
 
@@ -1630,6 +1632,7 @@ export class PlatformService {
         reviewedByName: app.reviewedBy?.name ?? null,
         reviewedAt: app.reviewedAt?.toISOString() ?? null,
         provisionedTenantId: app.provisionedTenantId,
+        logoUrl: app.logo ? academyLogoPath(app.logo.id) : null,
         applicantReply: app.applicantReply,
         applicantRepliedAt: app.applicantRepliedAt?.toISOString() ?? null,
         createdAt: app.createdAt.toISOString(),
@@ -1649,7 +1652,7 @@ export class PlatformService {
     const result = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
       const application = await tx.academyApplication.findUnique({
         where: { id: applicationId },
-        include: { applicant: true },
+        include: { applicant: true, logo: { select: { id: true } } },
       });
 
       if (!application) {
@@ -1686,6 +1689,19 @@ export class PlatformService {
             )::text AS id`;
           return singleRow(rows).id;
         });
+        if (application.logo) {
+          // The logo sent with the application becomes the academy's.
+          await tx.academyLogo.update({
+            where: { id: application.logo.id },
+            data: { tenantId: provisionedTenantId, applicationId: null },
+            select: { id: true },
+          });
+          await tx.tenant.update({
+            where: { id: provisionedTenantId },
+            data: { logoUrl: academyLogoPath(application.logo.id) },
+            select: { id: true },
+          });
+        }
       }
 
       const updated =
@@ -1741,6 +1757,7 @@ export class PlatformService {
           reviewedByName: updated.reviewedBy?.name ?? null,
           reviewedAt: updated.reviewedAt?.toISOString() ?? null,
           provisionedTenantId: updated.provisionedTenantId,
+          logoUrl: application.logo ? academyLogoPath(application.logo.id) : null,
           applicantReply: updated.applicantReply,
           applicantRepliedAt: updated.applicantRepliedAt?.toISOString() ?? null,
           createdAt: updated.createdAt.toISOString(),

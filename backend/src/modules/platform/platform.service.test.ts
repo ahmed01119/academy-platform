@@ -713,6 +713,45 @@ describe('PlatformService', () => {
     });
   });
 
+  it('gives the logo of an approved application to the new academy', async () => {
+    const app = {
+      id: 'app-1',
+      status: 'PENDING_REVIEW',
+      applicantUserId: targetUserId,
+      academyName: 'Stars',
+      academySlug: 'stars',
+      provisionedTenantId: null,
+      applicant: { name: 'A' },
+      logo: { id: 'logo-1' },
+    };
+    const academyLogo = { update: vi.fn() };
+    const tenant = { update: vi.fn() };
+    Object.assign(mockTx, { academyLogo, tenant: { ...mockTx.tenant, ...tenant } });
+    mockTx.academyApplication.findUnique.mockResolvedValue(app);
+    mockTx.$queryRaw.mockResolvedValue([{ id: academyId }]);
+    mockTx.academyApplication.findUniqueOrThrow.mockResolvedValue({
+      ...app,
+      status: 'APPROVED',
+      sport: 'FOOTBALL',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const result = await service.reviewAcademyApplication(actorUserId, 'app-1', {
+      status: 'APPROVED',
+    } as never);
+
+    expect(result.logoUrl).toBe('/v1/academy-logos/logo-1');
+    expect(academyLogo.update.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: 'logo-1' },
+      data: { tenantId: academyId, applicationId: null },
+    });
+    expect(tenant.update.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: academyId },
+      data: { logoUrl: '/v1/academy-logos/logo-1' },
+    });
+  });
+
   describe('updatePlatformAdminRole', () => {
     it('prevents removing the last active platform owner', async () => {
       mockTx.user.findUnique

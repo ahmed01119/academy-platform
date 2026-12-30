@@ -502,6 +502,9 @@ Whoever creates an account for someone else types (or generates) its first passw
 - Branch code unique per academy; branch manager must be an ACTIVE member.
 - `DELETE /branches/:id` = **archive** (status INACTIVE) with history preserved; `deletion-impact` previews counts.
 - Academy profile (`tenant.update`): name, contact, currency, timezone, logo, lateness grace, etc.
+- **Logo** (owner request 2026-12-30): optional at registration, added or changed later in the settings by the owner. PNG, JPEG
+  or WebP up to 300 KB. It moves from the application to the academy on approval. Everyone working in the academy sees its
+  logo and name instead of the Sportexus brand. Logo images are public to anyone who has their (random) address.
 
 ### 2.12 Platform governance
 

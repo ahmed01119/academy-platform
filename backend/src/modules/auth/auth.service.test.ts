@@ -316,6 +316,36 @@ describe('AuthService', () => {
       );
     });
 
+    describe('with a logo (owner request 2026-12-30)', () => {
+      const registerWithLogo = (bytes: Buffer) => {
+        mockPrisma.user.findUnique.mockResolvedValue(null);
+        routeRegisterQueries();
+        return authService.register({
+          name: 'Academy Owner',
+          email: 'owner@example.com',
+          password: 'Password123!',
+          academyName: 'Academy',
+          sport: 'FOOTBALL',
+          logo: `data:image/png;base64,${bytes.toString('base64')}`,
+          emailProof: 'proof',
+        });
+      };
+
+      it('stores it with the application', async () => {
+        const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+        await registerWithLogo(png);
+        const insert = mockPrisma.$executeRaw.mock.calls.find((c: unknown[]) =>
+          sqlText(c).includes('INSERT INTO public.academy_logos'),
+        );
+        expect(insert?.slice(1)).toEqual(['app-1', 'image/png', png]);
+      });
+
+      it('refuses a file that is not an image, before any account is created', async () => {
+        await expect(registerWithLogo(Buffer.from('<html>'))).rejects.toThrow(BadRequestException);
+        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      });
+    });
+
     it('resolves slug collision by appending numeric suffix', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(null);
       routeRegisterQueries([true, false]); // the first candidate is taken, the suffixed one is free

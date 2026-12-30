@@ -16,6 +16,7 @@ import { TokenService, type GeneratedTokens } from './token.service';
 import { rateLimitIpKey } from '../../common/client-ip';
 import { insertApplicantAccount, isDuplicateEmailError } from './applicant-account';
 import { EmailCodeService } from './email-code.service';
+import { decodeAcademyLogo } from '../../common/academy-logo';
 import { databaseFunctionErrorCode, singleRow } from '../../common/db-function-error';
 import { RedisService } from '../redis/redis.service';
 import { AuditService } from '../audit/audit.service';
@@ -127,6 +128,7 @@ export class AuthService {
     const applicationSport: SportCode = dto.sport ?? DEFAULT_SPORT;
     const initialNotes: string | null = null;
     const academyName = dto.academyName.trim();
+    const logo = dto.logo ? decodeAcademyLogo(dto.logo) : null;
 
     // COACH / academy owner applicant: the account and the academy application are created together. The account
     // stays pending (login gating) until the platform approves the application. Both inserts name their columns
@@ -156,7 +158,14 @@ export class AuthService {
             ${dto.city?.trim() ?? null}, ${email}, ${dto.phone?.trim() ?? null}, ${initialNotes}, now(), now()
           )
           RETURNING id::text AS id`;
-        return { user, application: { id: singleRow(applicationRows).id, academyName } };
+        const applicationId = singleRow(applicationRows).id;
+        if (logo) {
+          // No RETURNING: the applicant may add a logo to their application but not read the table.
+          await tx.$executeRaw`
+            INSERT INTO public.academy_logos (id, application_id, content_type, data)
+            VALUES (gen_random_uuid(), ${applicationId}::uuid, ${logo.contentType}, ${logo.data})`;
+        }
+        return { user, application: { id: applicationId, academyName } };
       });
     } catch (err) {
       if (isDuplicateEmailError(err)) {
@@ -436,6 +445,7 @@ export class AuthService {
         tenantName: m.tenant.name,
         tenantSlug: m.tenant.slug,
         tenantCurrency: m.tenant.currency,
+        tenantLogoUrl: m.tenant.logoUrl,
         role: m.role as TenantRole,
         status: m.status,
         branchId: m.branchId,
@@ -559,6 +569,7 @@ export class AuthService {
         tenantName: m.tenant.name,
         tenantSlug: m.tenant.slug,
         tenantCurrency: m.tenant.currency,
+        tenantLogoUrl: m.tenant.logoUrl,
         role: m.role as TenantRole,
         status: m.status,
         branchId: m.branchId,
@@ -1035,6 +1046,7 @@ export class AuthService {
           tenantName: m.tenant.name,
           tenantSlug: m.tenant.slug,
           tenantCurrency: m.tenant.currency,
+          tenantLogoUrl: m.tenant.logoUrl,
           role: m.role as TenantRole,
           status: m.status,
           branchId: m.branchId,
