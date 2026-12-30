@@ -26,39 +26,40 @@ evaluations. BRANCH_MANAGER, RECEPTIONIST and ACCOUNTANT were converted to MANAG
 Players and guardians are not academy staff: they use the player and guardian portals (own sessions, academy and branch;
 own children and their progress).
 
-| Permission Key              | Description                               | OWNER | MANAGER |   COACH    |
-| --------------------------- | ----------------------------------------- | :---: | :-----: | :--------: |
-| `tenant.update`             | Edit academy profile, branding, sports    |  ✅   |   ❌    |     ❌     |
-| `branches.manage`           | Create, edit, and delete branches         |  ✅   |   ✅    |     ❌     |
-| `branches.read`             | View branch information                   |  ✅   |   ✅    |     ✅     |
-| `staff.manage`              | Invite, assign, and manage staff roles    |  ✅   |   ✅    |     ❌     |
-| `staff.read`                | View staff directories and assignments    |  ✅   |   ✅    |     ✅     |
-| `players.create`            | Register new players in academy           |  ✅   |   ✅    |     ❌     |
-| `players.read`              | View player rosters                       |  ✅   |   ✅    |     ✅     |
-| `players.update`            | Edit player information and records       |  ✅   |   ✅    |     ❌     |
-| `players.delete`            | Safe removal or transfer of players       |  ✅   |   ✅    |     ❌     |
-| `players.sensitive.read`    | Access medical and emergency records      |  ✅   |   ✅    |     ❌     |
-| `player.application.review` | Review public player join requests        |  ✅   |   ✅    | Delegated* |
-| `attendance.read`           | View training attendance records          |  ✅   |   ✅    |     ✅     |
-| `attendance.mark`           | Mark attendance for training sessions     |  ✅   |   ✅    |     ✅     |
-| `attendance.correct`        | Correct past attendance within window     |  ✅   |   ✅    |     ❌     |
-| `attendance.close`          | Finalize and lock attendance session      |  ✅   |   ✅    |     ❌     |
-| `payments.read`             | View player invoices and payments         |  ✅   |   ❌    |     ❌     |
-| `payments.create`           | Record subscription payments and receipts |  ✅   |   ❌    |     ❌     |
-| `payments.refund`           | Process refunds and void receipts         |  ✅   |   ❌    |     ❌     |
-| `payments.quick_record`     | Type a payment on quick attendance        |  ✅   |   ✅    |     ❌     |
-| `session_expenses.read`     | View coach session allowances             |  ✅   |   ❌    |     ❌     |
-| `session_expenses.create`   | Submit session expense claims             |  ✅   |   ❌    |     ❌     |
-| `session_expenses.approve`  | Approve and disburse session payouts      |  ✅   |   ❌    |     ❌     |
-| `session_cashier.close`     | Close (reconcile) a session cashier once  |  ✅   |   ❌    |     ❌     |
-| `reports.read`              | View attendance and operational reports   |  ✅   |   ✅    |     ❌     |
-| `groups.read`               | View squads, rosters, and age categories  |  ✅   |   ✅    |     ✅     |
-| `groups.manage`             | Create squads, assign coaches/players     |  ✅   |   ✅    |     ❌     |
-| `sessions.read`             | View training calendar and schedules      |  ✅   |   ✅    |     ✅     |
-| `sessions.manage`           | Schedule or cancel training sessions      |  ✅   |   ✅    |     ❌     |
-| `evaluations.read`          | View player skill ratings and tests       |  ✅   |   ✅    |     ✅     |
-| `evaluations.create`        | Score skill tests and evaluations         |  ✅   |   ✅    |     ✅     |
-| `evaluations.manage`        | Define evaluation criteria and templates  |  ✅   |   ✅    |     ❌     |
+| Permission Key              | Description                                | OWNER | MANAGER |   COACH    |
+| --------------------------- | ------------------------------------------ | :---: | :-----: | :--------: |
+| `tenant.update`             | Edit academy profile, branding, sports     |  ✅   |   ❌    |     ❌     |
+| `branches.manage`           | Create, edit, and delete branches          |  ✅   |   ✅    |     ❌     |
+| `branches.read`             | View branch information                    |  ✅   |   ✅    |     ✅     |
+| `staff.manage`              | Invite, assign, and manage staff roles     |  ✅   |   ✅    |     ❌     |
+| `staff.read`                | View staff directories and assignments     |  ✅   |   ✅    |     ✅     |
+| `players.create`            | Register new players in academy            |  ✅   |   ✅    |     ❌     |
+| `players.read`              | View player rosters                        |  ✅   |   ✅    |     ✅     |
+| `players.update`            | Edit player information and records        |  ✅   |   ✅    |     ❌     |
+| `players.delete`            | Safe removal or transfer of players        |  ✅   |   ✅    |     ❌     |
+| `players.sensitive.read`    | Access medical and emergency records       |  ✅   |   ✅    |     ❌     |
+| `player.application.review` | Review public player join requests         |  ✅   |   ✅    | Delegated* |
+| `attendance.read`           | View training attendance records           |  ✅   |   ✅    |     ✅     |
+| `attendance.mark`           | Mark attendance for training sessions      |  ✅   |   ✅    |     ✅     |
+| `attendance.correct`        | Correct past attendance within window      |  ✅   |   ✅    |     ❌     |
+| `attendance.close`          | Finalize and lock attendance session       |  ✅   |   ✅    |     ❌     |
+| `payments.read`             | View player invoices and payments          |  ✅   |   ❌    |     ❌     |
+| `payments.create`           | Record subscription payments and receipts  |  ✅   |   ❌    |     ❌     |
+| `payments.refund`           | Process refunds and void receipts          |  ✅   |   ❌    |     ❌     |
+| `payments.quick_record`     | Type a payment on quick attendance         |  ✅   |   ✅    |     ❌     |
+| `subscriptions.manage`      | Set the unified and players' subscriptions |  ✅   |   ✅    |     ❌     |
+| `session_expenses.read`     | View coach session allowances              |  ✅   |   ❌    |     ❌     |
+| `session_expenses.create`   | Submit session expense claims              |  ✅   |   ❌    |     ❌     |
+| `session_expenses.approve`  | Approve and disburse session payouts       |  ✅   |   ❌    |     ❌     |
+| `session_cashier.close`     | Close (reconcile) a session cashier once   |  ✅   |   ❌    |     ❌     |
+| `reports.read`              | View attendance and operational reports    |  ✅   |   ✅    |     ❌     |
+| `groups.read`               | View squads, rosters, and age categories   |  ✅   |   ✅    |     ✅     |
+| `groups.manage`             | Create squads, assign coaches/players      |  ✅   |   ✅    |     ❌     |
+| `sessions.read`             | View training calendar and schedules       |  ✅   |   ✅    |     ✅     |
+| `sessions.manage`           | Schedule or cancel training sessions       |  ✅   |   ✅    |     ❌     |
+| `evaluations.read`          | View player skill ratings and tests        |  ✅   |   ✅    |     ✅     |
+| `evaluations.create`        | Score skill tests and evaluations          |  ✅   |   ✅    |     ✅     |
+| `evaluations.manage`        | Define evaluation criteria and templates   |  ✅   |   ✅    |     ❌     |
 
 _\*Note: Coaches may only review player applications if explicitly granted `canReviewApplications: true` on their `TenantMembership`._
 

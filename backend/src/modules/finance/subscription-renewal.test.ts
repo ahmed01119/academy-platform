@@ -29,19 +29,34 @@ const sub = (start: string, over: Partial<RenewableSubscription> = {}): Renewabl
   ...over,
 });
 
+const unifiedAt = (feeAmount: number) => ({
+  id: 'unified',
+  billingPeriod: 'MONTHLY',
+  isDefault: true,
+  feeAmount,
+});
+
 /** An in-memory `player_subscriptions` for one active player. */
-const store = (rows: RenewableSubscription[]) => {
+const store = (
+  rows: RenewableSubscription[],
+  unified: ReturnType<typeof unifiedAt> | null = null,
+  toEnroll: Array<{ player_id: string; first_day: Date }> = [],
+) => {
   const tx = {
+    $queryRaw: vi.fn(() => Promise.resolve(rows.length > 0 ? [] : toEnroll)),
+    playerSubscriptionPlan: { findFirst: vi.fn().mockResolvedValue(unified) },
+    academyFinancialTransaction: { findMany: vi.fn().mockResolvedValue([]) },
     $executeRaw: vi.fn(),
     tenant: { findUnique: vi.fn().mockResolvedValue({ timezone: 'Africa/Cairo' }) },
     playerSubscription: {
       findMany: vi.fn(() =>
         Promise.resolve([...rows].sort((a, b) => a.startDate.getTime() - b.startDate.getTime())),
       ),
-      create: vi.fn(({ data }) => {
-        const row = { ...data, id: `new-${rows.length}`, plan: rows[0]!.plan };
-        rows.push(row);
-        return Promise.resolve({ ...row });
+      createMany: vi.fn(({ data }) => {
+        for (const d of data) {
+          rows.push({ ...d, plan: d.planId === 'unified' ? unified : (rows[0]?.plan ?? null) });
+        }
+        return Promise.resolve({ count: data.length });
       }),
       update: vi.fn(({ where, data }) => {
         Object.assign(
@@ -108,6 +123,37 @@ describe('subscription renewal (owner decision 2026-12-30)', () => {
       [600, 0, 'ACTIVE'],
       [200, 400, 'PARTIAL'],
     ]);
+  });
+
+  it('renews the unified subscription with its current fee; a past month keeps its own', async () => {
+    const rows = [sub('2026-11-30', { planId: 'unified', plan: unifiedAt(700) })];
+    await renewSubscriptions(store(rows, unifiedAt(700)), 't', undefined, at('2026-12-30'));
+    expect(rows.map((r) => r.feeAmount)).toEqual([600, 700]);
+    expect(rows[1]).toMatchObject({ planId: 'unified', outstandingBalance: 700 });
+  });
+
+  it('starts a saved change with the next period, once', async () => {
+    const rows = [sub('2026-10-30', { nextPlanId: null, nextFeeAmount: 1000, discountAmount: 50 })];
+    await renewSubscriptions(store(rows), 't', undefined, at('2026-12-30'));
+    expect(rows.map((r) => [r.feeAmount, r.discountAmount])).toEqual([
+      [600, 50],
+      [1000, 0],
+      [1000, 0],
+    ]);
+  });
+
+  it('gives the unified subscription to a player who attended without any, from that session', async () => {
+    const attended = [{ player_id: 'p', first_day: d('2026-11-15') }];
+    const rows: RenewableSubscription[] = [];
+    const tx = store(rows, unifiedAt(400), attended);
+    expect(await renewSubscriptions(tx, 't', undefined, at('2026-12-30'))).toBe(2);
+    expect(rows.map((r) => [iso(r.startDate), r.outstandingBalance])).toEqual([
+      ['2026-11-15', 400],
+      ['2026-12-15', 400],
+    ]);
+    // Without a unified one nobody is enrolled.
+    const none: RenewableSubscription[] = [];
+    expect(await renewSubscriptions(store(none, null, attended), 't')).toBe(0);
   });
 
   it('does not charge the time a player was stopped', async () => {

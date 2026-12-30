@@ -14,6 +14,7 @@ import type { AuditService } from '../audit/audit.service';
 import type { PlayersService } from '../players/players.service';
 import type { GroupsService } from '../groups/groups.service';
 import type { FinanceService } from '../finance/finance.service';
+import { SubscriptionSettingsService } from '../finance/subscription-settings.service';
 
 const TENANT = '00000000-0000-4000-8000-000000000301';
 const BRANCH = '00000000-0000-4000-8000-000000000311';
@@ -185,6 +186,7 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
       {} as PlayersService,
       {} as GroupsService,
       {} as FinanceService,
+      {} as SubscriptionSettingsService,
     );
   });
 
@@ -483,6 +485,7 @@ describe('QuickAttendanceService.addPlayer', () => {
       players as unknown as PlayersService,
       groupsService as unknown as GroupsService,
       {} as FinanceService,
+      {} as SubscriptionSettingsService,
     );
     const res = await service.addPlayer(coach, {
       groupId: G_TODAY,
@@ -539,6 +542,7 @@ describe('QuickAttendanceService.addPlayer', () => {
       players as unknown as PlayersService,
       { assignPlayer: vi.fn() } as unknown as GroupsService,
       {} as FinanceService,
+      {} as SubscriptionSettingsService,
     );
     const dto = {
       groupId: G_TODAY,
@@ -576,6 +580,14 @@ describe('QuickAttendanceService.recordPayment (owner decision 2026-12-29)', () 
     locale: 'ar',
     ...extra,
   });
+  const UNIFIED = {
+    id: 'unified',
+    name: 'Unified',
+    billingPeriod: 'MONTHLY',
+    feeAmount: 200,
+    isDefault: true,
+    createdAt: new Date('2026-01-01'),
+  };
   /** A monthly subscription of 200 whose period ends after "now". */
   const sub = (id: string, start: string, outstanding: number) => ({
     id,
@@ -616,21 +628,29 @@ describe('QuickAttendanceService.recordPayment (owner decision 2026-12-29)', () 
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       player: { findFirst: vi.fn().mockResolvedValue({ id: P1 }) },
-      playerSubscriptionPlan: { findFirst: vi.fn().mockResolvedValue(null) },
+      playerSubscriptionPlan: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      $queryRaw: vi.fn().mockResolvedValue([]),
     };
     const finance = {
       recordPaymentInTx: vi.fn((_tx, _ctx, dto) =>
         Promise.resolve({ item: { receiptNumber: `REC-${dto.subscriptionId}` }, receipt: null }),
       ),
       dispatchReceipt: vi.fn(),
-      applyEarlierPayments: vi.fn(),
     };
+    const prisma = {
+      withTenantTransaction: vi.fn((_c, fn) => fn(tx)),
+    } as unknown as PrismaService;
+    const audit = { logEvent: vi.fn() } as unknown as AuditService;
     const service = new QuickAttendanceService(
-      { withTenantTransaction: vi.fn((_c, fn) => fn(tx)) } as unknown as PrismaService,
-      { logEvent: vi.fn() } as unknown as AuditService,
+      prisma,
+      audit,
       {} as PlayersService,
       {} as GroupsService,
       finance as unknown as FinanceService,
+      new SubscriptionSettingsService(prisma, audit),
     );
     return { tx, finance, service };
   };
@@ -724,7 +744,27 @@ describe('QuickAttendanceService.recordPayment (owner decision 2026-12-29)', () 
     expect(finance.recordPaymentInTx).not.toHaveBeenCalled();
   });
 
-  it('sets a subscription from the first attended session; only the owner corrects it, before any payment', async () => {
+  it('a player at his first training pays the unified subscription, which starts today', async () => {
+    const { tx, finance, service } = setup();
+    tx.playerSubscriptionPlan.findMany.mockResolvedValue([UNIFIED]);
+    tx.playerSubscriptionPlan.findFirst.mockResolvedValue(UNIFIED);
+    tx.playerSubscription.findMany.mockResolvedValue([]);
+    tx.playerSubscription.create.mockImplementation(({ data }) => {
+      tx.playerSubscription.findMany.mockResolvedValue([{ ...sub('first', '', 200), ...data }]);
+      return Promise.resolve({});
+    });
+    await service.recordPayment(as('MANAGER'), dto);
+    expect(tx.playerSubscription.create.mock.calls[0]![0].data).toMatchObject({
+      planId: 'unified',
+      feeAmount: 200,
+    });
+    expect(finance.recordPaymentInTx.mock.calls[0]![2]).toMatchObject({
+      subscriptionId: 'first',
+      amount: 150,
+    });
+  });
+
+  it('sets a subscription for the owner and the admins only', async () => {
     const { tx, service } = setup();
     const fee = { playerId: P1, feeAmount: 250 };
     await expect(service.setSubscription(coach, fee)).rejects.toBeInstanceOf(ForbiddenException);
@@ -738,19 +778,5 @@ describe('QuickAttendanceService.recordPayment (owner decision 2026-12-29)', () 
       outstandingBalance: 250,
       status: 'OVERDUE',
     });
-
-    tx.playerSubscription.findMany.mockResolvedValue([sub('a', '2026-12-01', 200)]);
-    await expect(service.setSubscription(as('MANAGER'), fee)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-    await service.setSubscription(as('OWNER'), fee);
-    expect(tx.playerSubscription.updateMany.mock.calls[0]![0].data).toMatchObject({
-      feeAmount: 250,
-      outstandingBalance: 250,
-    });
-    tx.playerSubscription.findMany.mockResolvedValue([sub('a', '2026-12-01', 100)]);
-    await expect(service.setSubscription(as('OWNER'), fee)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
   });
 });

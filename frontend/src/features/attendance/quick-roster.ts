@@ -2,6 +2,7 @@ import type {
   QuickAttendanceFinishRequest,
   QuickAttendanceStatus,
   QuickPaymentRequest,
+  QuickPlayerMoney,
   QuickRosterGroup,
   QuickRosterPlayer,
   QuickRosterResponse,
@@ -278,7 +279,10 @@ export function pendingPayments(
   return { ready, invalid };
 }
 
-/** A subscription being chosen: a plan, or the monthly amount typed. */
+/** Chosen in place of a plan: the academy's unified subscription (2026-12-30). */
+export const UNIFIED = 'UNIFIED';
+
+/** A subscription being chosen: the unified one, a plan, or the monthly amount typed. */
 export interface FeeChoice {
   planId: string;
   text: string;
@@ -286,8 +290,25 @@ export interface FeeChoice {
 
 export const EMPTY_FEE: FeeChoice = { planId: '', text: '' };
 
+/** What the choice starts on: the unified subscription when the academy has one. */
+export function defaultFee(unifiedFee: number | null | undefined): FeeChoice {
+  return unifiedFee ? { planId: UNIFIED, text: '' } : EMPTY_FEE;
+}
+
+/** What a player may pay now: what he owes, or his first unified month before it has started (2026-12-30). */
+export function payableBy(
+  money: QuickPlayerMoney | null | undefined,
+  unifiedFee: number | null | undefined,
+): number {
+  if (!money) return 0;
+  return money.subscription ? money.outstanding : (unifiedFee ?? 0);
+}
+
 /** The chosen subscription as the API takes it; null while it is not complete. */
-export function readFee(choice: FeeChoice): { planId: string } | { feeAmount: number } | null {
+export function readFee(
+  choice: FeeChoice,
+): { unified: true } | { planId: string } | { feeAmount: number } | null {
+  if (choice.planId === UNIFIED) return { unified: true };
   if (choice.planId) return { planId: choice.planId };
   const feeAmount = parseAmount(choice.text);
   return feeAmount === null ? null : { feeAmount };

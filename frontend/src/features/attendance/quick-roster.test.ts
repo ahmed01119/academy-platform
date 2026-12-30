@@ -13,6 +13,7 @@ import {
   paymentProblem,
   pendingPayments,
   previewFinish,
+  defaultFee,
   readFee,
   saveAttempt,
 } from './quick-roster';
@@ -266,5 +267,10 @@ describe('readFee', () => {
     expect(readFee({ planId: 'p', text: '5' })).toEqual({ planId: 'p' });
     expect(readFee({ planId: '', text: '٦٠٠' })).toEqual({ feeAmount: 600 });
     expect(readFee({ planId: '', text: '' })).toBeNull();
+  });
+
+  it('starts on the unified subscription when the academy has one (2026-12-30)', () => {
+    expect(readFee(defaultFee(400))).toEqual({ unified: true });
+    expect(readFee(defaultFee(null))).toBeNull();
   });
 });

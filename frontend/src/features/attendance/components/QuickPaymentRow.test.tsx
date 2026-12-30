@@ -21,13 +21,20 @@ const owing = (
   },
 });
 
-const row = (text: string, money: QuickPlayerMoney, isSaving = false, isAr = false) =>
+const row = (
+  text: string,
+  money: QuickPlayerMoney,
+  isSaving = false,
+  isAr = false,
+  unifiedFee: number | null = null,
+) =>
   renderToStaticMarkup(
     <QuickPaymentRow
       playerId="p1"
       playerName="Omar"
       money={money}
       plans={[]}
+      unifiedFee={unifiedFee}
       isAr={isAr}
       currencyLabel="EGP"
       entry={{ text, method: 'CASH' }}
@@ -63,9 +70,27 @@ describe('QuickPaymentRow (owner decisions 2026-12-29 and 2026-12-30)', () => {
     expect(row('', owing(1800, { unpaidCount: 3 }), false, true)).toContain('عليه 3 اشتراكات');
   });
 
-  it('asks for the subscription of a player who has none', () => {
-    const html = row('', { outstanding: 0, paidToday: 0, subscription: null });
+  const none: QuickPlayerMoney = { outstanding: 0, paidToday: 0, subscription: null };
+
+  it('offers to edit the subscription of a player who has none, without asking for an amount', () => {
+    const html = row('', none);
     expect(html).toContain('No subscription yet');
-    expect(html).not.toContain('Record');
+    expect(html).toContain('Edit subscription');
+    expect(html).not.toContain('<input');
+  });
+
+  it('takes the unified subscription from a player at his first training (2026-12-30)', () => {
+    const html = row('400', none, false, false, 400);
+    expect(html).toContain('400 EGP a month, from his first session');
+    expect(submitDisabled(html)).toBe(false);
+    expect(submitDisabled(row('401', none, false, false, 400))).toBe(true);
+  });
+
+  it('marks a player on a subscription of his own, and shows a fee that changes next month', () => {
+    const special = owing(0, { isUnified: false, nextFeeAmount: 1000, canEditFee: true });
+    const html = row('', special, false, false, 400);
+    expect(html).toContain('Special');
+    expect(html).toContain('Next month 1,000 EGP');
+    expect(html).toContain('Edit subscription');
   });
 });

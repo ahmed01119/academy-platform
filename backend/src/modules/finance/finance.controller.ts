@@ -1,6 +1,18 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { FinanceService } from './finance.service';
+import { SubscriptionSettingsService } from './subscription-settings.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -16,6 +28,8 @@ import {
   CloseSessionCashierRequestSchema,
   ApproveExpenseRequestSchema,
   RejectExpenseRequestSchema,
+  SetPlayerSubscriptionRequestSchema,
+  SetUnifiedSubscriptionRequestSchema,
   UuidParamSchema,
   type TenantContext,
   type CreatePlayerSubscriptionPlanRequest,
@@ -31,7 +45,43 @@ import {
 @Controller('finance')
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard, CsrfGuard)
 export class FinanceController {
-  constructor(@Inject(FinanceService) private readonly financeService: FinanceService) {}
+  constructor(
+    @Inject(FinanceService) private readonly financeService: FinanceService,
+    @Inject(SubscriptionSettingsService)
+    private readonly subscriptionSettings: SubscriptionSettingsService,
+  ) {}
+
+  /** The academy's unified subscription and every player's state; owner and admins (owner decision 2026-12-30). */
+  @Get('subscription-settings')
+  @RequirePermissions(Permission.SUBSCRIPTIONS_MANAGE)
+  async getSubscriptionSettings(@Req() req: Request) {
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.subscriptionSettings.getSettings(tenantContext);
+  }
+
+  @Put('subscription-settings/unified')
+  @RequirePermissions(Permission.SUBSCRIPTIONS_MANAGE)
+  async setUnifiedSubscription(@Body() body: unknown, @Req() req: Request) {
+    const dto = SetUnifiedSubscriptionRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.subscriptionSettings.setUnifiedFee(tenantContext, dto);
+  }
+
+  @Put('subscription-settings/players/:playerId')
+  @RequirePermissions(Permission.SUBSCRIPTIONS_MANAGE)
+  async setPlayerSubscription(
+    @Param('playerId') rawId: string,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    const playerId = UuidParamSchema.parse(rawId);
+    const dto = SetPlayerSubscriptionRequestSchema.parse(body);
+    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
+      .tenantContext;
+    return this.subscriptionSettings.setPlayerSubscription(tenantContext, playerId, dto);
+  }
 
   @Get('subscription')
   @RequirePermissions(Permission.PAYMENTS_READ)

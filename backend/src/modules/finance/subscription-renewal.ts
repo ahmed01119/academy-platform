@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { TenantTransactionClient } from '@academy/database';
 import { money } from '../../common/money';
 import { todayIn } from '../attendance/attendance-window';
@@ -6,10 +7,11 @@ import { todayIn } from '../attendance/attendance-window';
  * Automatic renewal of player subscriptions (owner decision 2026-12-30). Every billing period is a subscription row of
  * its own, so unpaid months add up, the oldest is settled first, and the finance page, the portal's dues and online
  * payment work on them unchanged. The player's latest row (by start date) is the one that renews, with the same plan,
- * fee and discount, attended or not, while the player is active.
+ * fee and discount, attended or not, while the player is active. Two exceptions (same day): a player on the academy's
+ * unified subscription renews with its current fee, and a change saved for one player starts with his next period.
  */
 
-const PERIOD_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL: 12 };
+export const PERIOD_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, ANNUAL: 12 };
 /** Statuses that stop the renewal. */
 const NOT_RENEWED = new Set(['EXEMPT', 'PAUSED', 'EXPIRED']);
 /** Most periods added to one player in one pass; the next pass goes on from there. */
@@ -27,7 +29,43 @@ export interface RenewableSubscription {
   discountAmount: Parameters<typeof money>[0];
   paidAmount: Parameters<typeof money>[0];
   outstandingBalance: Parameters<typeof money>[0];
-  plan: { billingPeriod: string } | null;
+  plan: RenewalPlan | null;
+  /** A change that starts with the next period. */
+  nextPlanId?: string | null;
+  nextFeeAmount?: Parameters<typeof money>[0] | null;
+  nextPlan?: RenewalPlan | null;
+}
+
+interface RenewalPlan {
+  billingPeriod: string;
+  isDefault?: boolean;
+  feeAmount?: Parameters<typeof money>[0];
+}
+
+/** What a subscription is read with to know how it renews. */
+export const RENEWAL_INCLUDE = {
+  plan: { select: { billingPeriod: true, isDefault: true, feeAmount: true } },
+  nextPlan: { select: { billingPeriod: true, isDefault: true, feeAmount: true } },
+} as const;
+
+/** The plan, fee and discount of the period after `latest`. */
+export function nextTerms(latest: RenewableSubscription): {
+  planId: string | null;
+  plan: RenewalPlan | null;
+  feeAmount: number;
+  discountAmount: number;
+} {
+  const changed = latest.nextFeeAmount !== null && latest.nextFeeAmount !== undefined;
+  const plan = changed ? (latest.nextPlan ?? null) : latest.plan;
+  return {
+    planId: changed ? (latest.nextPlanId ?? null) : latest.planId,
+    plan,
+    // The unified subscription's fee is the one set now, whatever it was when this period started.
+    feeAmount: money(
+      plan?.isDefault ? plan.feeAmount : changed ? latest.nextFeeAmount : latest.feeAmount,
+    ),
+    discountAmount: changed ? 0 : money(latest.discountAmount),
+  };
 }
 
 const isMonthEnd = (d: Date) =>
@@ -98,15 +136,44 @@ async function activeSubscriptions(
         player: { status: 'ACTIVE' },
         ...(playerIds ? { playerId: { in: playerIds } } : {}),
       },
-      include: { plan: { select: { billingPeriod: true } } },
+      include: RENEWAL_INCLUDE,
       orderBy: SUBSCRIPTION_ORDER,
     }),
   );
 }
 
+type NewSubscription = ReturnType<typeof newPeriod>['data'];
+
 /**
- * Adds the periods that have started since each player's latest subscription. Runs before balances are read and from
- * an hourly job. Safe to repeat and to run at the same time from several places. Returns how many periods it added.
+ * Active players who have no subscription and attended: the unified one is theirs, from the first session each attended
+ * (owner decision 2026-12-30).
+ */
+async function playersToEnroll(
+  tx: TenantTransactionClient,
+  tenantId: string,
+  playerId?: string,
+): Promise<Array<{ playerId: string; startDate: Date }>> {
+  const rows = await tx.$queryRaw<Array<{ player_id: string; first_day: Date }>>`
+    SELECT r.player_id, MIN(s.session_date) AS first_day
+    FROM attendance_records r
+    JOIN attendance_sessions s ON s.tenant_id = r.tenant_id AND s.id = r.session_id
+    JOIN players p ON p.tenant_id = r.tenant_id AND p.id = r.player_id
+    WHERE r.tenant_id = ${tenantId}::uuid
+      AND r.status IN ('PRESENT', 'LATE')
+      AND p.status = 'ACTIVE'
+      AND (${playerId ?? null}::uuid IS NULL OR r.player_id = ${playerId ?? null}::uuid)
+      AND NOT EXISTS (
+        SELECT 1 FROM player_subscriptions ps
+        WHERE ps.tenant_id = r.tenant_id AND ps.player_id = r.player_id
+      )
+    GROUP BY r.player_id`;
+  return rows.map((r) => ({ playerId: r.player_id, startDate: r.first_day }));
+}
+
+/**
+ * Adds the periods that have started since each player's latest subscription, and gives the unified subscription (when
+ * the academy has one) to players who attended without any. Runs before balances are read and from an hourly job. Safe
+ * to repeat and to run at the same time from several places. Returns how many periods it added.
  */
 export async function renewSubscriptions(
   tx: TenantTransactionClient,
@@ -114,28 +181,47 @@ export async function renewSubscriptions(
   playerId?: string,
   now: Date = new Date(),
 ): Promise<number> {
-  const tenant = await tx.tenant.findUnique({
-    where: { id: tenantId },
-    select: { timezone: true },
-  });
-  const today = new Date(`${todayIn(tenant?.timezone, now)}T00:00:00Z`);
+  const today = await academyToday(tx, tenantId, now);
   const isDue = (rows: RenewableSubscription[]) => {
     const next = nextPeriodStart(rows);
     return next !== null && next <= today;
   };
+  const unified = await tx.playerSubscriptionPlan.findFirst({
+    where: { tenantId, isDefault: true },
+    select: { id: true, billingPeriod: true, isDefault: true, feeAmount: true },
+  });
   const read = await activeSubscriptions(tx, tenantId, playerId ? [playerId] : undefined);
   const due = [...read].filter(([, rows]) => isDue(rows)).map(([id]) => id);
-  if (due.length === 0) return 0;
+  const waiting = unified ? await playersToEnroll(tx, tenantId, playerId) : [];
+  if (due.length === 0 && waiting.length === 0) return 0;
 
   // Read again under the lock: another request may have just added them.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`renewal|${tenantId}`}))`;
-  let added = 0;
-  for (const rows of (await activeSubscriptions(tx, tenantId, due)).values()) {
+  await lockRenewal(tx, tenantId);
+  const players =
+    due.length > 0
+      ? await activeSubscriptions(tx, tenantId, due)
+      : new Map<string, RenewableSubscription[]>();
+  const enrolled =
+    unified && waiting.length > 0 ? await playersToEnroll(tx, tenantId, playerId) : [];
+  const created: NewSubscription[] = [];
+  for (const { playerId: id, startDate } of enrolled) {
+    const { data, row } = newPeriod(tenantId, id, startDate, {
+      planId: unified!.id,
+      plan: unified!,
+      feeAmount: money(unified!.feeAmount),
+      discountAmount: 0,
+    });
+    created.push(data);
+    players.set(id, [row]);
+  }
+
+  for (const rows of players.values()) {
     for (let i = 0; i < MAX_PERIODS; i++) {
       const start = nextPeriodStart(rows);
       if (!start || start > today) break;
       const latest = rows.at(-1)!;
-      const fee = netFee(latest);
+      const terms = nextTerms(latest);
+      const fee = netFee(terms);
       // Paid in advance on any earlier period: it moves to the new one, month after month until it is used up.
       let credit = 0;
       for (const row of rows) {
@@ -151,30 +237,139 @@ export async function renewSubscriptions(
           data: { paidAmount: row.paidAmount },
         });
       }
-      const outstanding = money(fee - credit);
-      const months = PERIOD_MONTHS[latest.plan?.billingPeriod ?? 'MONTHLY']!;
-      const created = await tx.playerSubscription.create({
-        data: {
-          tenantId,
-          playerId: latest.playerId,
-          planId: latest.planId,
-          status: outstanding === 0 ? 'ACTIVE' : credit > 0 ? 'PARTIAL' : 'OVERDUE',
-          startDate: start,
-          dueDate: start,
-          renewalDate: addMonths(start, months, anchorDay([...rows, { startDate: start }])),
-          feeAmount: money(latest.feeAmount),
-          discountAmount: money(latest.discountAmount),
-          paidAmount: credit,
-          outstandingBalance: outstanding,
-          notes: 'Renewed automatically',
-        },
-        include: { plan: { select: { billingPeriod: true } } },
-      });
-      rows.push(created);
-      added += 1;
+      const { data, row } = newPeriod(
+        tenantId,
+        latest.playerId,
+        start,
+        terms,
+        credit,
+        anchorDay([...rows, { startDate: start }]),
+      );
+      created.push(data);
+      rows.push(row);
     }
   }
-  return added;
+  // One write for everyone: the first run after the unified fee is set may add months for the whole academy.
+  if (created.length > 0) await tx.playerSubscription.createMany({ data: created });
+  for (const { playerId: id } of enrolled) await applyEarlierPayments(tx, tenantId, id);
+  return created.length;
+}
+
+function newPeriod(
+  tenantId: string,
+  playerId: string,
+  start: Date,
+  terms: ReturnType<typeof nextTerms>,
+  credit = 0,
+  anchor = start.getUTCDate(),
+): {
+  data: Pick<RenewableSubscription, 'id' | 'playerId' | 'planId'> &
+    Record<'startDate' | 'dueDate', Date> &
+    Record<'feeAmount' | 'discountAmount' | 'paidAmount' | 'outstandingBalance', number> & {
+      tenantId: string;
+      status: 'ACTIVE' | 'PARTIAL' | 'OVERDUE';
+      renewalDate: Date | null;
+      notes: string;
+    };
+  row: RenewableSubscription;
+} {
+  const outstanding = money(netFee(terms) - credit);
+  const months = PERIOD_MONTHS[terms.plan?.billingPeriod ?? 'MONTHLY'];
+  const data = {
+    id: randomUUID(),
+    tenantId,
+    playerId,
+    planId: terms.planId,
+    status: outstanding === 0 ? 'ACTIVE' : credit > 0 ? 'PARTIAL' : 'OVERDUE',
+    startDate: start,
+    dueDate: start,
+    renewalDate: months ? addMonths(start, months, anchor) : null,
+    feeAmount: terms.feeAmount,
+    discountAmount: terms.discountAmount,
+    paidAmount: credit,
+    outstandingBalance: outstanding,
+    notes: 'Renewed automatically',
+  } as const;
+  return { data, row: { ...data, plan: terms.plan } };
+}
+
+/** One change of the academy's subscriptions at a time: renewal, and setting the unified fee. */
+export async function lockRenewal(tx: TenantTransactionClient, tenantId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`renewal|${tenantId}`}))`;
+}
+
+/** Today in the academy's time zone, as a date column holds it. */
+export async function academyToday(
+  tx: TenantTransactionClient,
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<Date> {
+  const tenant = await tx.tenant.findUnique({
+    where: { id: tenantId },
+    select: { timezone: true },
+  });
+  return new Date(`${todayIn(tenant?.timezone, now)}T00:00:00Z`);
+}
+
+/** Adds payment parts to the subscriptions they settle. */
+export async function applyParts(
+  tx: TenantTransactionClient,
+  subscriptions: Array<{
+    id: string;
+    paidAmount: Parameters<typeof money>[0];
+    outstandingBalance: Parameters<typeof money>[0];
+  }>,
+  parts: Array<{ id: string; amount: number }>,
+  paidAt: Date,
+): Promise<void> {
+  for (const part of parts) {
+    const sub = subscriptions.find((s) => s.id === part.id)!;
+    const outstanding = money(Math.max(0, money(sub.outstandingBalance) - part.amount));
+    await tx.playerSubscription.update({
+      where: { id: sub.id },
+      data: {
+        paidAmount: money(money(sub.paidAmount) + part.amount),
+        outstandingBalance: outstanding,
+        status: outstanding <= 0 ? 'ACTIVE' : 'PARTIAL',
+        lastPaymentDate: paidAt,
+      },
+    });
+  }
+}
+
+/**
+ * Counts what a player paid before he had a subscription towards the ones he has just been given, so he is not asked
+ * for it again.
+ */
+export async function applyEarlierPayments(
+  tx: TenantTransactionClient,
+  tenantId: string,
+  playerId: string,
+): Promise<void> {
+  const earlier = await tx.academyFinancialTransaction.findMany({
+    where: {
+      tenantId,
+      playerId,
+      subscriptionId: null,
+      status: 'COMPLETED',
+      type: 'MEMBERSHIP_FEE',
+    },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, amount: true, createdAt: true },
+  });
+  for (const payment of earlier) {
+    const subscriptions = await tx.playerSubscription.findMany({
+      where: { tenantId, playerId },
+      orderBy: SUBSCRIPTION_ORDER,
+    });
+    const parts = spreadPayment(money(payment.amount), subscriptions);
+    if (parts.length === 0) return;
+    await applyParts(tx, subscriptions, parts, payment.createdAt);
+    await tx.academyFinancialTransaction.update({
+      where: { id: payment.id },
+      data: { subscriptionId: parts[0]!.id },
+    });
+  }
 }
 
 /** A player who comes back is not charged for the time he was stopped: his next period starts today. */
@@ -184,14 +379,10 @@ export async function resumeRenewal(
   playerId: string,
   now: Date = new Date(),
 ): Promise<void> {
-  const tenant = await tx.tenant.findUnique({
-    where: { id: tenantId },
-    select: { timezone: true },
-  });
-  const today = new Date(`${todayIn(tenant?.timezone, now)}T00:00:00Z`);
+  const today = await academyToday(tx, tenantId, now);
   const rows = await tx.playerSubscription.findMany({
     where: { tenantId, playerId },
-    include: { plan: { select: { billingPeriod: true } } },
+    include: RENEWAL_INCLUDE,
     orderBy: SUBSCRIPTION_ORDER,
   });
   const next = nextPeriodStart(rows);

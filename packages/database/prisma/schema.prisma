@@ -1014,12 +1014,15 @@ model PlayerSubscriptionPlan {
   feeAmount     Decimal             @map("fee_amount") @db.Decimal(12, 2)
   currency      String              @default("EGP") @db.Char(3)
   isActive      Boolean             @default(true) @map("is_active")
+  /// The academy's unified subscription (2026-12-30): at most one per academy (partial unique index in SQL).
+  isDefault     Boolean             @default(false) @map("is_default")
   createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  branch        Branch?              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "player_subscription_plans_branch_fkey")
-  subscriptions PlayerSubscription[]
+  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch            Branch?              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "player_subscription_plans_branch_fkey")
+  subscriptions     PlayerSubscription[] @relation("SubscriptionPlan")
+  nextSubscriptions PlayerSubscription[] @relation("SubscriptionNextPlan")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -1043,13 +1046,17 @@ model PlayerSubscription {
   paidAmount         Decimal                  @default(0) @map("paid_amount") @db.Decimal(12, 2)
   outstandingBalance Decimal                  @default(0) @map("outstanding_balance") @db.Decimal(12, 2)
   lastPaymentDate    DateTime?                @map("last_payment_date") @db.Timestamptz(3)
+  /// A change that starts with the next period (2026-12-30): its plan (null for an amount of his own) and its fee.
+  nextPlanId         String?                  @map("next_plan_id") @db.Uuid
+  nextFeeAmount      Decimal?                 @map("next_fee_amount") @db.Decimal(12, 2)
   notes              String?
   createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tenant       Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   player       Player                        @relation(fields: [tenantId, playerId], references: [tenantId, id], onDelete: Cascade, map: "player_subscriptions_player_fkey")
-  plan         PlayerSubscriptionPlan?       @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: SetNull, map: "player_subscriptions_plan_fkey")
+  plan         PlayerSubscriptionPlan?       @relation("SubscriptionPlan", fields: [tenantId, planId], references: [tenantId, id], onDelete: SetNull, map: "player_subscriptions_plan_fkey")
+  nextPlan     PlayerSubscriptionPlan?       @relation("SubscriptionNextPlan", fields: [tenantId, nextPlanId], references: [tenantId, id], onDelete: NoAction, map: "player_subscriptions_next_plan_fkey")
   transactions AcademyFinancialTransaction[]
 
   @@unique([tenantId, id])

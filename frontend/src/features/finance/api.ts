@@ -16,6 +16,10 @@ import type {
   SessionCashierSummary,
   CloseSessionCashierRequest,
   AcademyFinancialDashboardMetrics,
+  SetPlayerSubscriptionRequest,
+  SetPlayerSubscriptionResponse,
+  SetUnifiedSubscriptionRequest,
+  SubscriptionSettings,
 } from '@academy/shared';
 import { request } from '@/lib/http/request';
 
@@ -67,6 +71,28 @@ export const financeApi = {
   ): Promise<PlayerSubscriptionItem> {
     return request('/finance/player-subscriptions', {
       method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /** The academy's unified subscription and every player's state (owner and admins). */
+  async getSubscriptionSettings(): Promise<SubscriptionSettings> {
+    return request('/finance/subscription-settings', { method: 'GET' });
+  },
+
+  async setUnifiedSubscription(data: SetUnifiedSubscriptionRequest): Promise<SubscriptionSettings> {
+    return request('/finance/subscription-settings/unified', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async setPlayerSubscription(
+    playerId: string,
+    data: SetPlayerSubscriptionRequest,
+  ): Promise<SetPlayerSubscriptionResponse> {
+    return request(`/finance/subscription-settings/players/${playerId}`, {
+      method: 'PUT',
       body: JSON.stringify(data),
     });
   },

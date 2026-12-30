@@ -225,7 +225,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
           ? 'الاشتراكات والمدفوعات وإغلاق الخزينة'
           : 'Player billing, expenses & cashier closing',
       href: '/finance',
-      anyOf: [Permission.PAYMENTS_READ],
+      anyOf: [Permission.PAYMENTS_READ, Permission.SUBSCRIPTIONS_MANAGE],
       icon: <DollarSign className="w-4 h-4 text-emerald-400" />,
     },
     {

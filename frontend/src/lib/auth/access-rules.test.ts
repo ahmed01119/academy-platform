@@ -227,10 +227,15 @@ describe('resolveAccess behaviour', () => {
     expect(at(rule, USERS.staff, tenant('COACH')).status).toBe('redirect');
   });
 
-  it("2026-11-24: the finance page (payments.read) is the owner's only", () => {
-    const finance: AccessRule = { anyOf: [Permission.PAYMENTS_READ] };
+  it('2026-12-30: the owner and the admins open the finance page; the money on it stays payments.read', () => {
+    const finance: AccessRule = {
+      anyOf: [Permission.PAYMENTS_READ, Permission.SUBSCRIPTIONS_MANAGE],
+    };
     expect(at(finance, USERS.staff, tenant('OWNER')).status).toBe('allowed');
-    expect(at(finance, USERS.staff, tenant('MANAGER')).status).toBe('redirect');
+    expect(at(finance, USERS.staff, tenant('MANAGER')).status).toBe('allowed');
+    expect(at({ anyOf: [Permission.PAYMENTS_READ] }, USERS.staff, tenant('MANAGER')).status).toBe(
+      'redirect',
+    );
     expect(at(finance, USERS.staff, tenant('COACH')).status).toBe('redirect');
   });
 

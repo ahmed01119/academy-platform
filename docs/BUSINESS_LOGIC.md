@@ -38,7 +38,8 @@ staff/player accounts (including an academy owner) and approve join requests the
 - **OWNER**: responsible for everything in the academy, and the only role with money (payments, refunds, session
   expenses, cashier, finance page).
 - **MANAGER = the admin (إداري)**: branches, groups, players, sessions, attendance, evaluations, join requests and staff
-  (invites coaches and admins); no money; cannot edit the academy profile.
+  (invites coaches and admins); no money except quick-attendance payments and the players' subscriptions
+  (`subscriptions.manage`: that part of the finance page only, 2026-12-30); cannot edit the academy profile.
 - **COACH**: sees only the groups they coach, those groups' sessions and active players; marks attendance and writes
   evaluations / comments. No money, no administration. Other records answer 404.
 - **Player** (portal): own sessions, academy and branch. **Guardian** (portal): own children and their progress.
@@ -389,9 +390,9 @@ Whoever creates an account for someone else types (or generates) its first passw
     each player owes and may type what he pays next to his name. It is recorded at once, apart from finishing. The oldest
     unpaid subscription is settled first. Each player shows: paid (and when the next one is due), partly paid with what is
     left, or how many unpaid subscriptions and their total (2026-12-30). Nothing is taken above what he owes, so
-    recording closes once he is paid up and opens when his next period starts. A player **without a subscription** is
-    given one first, there or in the new-player form: a plan or a monthly amount, counted from his first attended session
-    (today if none), less what he paid before. The owner may correct the fee while nothing was paid.
+    recording closes once he is paid up and opens when his next period starts. "Edit subscription" (there and in the
+    new-player form) sets or changes a player's subscription under the rules of §Player finance below. A player without
+    one, when the academy has a unified subscription, may pay up to its fee at his first training: it then starts today.
     A repeated submission (`idempotencyKey`) records nothing twice. Coaches and
     platform staff neither see nor record money here. The entry is a normal ledger row: the owner sees it in the finance
     page and only the owner reverses it. **A payment belongs to a session (2026-12-30):** finishing records the amounts
@@ -441,8 +442,19 @@ Whoever creates an account for someone else types (or generates) its first passw
   fee and discount, on the same day of the month, whether he attended or not. Unpaid periods add up; all the months
   passed since an old subscription are counted. No renewal for inactive players (the time away is not charged when they
   come back), per-session plans, free subscriptions, or EXEMPT / PAUSED / EXPIRED. What was paid in advance covers the next
-  periods. It runs hourly and before balances are read. Entering by hand a period of the same plan that is already running
-  is refused (409).
+  periods. It runs hourly and before balances are read. Entering by hand a period of the same plan that is already
+  running, or any period over a running unified one, is refused (409).
+- **Unified subscription (owner decisions 2026-12-30), `subscriptions.manage`: owner and admins, not platform staff.**
+  One monthly fee for every player, stored as the academy's single default plan (`player_subscription_plans.is_default`).
+  - The first time it is set: active players without a subscription get it from the first session each attended (past
+    months are owed, less earlier payments); players already paying that amount monthly join it; any other amount stays as
+    a **special** subscription. From then on, a player who attends without a subscription gets it by himself.
+  - Changing it later starts with each player's next month; current and past months keep their fee. **Exception:** on the
+    day it was first set, a change also corrects the unpaid months it was just given to (a mistyped amount).
+- **Editing one player's subscription (2026-12-30), same permission:** the unified one, a plan, or a monthly amount of his
+  own (private training). While he has paid nothing at all it corrects every unpaid month; after that it applies to the
+  current month if nothing was paid of it, else from the next (`next_plan_id`, `next_fee_amount`). A paid month is never
+  reopened. A discount does not carry over to the new fee. Audited with the previous fee.
 - **Collect payment** (`payments.create`): creates a COMPLETED `MEMBERSHIP_FEE` transaction with receipt number
   (given or `REC-<yyyymmdd>-<8 random characters>`, unique per academy); applies the amount to the given subscription, else the oldest unpaid one, then to his other unpaid ones (2026-12-30):
   `paid += amount`, `outstanding = max(0, outstanding − amount)`, status `ACTIVE` if nothing outstanding else `PARTIAL`.

@@ -4,7 +4,9 @@ import React, { useState } from 'react';
 import { CheckCircle2, Wallet } from 'lucide-react';
 import type { QuickPlayerMoney, QuickRosterResponse } from '@academy/shared';
 import {
+  defaultFee,
   EMPTY_FEE,
+  payableBy,
   paymentProblem,
   readFee,
   type FeeChoice,
@@ -18,6 +20,8 @@ interface QuickPaymentRowProps {
   playerName: string;
   money: QuickPlayerMoney;
   plans: NonNullable<QuickRosterResponse['plans']>;
+  /** The academy's unified monthly fee, when set. */
+  unifiedFee?: number | null;
   isAr: boolean;
   currencyLabel: string;
   /** What is typed lives in the page: filtering the list never loses it, and finishing records it. */
@@ -56,6 +60,7 @@ export function QuickPaymentRow({
   playerName,
   money,
   plans,
+  unifiedFee,
   isAr,
   currencyLabel,
   entry,
@@ -70,16 +75,29 @@ export function QuickPaymentRow({
   const { subscription, outstanding } = money;
   const amountOf = (n: number) => `${n.toLocaleString()} ${currencyLabel}`;
 
-  if (!subscription || isEditingFee) {
+  const openEdit = () => {
+    setFee(defaultFee(subscription?.isUnified === false ? unifiedFee : null));
+    setIsEditingFee(true);
+  };
+  const editButton = (
+    <button
+      type="button"
+      onClick={openEdit}
+      className="text-(--accent-primary) hover:underline"
+      aria-label={isAr ? `تعديل اشتراك ${playerName}` : `Edit the subscription of ${playerName}`}
+    >
+      {isAr ? 'تعديل الاشتراك' : 'Edit subscription'}
+    </button>
+  );
+
+  if (isEditingFee) {
     const chosen = readFee(fee);
     const save = async () => {
       if (!chosen || isSavingFee) return;
       setIsSavingFee(true);
       const saved = await onSetFee(chosen);
       setIsSavingFee(false);
-      if (!saved) return;
-      setIsEditingFee(false);
-      setFee(EMPTY_FEE);
+      if (saved) setIsEditingFee(false);
     };
     return (
       <form
@@ -93,16 +111,17 @@ export function QuickPaymentRow({
         <p className="text-[11px] font-semibold text-(--text-muted)">
           {subscription
             ? isAr
-              ? 'تعديل قيمة الاشتراك'
-              : 'Correct the subscription fee'
+              ? 'تعديل الاشتراك. لو دافع شهره الحالي، التعديل يبدأ من الشهر الجاي.'
+              : 'Edit subscription. When his current month is paid, it starts with the next one.'
             : isAr
-              ? 'مالوش اشتراك متسجل. حدد اشتراكه، وهيتحسب من أول حصة حضرها.'
-              : 'No subscription yet. Set it; it counts from his first attended session.'}
+              ? 'اشتراكه هيتحسب من أول حصة حضرها.'
+              : 'It counts from his first attended session.'}
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
           <SubscriptionFeeFields
             idPrefix={`quick-fee-${playerId}`}
             plans={plans}
+            unifiedFee={unifiedFee}
             value={fee}
             onChange={setFee}
             isAr={isAr}
@@ -112,23 +131,34 @@ export function QuickPaymentRow({
           <button type="submit" disabled={!chosen || isSavingFee} className={SAVE_BUTTON}>
             {isSavingFee ? (isAr ? 'بيتحفظ...' : 'Saving...') : isAr ? 'احفظ الاشتراك' : 'Save'}
           </button>
-          {subscription && (
-            <button
-              type="button"
-              onClick={() => setIsEditingFee(false)}
-              className="px-1 text-xs font-semibold text-(--text-muted)"
-            >
-              {isAr ? 'رجوع' : 'Back'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setIsEditingFee(false)}
+            className="px-1 text-xs font-semibold text-(--text-muted)"
+          >
+            {isAr ? 'رجوع' : 'Back'}
+          </button>
         </div>
       </form>
     );
   }
 
+  if (!subscription && !unifiedFee) {
+    return (
+      <p
+        data-testid={`quick-fee-${playerId}`}
+        className="mt-2 flex flex-wrap items-center gap-x-3 rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) p-2 text-[11px] font-semibold text-(--text-muted)"
+      >
+        {isAr ? 'لسه ملوش اشتراك' : 'No subscription yet'}
+        {editButton}
+      </p>
+    );
+  }
+
+  const owed = payableBy(money, unifiedFee);
   const { text, method } = entry;
-  const isPaid = outstanding <= 0;
-  const problem = paymentProblem(text, outstanding);
+  const isPaid = owed <= 0;
+  const problem = paymentProblem(text, owed);
 
   return (
     <form
@@ -145,7 +175,7 @@ export function QuickPaymentRow({
           <span className="inline-flex items-center gap-1 text-emerald-600">
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
             {isAr ? 'دافع الاشتراك' : 'Subscription paid'}
-            {subscription.nextDueDate &&
+            {subscription?.nextDueDate &&
               (isAr
                 ? ` · الجديد يوم ${subscription.nextDueDate}`
                 : ` · next due ${subscription.nextDueDate}`)}
@@ -155,24 +185,28 @@ export function QuickPaymentRow({
             <button
               type="button"
               disabled={isSaving}
-              onClick={() => onChange({ text: String(outstanding), method })}
+              onClick={() => onChange({ text: String(owed), method })}
               title={isAr ? 'اكتب المبلغ كله' : 'Fill in the whole balance'}
               className="text-amber-600 hover:underline"
             >
-              {subscription.partlyPaid > 0
+              {!subscription
                 ? isAr
-                  ? `دفع ${amountOf(subscription.partlyPaid)} ومتبقي ${amountOf(outstanding)}`
-                  : `Paid ${amountOf(subscription.partlyPaid)}, ${amountOf(outstanding)} left`
-                : isAr
-                  ? `مدفعش: عليه ${amountOf(outstanding)}`
-                  : `Not paid: owes ${amountOf(outstanding)}`}
+                  ? `اشتراكه ${amountOf(owed)}، بيبدأ من أول حصة`
+                  : `${amountOf(owed)} a month, from his first session`
+                : subscription.partlyPaid > 0
+                  ? isAr
+                    ? `دفع ${amountOf(subscription.partlyPaid)} ومتبقي ${amountOf(outstanding)}`
+                    : `Paid ${amountOf(subscription.partlyPaid)}, ${amountOf(outstanding)} left`
+                  : isAr
+                    ? `مدفعش: عليه ${amountOf(outstanding)}`
+                    : `Not paid: owes ${amountOf(outstanding)}`}
             </button>
-            {subscription.unpaidCount > 1 && (
+            {subscription && subscription.unpaidCount > 1 && (
               <span className="rounded-md bg-rose-500/10 px-1.5 py-0.5 text-rose-600">
                 {unpaidLabel(subscription.unpaidCount, isAr)}
               </span>
             )}
-            {subscription.unpaidSince && (
+            {subscription?.unpaidSince && (
               <span className="text-(--text-muted)">
                 {isAr ? `من ${subscription.unpaidSince}` : `since ${subscription.unpaidSince}`}
               </span>
@@ -186,15 +220,19 @@ export function QuickPaymentRow({
               : `Paid today ${amountOf(money.paidToday)}`}
           </span>
         )}
-        {subscription.canEditFee && (
-          <button
-            type="button"
-            onClick={() => setIsEditingFee(true)}
-            className="text-(--accent-primary) hover:underline"
-          >
-            {isAr ? 'تعديل القيمة' : 'Edit fee'}
-          </button>
+        {subscription?.nextFeeAmount && (
+          <span className="text-(--text-muted)">
+            {isAr
+              ? `الشهر الجاي ${amountOf(subscription.nextFeeAmount)}`
+              : `Next month ${amountOf(subscription.nextFeeAmount)}`}
+          </span>
         )}
+        {subscription?.isUnified === false && Boolean(unifiedFee) && (
+          <span className="rounded-md bg-violet-500/10 px-1.5 py-0.5 text-violet-600">
+            {isAr ? 'اشتراك خاص' : 'Special'}
+          </span>
+        )}
+        {(!subscription || subscription.canEditFee) && editButton}
       </p>
       <div className="flex items-center gap-1.5">
         <Wallet className="h-4 w-4 shrink-0 text-(--text-muted)" aria-hidden />
@@ -248,8 +286,8 @@ export function QuickPaymentRow({
               ? 'مسدد كل اللي عليه: امسح المبلغ'
               : 'He owes nothing: clear the amount'
             : isAr
-              ? `أكتر من اللي عليه (${amountOf(outstanding)})`
-              : `More than he owes (${amountOf(outstanding)})`}
+              ? `أكتر من اللي عليه (${amountOf(owed)})`
+              : `More than he owes (${amountOf(owed)})`}
         </p>
       )}
     </form>

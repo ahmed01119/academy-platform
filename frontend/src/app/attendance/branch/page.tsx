@@ -49,6 +49,7 @@ import {
   clearDraft,
   draftKey,
   EMPTY_DRAFT,
+  defaultFee,
   EMPTY_FEE,
   EMPTY_PAYMENT,
   groupForPlayer,
@@ -59,6 +60,7 @@ import {
   newSessionDraft,
   pendingPayments,
   previewFinish,
+  payableBy,
   readFee,
   saveAttempt,
   saveDraft,
@@ -152,6 +154,7 @@ export default function QuickBranchAttendancePage() {
   const [branchFilter, setBranchFilter] = useState<string>('');
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newPlayerFee, setNewPlayerFee] = useState<FeeChoice>(EMPTY_FEE);
+  const [isNewPlayerFeeOpen, setIsNewPlayerFeeOpen] = useState(false);
   // QR merged into quick attendance (owner decision 2026-12-28): ?scan=1 opens the camera (the old scanner link).
   // The camera is open from the start; tapping marks by hand at the same time (owner decision 2026-12-28).
   const [isScanOpen, setIsScanOpen] = useState(true);
@@ -347,8 +350,8 @@ export default function QuickBranchAttendancePage() {
       toast.success(
         isAr ? `اتسجل ${created.name} واتحضر` : `${created.name} registered and marked present`,
       );
-      // The player is saved whatever happens here; without a fee his card asks for it.
-      if (fee) await setSubscription(created.id, fee);
+      // The player is saved whatever happens here. The unified subscription starts by itself with his first session.
+      if (fee && !('unified' in fee)) await setSubscription(created.id, fee);
     } catch (err) {
       throw new Error(
         getErrorMessage(err, isAr ? 'تعذر تسجيل اللاعب' : 'Could not register the player'),
@@ -398,7 +401,7 @@ export default function QuickBranchAttendancePage() {
   };
 
   const owedBy = (playerId: string) =>
-    players.find((p) => p.id === playerId)?.money?.outstanding ?? 0;
+    payableBy(players.find((p) => p.id === playerId)?.money, roster?.unifiedFee);
 
   /** Records one player's payment; throws when it was not recorded (the amount stays typed). */
   const recordPayment = async (playerId: string, amount: number, method: PaymentMethod) => {
@@ -604,7 +607,8 @@ export default function QuickBranchAttendancePage() {
                 type="button"
                 id="btn-quick-add-player"
                 onClick={() => {
-                  setNewPlayerFee(EMPTY_FEE);
+                  setNewPlayerFee(defaultFee(roster.unifiedFee));
+                  setIsNewPlayerFeeOpen(false);
                   setIsAddOpen(true);
                 }}
                 className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
@@ -1026,6 +1030,7 @@ export default function QuickBranchAttendancePage() {
                       isAr={isAr}
                       currencyLabel={currencyLabel}
                       plans={roster.plans ?? []}
+                      unifiedFee={roster.unifiedFee}
                       onSetFee={(fee) => setSubscription(p.id, fee)}
                       entry={payments[p.id] ?? EMPTY_PAYMENT}
                       isSaving={savingPayments.has(p.id)}
@@ -1173,18 +1178,36 @@ export default function QuickBranchAttendancePage() {
         {roster.canRecordPayments && (
           <fieldset className="space-y-2">
             <legend className="mb-1 block text-xs font-semibold text-(--text-muted)">
-              {isAr
-                ? 'الاشتراك (اختياري، وتقدر تحدده بعدين)'
-                : 'Subscription (optional, can be set later)'}
+              {isAr ? 'الاشتراك' : 'Subscription'}
             </legend>
-            <SubscriptionFeeFields
-              idPrefix="quick-player-subscription"
-              plans={roster.plans ?? []}
-              value={newPlayerFee}
-              onChange={setNewPlayerFee}
-              isAr={isAr}
-              currencyLabel={currencyLabel}
-            />
+            {isNewPlayerFeeOpen ? (
+              <SubscriptionFeeFields
+                idPrefix="quick-player-subscription"
+                plans={roster.plans ?? []}
+                unifiedFee={roster.unifiedFee}
+                value={newPlayerFee}
+                onChange={setNewPlayerFee}
+                isAr={isAr}
+                currencyLabel={currencyLabel}
+              />
+            ) : (
+              <p className="flex flex-wrap items-center gap-x-3 text-xs text-(--text-main)">
+                {roster.unifiedFee
+                  ? isAr
+                    ? `الاشتراك الموحّد: ${roster.unifiedFee.toLocaleString()} ${currencyLabel} في الشهر`
+                    : `Unified subscription: ${roster.unifiedFee.toLocaleString()} ${currencyLabel} a month`
+                  : isAr
+                    ? 'من غير اشتراك دلوقتي'
+                    : 'No subscription for now'}
+                <button
+                  type="button"
+                  onClick={() => setIsNewPlayerFeeOpen(true)}
+                  className="font-semibold text-(--accent-primary) hover:underline"
+                >
+                  {isAr ? 'تعديل الاشتراك' : 'Edit subscription'}
+                </button>
+              </p>
+            )}
           </fieldset>
         )}
       </QuickNewPlayerModal>

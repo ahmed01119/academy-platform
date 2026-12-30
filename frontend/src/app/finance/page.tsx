@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { Permission } from '@academy/shared';
 import type { AccessRule } from '@/lib/auth/access-rules';
+import { canAny } from '@/lib/auth/permissions';
 import { useLocale } from '@/contexts/locale-context';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -51,21 +52,62 @@ import {
   OverviewTab,
   UnpaidBalancesCard,
   SubscriptionsTab,
+  SubscriptionSettingsPanel,
   PlansTab,
 } from '@/components/finance';
 
+type FinanceTab = 'OVERVIEW' | 'SETTINGS' | 'SUBSCRIPTIONS' | 'PLANS';
+
 /** Who may open this page (permission matrix; the API enforces the same permissions). */
 // Every panel on this page is loaded from payments.read endpoints (a coach's session expenses live on the session page).
-const PAGE_ACCESS: AccessRule = { anyOf: [Permission.PAYMENTS_READ] };
+// An admin has only the subscriptions part of it (owner decision 2026-12-30).
+const PAGE_ACCESS: AccessRule = {
+  anyOf: [Permission.PAYMENTS_READ, Permission.SUBSCRIPTIONS_MANAGE],
+};
 
-export default function FinanceDashboardPage() {
+export default function FinancePage() {
+  const { user, activeTenant, isLoading } = useAuth();
+  // Ensure authorized staff
+  useAccessGuard(PAGE_ACCESS);
+  const isAdminView =
+    !isLoading &&
+    !canAny(user, activeTenant, [Permission.PAYMENTS_READ]) &&
+    canAny(user, activeTenant, [Permission.SUBSCRIPTIONS_MANAGE]);
+  return isAdminView ? <SubscriptionsOnly /> : <FinanceDashboard />;
+}
+
+function SubscriptionsOnly() {
+  const { locale, t } = useLocale();
+  const isAr = locale === 'ar';
+  return (
+    <AppShell>
+      <div className="space-y-6">
+        <PageHeader
+          breadcrumbs={[
+            { label: t('nav.dashboard', 'لوحة التحكم'), href: '/dashboard' },
+            { label: isAr ? 'الاشتراكات' : 'Subscriptions' },
+          ]}
+          title={isAr ? 'اشتراكات اللاعيبة' : 'Player subscriptions'}
+          description={
+            isAr
+              ? 'حدد الاشتراك الموحّد، وعدّل اشتراك أي لاعب، وشوف مين عليه فلوس.'
+              : 'Set the unified subscription, edit any player, and see who owes.'
+          }
+        />
+        <SubscriptionSettingsPanel />
+      </div>
+    </AppShell>
+  );
+}
+
+function FinanceDashboard() {
   const { user, activeTenant, isLoading: authLoading } = useAuth();
   const { t, locale } = useLocale();
   const { label: currencyLabel } = useAcademyCurrency();
   const isAr = locale === 'ar';
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SUBSCRIPTIONS' | 'PLANS'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<FinanceTab>('OVERVIEW');
 
   // Dashboard Data State
   const [metrics, setMetrics] = useState<AcademyFinancialDashboardMetrics | null>(null);
@@ -84,11 +126,11 @@ export default function FinanceDashboardPage() {
   const [isCreateSubOpen, setIsCreateSubOpen] = useState(false);
   const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
 
-  // Ensure authorized staff
-  useAccessGuard(PAGE_ACCESS);
+  const canManageSubscriptions = canAny(user, activeTenant, [Permission.SUBSCRIPTIONS_MANAGE]);
 
-  const loadFinancialData = useCallback(async () => {
-    setIsLoadingData(true);
+  /** `quiet` keeps the page on screen while the numbers behind a saved change are refreshed. */
+  const loadFinancialData = useCallback(async (quiet = false) => {
+    if (!quiet) setIsLoadingData(true);
     try {
       const [metricsData, tenantSubData, subsData, unpaidData, plansData] = await Promise.all([
         apiClient.finance.getDashboardMetrics(),
@@ -356,7 +398,7 @@ export default function FinanceDashboardPage() {
               </div>
               <div className="text-xl font-extrabold text-rose-600 dark:text-rose-400">
                 {metrics.overdueSubscriptionsCount}{' '}
-                <span className="text-xs font-normal">{isAr ? 'لاعب' : 'athletes'}</span>
+                <span className="text-xs font-normal">{isAr ? 'اشتراك' : 'subscriptions'}</span>
               </div>
             </div>
 
@@ -376,16 +418,16 @@ export default function FinanceDashboardPage() {
         )}
 
         {/* TABS NAVIGATION */}
-        <Tabs
-          value={activeTab}
-          onValueChange={(val: string) =>
-            setActiveTab(val as 'OVERVIEW' | 'SUBSCRIPTIONS' | 'PLANS')
-          }
-        >
+        <Tabs value={activeTab} onValueChange={(val: string) => setActiveTab(val as FinanceTab)}>
           <TabList className="mb-6">
             <TabTrigger value="OVERVIEW" icon={<Receipt className="h-4 w-4" />}>
               {isAr ? 'سجل العمليات والتحصيلات' : 'Transactions & Ledger'}
             </TabTrigger>
+            {canManageSubscriptions && (
+              <TabTrigger value="SETTINGS" icon={<Wallet className="h-4 w-4" />}>
+                {isAr ? 'تحديد الاشتراكات' : 'Set Subscriptions'}
+              </TabTrigger>
+            )}
             <TabTrigger
               value="SUBSCRIPTIONS"
               icon={<Users className="h-4 w-4" />}
@@ -409,6 +451,12 @@ export default function FinanceDashboardPage() {
               <OverviewTab metrics={metrics} onReverseTransaction={setReversalTx} />
             </div>
           </TabContent>
+
+          {canManageSubscriptions && (
+            <TabContent value="SETTINGS">
+              <SubscriptionSettingsPanel onChanged={() => void loadFinancialData(true)} />
+            </TabContent>
+          )}
 
           <TabContent value="SUBSCRIPTIONS">
             <SubscriptionsTab

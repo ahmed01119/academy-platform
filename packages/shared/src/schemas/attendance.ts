@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SportCodeSchema } from '../constants/sports';
+import { SubscriptionPlanChoiceSchema } from './player-subscriptions';
 
 export const AttendanceStatus = {
   UNMARKED: 'UNMARKED',
@@ -321,7 +322,11 @@ export const QuickPlayerMoneySchema = z.object({
       unpaidSince: z.string().nullable(),
       /** When the next period starts and is owed; null when it does not renew. */
       nextDueDate: z.string().nullable(),
-      /** The owner may correct the fee while nothing was paid. */
+      /** The academy's unified subscription, or one of his own (2026-12-30). */
+      isUnified: z.boolean().optional(),
+      /** Net fee from the next period, when it will differ. */
+      nextFeeAmount: z.number().nullish(),
+      /** The viewer may change his subscription. */
       canEditFee: z.boolean(),
     })
     .nullable(),
@@ -358,16 +363,9 @@ export const QuickRosterResponseSchema = z.object({
   /** The viewer records payments on this screen (owner, admin; 2026-12-29). */
   canRecordPayments: z.boolean(),
   /** The academy's plans to give a player without a subscription; only with `canRecordPayments`. */
-  plans: z
-    .array(
-      z.object({
-        id: z.string().uuid(),
-        name: z.string(),
-        billingPeriod: z.enum(['MONTHLY', 'QUARTERLY', 'ANNUAL']),
-        feeAmount: z.number(),
-      }),
-    )
-    .optional(),
+  plans: z.array(SubscriptionPlanChoiceSchema).optional(),
+  /** The academy's unified monthly fee, when set; only with `canRecordPayments` (2026-12-30). */
+  unifiedFee: z.number().nullish(),
   branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   groups: z.array(QuickRosterGroupSchema),
   players: z.array(QuickRosterPlayerSchema),
@@ -437,24 +435,10 @@ export const QuickPaymentResponseSchema = z.object({
 });
 export type QuickPaymentResponse = z.infer<typeof QuickPaymentResponseSchema>;
 
-/**
- * Gives a player his subscription on the quick attendance screen (2026-12-30): one of the academy's plans or a monthly
- * amount. It counts from his first attended session and renews by itself. The owner may send it again to correct the
- * fee while nothing was paid.
- */
-export const QuickSubscriptionRequestSchema = z
-  .object({
-    playerId: z.string().uuid(),
-    planId: z.string().uuid().optional(),
-    feeAmount: z.number().positive().max(1_000_000).multipleOf(0.01).optional(),
-  })
-  .refine((v) => Boolean(v.planId) !== (v.feeAmount !== undefined), {
-    message: 'Choose a plan or enter the monthly amount',
-  });
-export type QuickSubscriptionRequest = z.infer<typeof QuickSubscriptionRequestSchema>;
-
+/** The answer to `QuickSubscriptionRequest` (schemas/player-subscriptions.ts). */
 export const QuickSubscriptionResponseSchema = z.object({
   playerId: z.string().uuid(),
+  /** The first day the saved subscription counts from. */
   startDate: z.string(),
   money: QuickPlayerMoneySchema,
 });

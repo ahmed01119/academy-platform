@@ -301,8 +301,8 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
         label: t('finance.title', 'العمليات المالية والاشتراكات'),
         icon: Wallet,
         id: 'sidebar-nav-finance',
-        // Every panel on /finance is loaded from payments.read endpoints.
-        anyOf: [Permission.PAYMENTS_READ],
+        // The owner sees the whole page; an admin only the subscriptions part (owner decision 2026-12-30).
+        anyOf: [Permission.PAYMENTS_READ, Permission.SUBSCRIPTIONS_MANAGE],
       },
     ]);
 

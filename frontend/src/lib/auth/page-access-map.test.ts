@@ -37,7 +37,8 @@ const PAGE_RULES: Record<string, string> = {
   'attendance/sheets/[sheetId]/page.tsx': 'anyOf:Permission.ATTENDANCE_READ',
   'attendance/requests/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
   'attendance/scanner/page.tsx': 'anyOf:Permission.ATTENDANCE_MARK',
-  'finance/page.tsx': 'anyOf:Permission.PAYMENTS_READ',
+  // 2026-12-30: an admin opens it for the players' subscriptions only.
+  'finance/page.tsx': 'anyOf:Permission.PAYMENTS_READ|Permission.SUBSCRIPTIONS_MANAGE',
   'reports/page.tsx': 'anyOf:Permission.REPORTS_READ',
 };
 

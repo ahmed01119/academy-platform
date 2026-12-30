@@ -33,7 +33,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
       ' ',
     ),
   finance:
-    'getTenantSubscription listPlayerPlans createPlayerPlan listPlayerSubscriptions getPlayerSubscription createPlayerSubscription recordPayment reverseTransaction getSessionCashierSummary recordSessionExpense approveSessionExpense rejectSessionExpense closeSessionCashier getDashboardMetrics'.split(
+    'getTenantSubscription listPlayerPlans createPlayerPlan listPlayerSubscriptions getPlayerSubscription createPlayerSubscription recordPayment reverseTransaction getSessionCashierSummary recordSessionExpense approveSessionExpense rejectSessionExpense closeSessionCashier getDashboardMetrics getSubscriptionSettings setUnifiedSubscription setPlayerSubscription'.split(
       ' ',
     ),
   evaluations:

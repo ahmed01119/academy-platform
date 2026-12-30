@@ -3,7 +3,9 @@ import { money, moneyOrNull } from '../../common/money';
 import { EmailService } from '../email/email.service';
 import { FinancePlansService } from './finance-plans.service';
 import {
+  applyParts,
   nextPeriodStart,
+  RENEWAL_INCLUDE,
   renewSubscriptions,
   spreadPayment,
   SUBSCRIPTION_ORDER,
@@ -293,25 +295,33 @@ export class FinanceService {
         const netFee = Math.max(0, dto.feeAmount - (dto.discountAmount || 0));
 
         // Subscriptions renew by themselves (2026-12-30): entering a month already billed would charge it twice.
-        await renewSubscriptions(tx, tenantContext.tenantId, dto.playerId);
-        const existing = await tx.playerSubscription.findMany({
-          where: { tenantId: tenantContext.tenantId, playerId: dto.playerId },
-          include: { plan: { select: { billingPeriod: true } } },
-          orderBy: SUBSCRIPTION_ORDER,
-        });
+        const readExisting = () =>
+          tx.playerSubscription.findMany({
+            where: { tenantId: tenantContext.tenantId, playerId: dto.playerId },
+            include: RENEWAL_INCLUDE,
+            orderBy: SUBSCRIPTION_ORDER,
+          });
+        let existing = await readExisting();
+        // A player with none is given this one, not the academy's unified subscription first.
+        if (
+          existing.length > 0 &&
+          (await renewSubscriptions(tx, tenantContext.tenantId, dto.playerId)) > 0
+        ) {
+          existing = await readExisting();
+        }
         const latest = existing.at(-1);
         const renewsOn = nextPeriodStart(existing);
         const startDate = dto.startDate ? new Date(dto.startDate) : new Date();
         if (
           latest &&
           renewsOn &&
-          latest.planId === (dto.planId ?? null) &&
+          (latest.planId === (dto.planId ?? null) || latest.plan?.isDefault) &&
           startDate >= latest.startDate &&
           startDate < renewsOn
         ) {
           throw new ConflictException({
             code: ErrorCode.CONFLICT,
-            message: `اللاعب عنده نفس الاشتراك لحد ${renewsOn.toISOString().slice(0, 10)} وبيتجدد لوحده (This subscription is already running and renews by itself)`,
+            message: `اللاعب عنده اشتراك شغال لحد ${renewsOn.toISOString().slice(0, 10)} وبيتجدد لوحده. لو قيمته هتتغير استخدم "تعديل الاشتراك" (A subscription is already running and renews by itself; use "Edit subscription" to change its fee)`,
           });
         }
 
@@ -467,7 +477,7 @@ export class FinanceService {
     });
 
     // 2. Synchronize the balances it settles
-    await this.applyParts(tx, subscriptions, parts, now);
+    await applyParts(tx, subscriptions, parts, now);
 
     await this.auditService.logEvent({
       tenantId: tenantContext.tenantId,
@@ -540,68 +550,6 @@ export class FinanceService {
     return { item, receipt: pendingReceipt };
   }
 
-  /** Sends a payment receipt prepared by recordPaymentInTx; a slow or failing mail provider never affects the payment. */
-  /** Adds a payment's parts to the subscriptions they settle. */
-  private async applyParts(
-    tx: TenantTransactionClient,
-    subscriptions: Array<{
-      id: string;
-      paidAmount: Parameters<typeof money>[0];
-      outstandingBalance: Parameters<typeof money>[0];
-    }>,
-    parts: Array<{ id: string; amount: number }>,
-    paidAt: Date,
-  ): Promise<void> {
-    for (const part of parts) {
-      const sub = subscriptions.find((s) => s.id === part.id)!;
-      const outstanding = money(Math.max(0, money(sub.outstandingBalance) - part.amount));
-      await tx.playerSubscription.update({
-        where: { id: sub.id },
-        data: {
-          paidAmount: money(money(sub.paidAmount) + part.amount),
-          outstandingBalance: outstanding,
-          status: outstanding <= 0 ? 'ACTIVE' : 'PARTIAL',
-          lastPaymentDate: paidAt,
-        },
-      });
-    }
-  }
-
-  /**
-   * Counts what a player paid before he had a subscription towards the ones he has just been given, so he is not asked
-   * for it again.
-   */
-  async applyEarlierPayments(
-    tx: TenantTransactionClient,
-    tenantId: string,
-    playerId: string,
-  ): Promise<void> {
-    const earlier = await tx.academyFinancialTransaction.findMany({
-      where: {
-        tenantId,
-        playerId,
-        subscriptionId: null,
-        status: 'COMPLETED',
-        type: 'MEMBERSHIP_FEE',
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true, amount: true, createdAt: true },
-    });
-    for (const payment of earlier) {
-      const subscriptions = await tx.playerSubscription.findMany({
-        where: { tenantId, playerId },
-        orderBy: SUBSCRIPTION_ORDER,
-      });
-      const parts = spreadPayment(money(payment.amount), subscriptions);
-      if (parts.length === 0) return;
-      await this.applyParts(tx, subscriptions, parts, payment.createdAt);
-      await tx.academyFinancialTransaction.update({
-        where: { id: payment.id },
-        data: { subscriptionId: parts[0]!.id },
-      });
-    }
-  }
-
   /**
    * Takes a reversed payment back from the subscriptions it settled: its own first, then, for what was above it, the
    * player's other paid ones, the ones after it first.
@@ -651,6 +599,7 @@ export class FinanceService {
     }
   }
 
+  /** Sends a payment receipt prepared by recordPaymentInTx; a slow or failing mail provider never affects the payment. */
   dispatchReceipt(receipt: PaymentReceiptEmail | null): void {
     if (receipt && this.emailService) {
       void this.emailService.sendPaymentReceipt(receipt).catch((mailErr: unknown) => {

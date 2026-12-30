@@ -12,7 +12,7 @@ interface MockFinanceTx {
   tenant: { findUnique: MockFn };
   saaSPlan: { findFirst: MockFn };
   tenantSubscription: { create: MockFn; findUnique: MockFn };
-  playerSubscriptionPlan: { findMany: MockFn; create: MockFn };
+  playerSubscriptionPlan: { findFirst: MockFn; findMany: MockFn; create: MockFn };
   playerSubscription: {
     findMany: MockFn;
     findFirst: MockFn;
@@ -63,6 +63,7 @@ describe('FinanceService', () => {
         findUnique: vi.fn(),
       },
       playerSubscriptionPlan: {
+        findFirst: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn(),
       },

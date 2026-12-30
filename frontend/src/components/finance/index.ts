@@ -4,5 +4,6 @@ export * from './CreateSubscriptionModal';
 export * from './CreatePlanModal';
 export * from './OverviewTab';
 export * from './SubscriptionsTab';
+export * from './SubscriptionSettingsPanel';
 export * from './PlansTab';
 export * from './UnpaidBalancesCard';

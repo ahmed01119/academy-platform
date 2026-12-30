@@ -1670,6 +1670,25 @@ reports each deployment on the commit, so that job was removed and the workflow 
 - **Known:** the price of a player who has already paid changes only by a new subscription from the finance page; the
   platform's count of active player subscriptions counts periods, not players.
 
+## 9zt. Unified subscription for the academy, editing a player's subscription (2026-12-30)
+
+- **Owner:** the owner or an admin sets one subscription for every player from the finance page and changes it later; a
+  player who trains privately has his own; quick attendance shows it at once, with "Edit subscription" instead of asking
+  for the month's amount. Answers: players without one count from their first attended session; a new fee starts with each
+  player's next month; players on another amount keep it; an admin sees the subscriptions part of the finance page only.
+- **Technical decision:** the unified subscription is a plan with `is_default`; renewal reads its current fee, so nothing is
+  copied per player. A change saved for one player waits on his latest row.
+- **Migration `20261230100000_unified_player_subscription`** (additive: three columns, one index, one check, one key). The
+  API needs it: **deploy it before or with this version** (`docker-entrypoint.sh` does when `DATABASE_ADMIN_URL` is set).
+- **API:** `GET /finance/subscription-settings`, `PUT .../unified`, `PUT .../players/:playerId` (`subscriptions.manage`, new);
+  `quick/roster` adds `unifiedFee`; `quick/subscriptions` accepts `unified: true` and admins may edit an existing one.
+- **Files:** `backend/src/modules/finance/{subscription-settings.service,subscription-renewal,finance.controller}.ts`,
+  `quick-attendance.service.ts`, `packages/shared/src/schemas/player-subscriptions.ts`,
+  `frontend/src/components/finance/SubscriptionSettingsPanel.tsx`, `QuickPaymentRow.tsx`, `SubscriptionFeeFields.tsx`.
+- **Known:** there is no "free" subscription yet (a player exempt from fees gets the unified one once he attends). A player
+  stopped before the unified fee was set and activated after it is counted from his first attended session, the time away
+  included.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

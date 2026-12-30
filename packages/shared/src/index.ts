@@ -11,6 +11,7 @@ export * from './schemas/enrollment';
 export * from './schemas/group';
 export * from './schemas/health';
 export * from './schemas/player';
+export * from './schemas/player-subscriptions';
 export * from './schemas/tenant-context';
 export * from './schemas/evaluation';
 export * from './schemas/platform';
