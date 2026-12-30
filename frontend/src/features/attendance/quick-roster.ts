@@ -282,13 +282,26 @@ export function pendingPayments(
 /** Chosen in place of a plan: the academy's unified subscription (2026-12-30). */
 export const UNIFIED = 'UNIFIED';
 
-/** A subscription being chosen: the unified one, a plan, or the monthly amount typed. */
+/** Chosen in place of a plan: the player pays no subscription (2026-12-30). */
+export const EXEMPT = 'EXEMPT';
+
+/** A subscription being chosen: the unified one, a plan, an exemption, or the monthly amount typed. */
 export interface FeeChoice {
   planId: string;
   text: string;
 }
 
 export const EMPTY_FEE: FeeChoice = { planId: '', text: '' };
+
+/** What an exemption does to months not paid, said before it is saved. */
+export const EXEMPT_HINT = {
+  ar: 'لو مدفعش أي حاجة قبل كده، كل اللي عليه هيتشال. لو دفع قبل كده، الشهور القديمة هتفضل عليه، ولو دافع شهره الحالي الإعفاء يبدأ من الشهر الجاي.',
+  en: 'If he never paid, everything he owes is cleared. Otherwise older months stay owed, and when his current month is paid the exemption starts with the next one.',
+};
+
+export function exemptLabel(from: string, isAr: boolean): string {
+  return isAr ? `معفي من الاشتراك من ${from}` : `Exempt since ${from}`;
+}
 
 /** What the choice starts on: the unified subscription when the academy has one. */
 export function defaultFee(unifiedFee: number | null | undefined): FeeChoice {
@@ -307,7 +320,8 @@ export function payableBy(
 /** The chosen subscription as the API takes it; null while it is not complete. */
 export function readFee(
   choice: FeeChoice,
-): { unified: true } | { planId: string } | { feeAmount: number } | null {
+): { unified: true } | { exempt: true } | { planId: string } | { feeAmount: number } | null {
+  if (choice.planId === EXEMPT) return { exempt: true };
   if (choice.planId === UNIFIED) return { unified: true };
   if (choice.planId) return { planId: choice.planId };
   const feeAmount = parseAmount(choice.text);

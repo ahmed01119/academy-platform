@@ -1685,7 +1685,9 @@ reports each deployment on the commit, so that job was removed and the workflow 
 - **Files:** `backend/src/modules/finance/{subscription-settings.service,subscription-renewal,finance.controller}.ts`,
   `quick-attendance.service.ts`, `packages/shared/src/schemas/player-subscriptions.ts`,
   `frontend/src/components/finance/SubscriptionSettingsPanel.tsx`, `QuickPaymentRow.tsx`, `SubscriptionFeeFields.tsx`.
-- **Known:** there is no "free" subscription yet (a player exempt from fees gets the unified one once he attends). A player
+- **Exemption (same day):** "Exempt from the subscription" in the edit choices of the finance page, quick attendance and the
+  new-player form (`exempt: true`; `kind: EXEMPT`, `exemptFrom`). No migration.
+- **Known:** a player
   stopped before the unified fee was set and activated after it is counted from his first attended session, the time away
   included.
 

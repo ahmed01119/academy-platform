@@ -324,6 +324,8 @@ export const QuickPlayerMoneySchema = z.object({
       nextDueDate: z.string().nullable(),
       /** The academy's unified subscription, or one of his own (2026-12-30). */
       isUnified: z.boolean().optional(),
+      /** The day from which he is exempt from the subscription; null when he pays one. */
+      exemptFrom: z.string().nullish(),
       /** Net fee from the next period, when it will differ. */
       nextFeeAmount: z.number().nullish(),
       /** The viewer may change his subscription. */

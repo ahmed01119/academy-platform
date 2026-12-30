@@ -31,6 +31,7 @@ import {
   RENEWAL_INCLUDE,
   renewSubscriptions,
   SUBSCRIPTION_ORDER,
+  takeAdvance,
   type RenewableSubscription,
 } from './subscription-renewal';
 
@@ -46,6 +47,7 @@ export function describeSubscriptions(rowsByStart: RenewableSubscription[]) {
     latest,
     // What he goes on with: a saved change counts before it starts.
     isUnified: Boolean(next ? next.plan?.isDefault : latest?.plan?.isDefault),
+    exemptFrom: latest?.status === 'EXEMPT' ? day(latest.startDate) : null,
     feeAmount: latest ? netFee(latest) : null,
     outstanding: money(unpaid.reduce((n, s) => n + money(s.outstandingBalance), 0)),
     partlyPaid: money(unpaid.reduce((n, s) => n + money(s.paidAmount), 0)),
@@ -170,7 +172,8 @@ export class SubscriptionSettingsService {
    * Gives a player his subscription, or changes the one he has. A first one counts from the first session he attended
    * (today when he has none yet), less what he paid before. A change is a correction of every unpaid month while he has
    * paid nothing at all; after that it starts with the current period when nothing was paid of it, else with the next
-   * one, so a paid month is never reopened. Returns the day it counts from.
+   * one, so a paid month is never reopened. An exemption (owner request 2026-12-30) follows the same rule: a row with
+   * no fee and status EXEMPT, which does not renew. Returns the day it counts from.
    */
   async setPlayerSubscriptionInTx(
     tx: TenantTransactionClient,
@@ -201,8 +204,9 @@ export class SubscriptionSettingsService {
             },
           })
         : null;
-    const fee = money(plan?.feeAmount ?? dto.feeAmount);
-    if ((!plan && dto.feeAmount === undefined) || fee <= 0) {
+    const exempt = Boolean(dto.exempt);
+    const fee = exempt ? 0 : money(plan?.feeAmount ?? dto.feeAmount);
+    if (!exempt && ((!plan && dto.feeAmount === undefined) || fee <= 0)) {
       throw new BadRequestException({
         code: ErrorCode.VALIDATION_FAILED,
         message: dto.unified
@@ -224,38 +228,55 @@ export class SubscriptionSettingsService {
     if (rows.length > 0 && (await renewSubscriptions(tx, tenantId, playerId)) > 0) {
       rows = await read();
     }
+    const previous = describeSubscriptions(rows);
+    const today = await academyToday(tx, tenantId);
+    // An exemption still to come is only a marker: a new choice replaces it, and the month he is in goes on.
+    const upcoming = rows.at(-1);
+    if (upcoming?.status === 'EXEMPT' && upcoming.startDate > today) {
+      if (exempt) return day(upcoming.startDate);
+      await tx.playerSubscription.delete({ where: { id: upcoming.id } });
+      rows = rows.slice(0, -1);
+    }
     const latest = rows.at(-1);
+    if (exempt && latest?.status === 'EXEMPT') return day(latest.startDate);
     const nextStart = nextPeriodStart(rows);
     const samePeriod = (s: RenewableSubscription) =>
       (s.plan?.billingPeriod ?? 'MONTHLY') === period;
 
     let startDate: Date;
     if (!latest || !nextStart) {
-      startDate = latest
-        ? await academyToday(tx, tenantId)
-        : await this.firstAttendedDay(tx, tenantId, playerId);
+      startDate =
+        latest || exempt ? today : await this.firstAttendedDay(tx, tenantId, playerId, today);
+      const credit = latest ? await takeAdvance(tx, rows, fee) : 0;
+      const outstanding = money(fee - credit);
       await tx.playerSubscription.create({
         data: {
           tenantId,
           playerId,
           ...terms,
-          status: 'OVERDUE',
+          status: exempt
+            ? 'EXEMPT'
+            : outstanding === 0
+              ? 'ACTIVE'
+              : credit > 0
+                ? 'PARTIAL'
+                : 'OVERDUE',
           startDate,
           dueDate: startDate,
           discountAmount: 0,
-          paidAmount: 0,
-          outstandingBalance: fee,
+          paidAmount: credit,
+          outstandingBalance: outstanding,
           notes: source === 'FINANCE' ? 'Set by the academy' : 'Set on quick attendance',
         },
       });
       await renewSubscriptions(tx, tenantId, playerId);
-      if (!latest) await applyEarlierPayments(tx, tenantId, playerId);
+      if (!latest && !exempt) await applyEarlierPayments(tx, tenantId, playerId);
     } else {
       const paidNothing = rows.every((s) => money(s.paidAmount) === 0);
       const corrected =
-        paidNothing && (rows.length === 1 || rows.every(samePeriod))
+        paidNothing && (exempt || rows.length === 1 || rows.every(samePeriod))
           ? rows
-          : money(latest.paidAmount) === 0 && samePeriod(latest)
+          : money(latest.paidAmount) === 0 && (exempt || samePeriod(latest))
             ? [latest]
             : [];
       if (corrected.length > 0) {
@@ -267,11 +288,24 @@ export class SubscriptionSettingsService {
             discountAmount: 0,
             discountReason: null,
             outstandingBalance: fee,
-            status: 'OVERDUE',
+            status: exempt ? 'EXEMPT' : 'OVERDUE',
             nextPlanId: null,
             nextFeeAmount: null,
             // Another length: the next period follows it, not the date written for the old one.
             ...(samePeriod(latest) ? {} : { dueDate: latest.startDate, renewalDate: null }),
+          },
+        });
+      } else if (exempt) {
+        startDate = nextStart;
+        await tx.playerSubscription.create({
+          data: {
+            tenantId,
+            playerId,
+            ...terms,
+            status: 'EXEMPT',
+            startDate,
+            dueDate: startDate,
+            notes: 'Exempt from the subscription',
           },
         });
       } else {
@@ -294,7 +328,9 @@ export class SubscriptionSettingsService {
           source,
           ...terms,
           unified: Boolean(plan?.isDefault),
-          previousFee: latest ? netFee(latest) : null,
+          exempt,
+          previousFee: previous.feeAmount,
+          previousOutstanding: previous.outstanding,
           startDate: day(startDate),
         },
       },
@@ -380,7 +416,14 @@ export class SubscriptionSettingsService {
       return {
         playerId: p.id,
         playerName: `${p.firstName} ${p.lastName}`.trim(),
-        kind: !state.latest ? 'NONE' : state.isUnified ? 'UNIFIED' : 'SPECIAL',
+        kind: !state.latest
+          ? 'NONE'
+          : state.exemptFrom
+            ? 'EXEMPT'
+            : state.isUnified
+              ? 'UNIFIED'
+              : 'SPECIAL',
+        exemptFrom: state.exemptFrom,
         feeAmount: state.feeAmount,
         billingPeriod: state.latest
           ? ((state.latest.plan?.billingPeriod ??
@@ -425,6 +468,7 @@ export class SubscriptionSettingsService {
     tx: TenantTransactionClient,
     tenantId: string,
     playerId: string,
+    today: Date,
   ): Promise<Date> {
     const first = await tx.attendanceSession.findFirst({
       where: {
@@ -434,7 +478,7 @@ export class SubscriptionSettingsService {
       orderBy: { sessionDate: 'asc' },
       select: { sessionDate: true },
     });
-    return first?.sessionDate ?? (await academyToday(tx, tenantId));
+    return first?.sessionDate ?? today;
   }
 
   private async isSetToday(

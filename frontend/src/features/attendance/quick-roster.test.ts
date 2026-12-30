@@ -14,6 +14,7 @@ import {
   pendingPayments,
   previewFinish,
   defaultFee,
+  EXEMPT,
   readFee,
   saveAttempt,
 } from './quick-roster';
@@ -272,5 +273,6 @@ describe('readFee', () => {
   it('starts on the unified subscription when the academy has one (2026-12-30)', () => {
     expect(readFee(defaultFee(400))).toEqual({ unified: true });
     expect(readFee(defaultFee(null))).toBeNull();
+    expect(readFee({ planId: EXEMPT, text: '5' })).toEqual({ exempt: true });
   });
 });

@@ -7,15 +7,17 @@ import { z } from 'zod';
 
 const FeeSchema = z.number().positive().max(1_000_000).multipleOf(0.01);
 
-/** A player's subscription: the academy's unified one, a plan, or a monthly amount of his own. */
+/** A player's subscription: the academy's unified one, a plan, a monthly amount of his own, or none to pay (exempt). */
 const SUBSCRIPTION_CHOICE = {
   unified: z.literal(true).optional(),
   planId: z.string().uuid().optional(),
   feeAmount: FeeSchema.optional(),
+  exempt: z.literal(true).optional(),
 };
-const isOneChoice = (v: { unified?: true; planId?: string; feeAmount?: number }) =>
-  [v.unified, v.planId, v.feeAmount].filter((x) => x !== undefined).length === 1;
-const CHOICE_MESSAGE = 'Choose the unified subscription, a plan, or enter the monthly amount';
+const isOneChoice = (v: { unified?: true; planId?: string; feeAmount?: number; exempt?: true }) =>
+  [v.unified, v.planId, v.feeAmount, v.exempt].filter((x) => x !== undefined).length === 1;
+const CHOICE_MESSAGE =
+  'Choose the unified subscription, a plan, an exemption, or enter the monthly amount';
 
 export const SetPlayerSubscriptionRequestSchema = z
   .object(SUBSCRIPTION_CHOICE)
@@ -43,7 +45,9 @@ export const PlayerSubscriptionStateSchema = z.object({
   playerId: z.string().uuid(),
   playerName: z.string(),
   /** NONE: no subscription yet (the unified one starts with the first session he attends). */
-  kind: z.enum(['UNIFIED', 'SPECIAL', 'NONE']),
+  kind: z.enum(['UNIFIED', 'SPECIAL', 'EXEMPT', 'NONE']),
+  /** EXEMPT: the day from which he owes no subscription (what he owed before stays owed). */
+  exemptFrom: z.string().nullable(),
   /** Net fee of his latest period; null when he has none. */
   feeAmount: z.number().nullable(),
   billingPeriod: z.enum(['PER_SESSION', 'MONTHLY', 'QUARTERLY', 'ANNUAL']).nullable(),

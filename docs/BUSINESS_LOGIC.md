@@ -455,6 +455,12 @@ Whoever creates an account for someone else types (or generates) its first passw
   own (private training). While he has paid nothing at all it corrects every unpaid month; after that it applies to the
   current month if nothing was paid of it, else from the next (`next_plan_id`, `next_fee_amount`). A paid month is never
   reopened. A discount does not carry over to the new fee. Audited with the previous fee.
+- **Exempt from the subscription (owner request 2026-12-30), same permission and same rule:** a player who never paid has
+  everything he owes cleared; one who paid before keeps his older unpaid months, and the exemption starts with the current
+  month, or with the next when the current one is paid. Stored as a row with no fee and status `EXEMPT` (its start date is
+  the first exempt day); it never renews and the unified subscription is not given to him. Choosing a subscription again
+  starts it today, or simply goes on when the exemption had not started. The desk refuses a new subscription for an exempt
+  player (409).
 - **Collect payment** (`payments.create`): creates a COMPLETED `MEMBERSHIP_FEE` transaction with receipt number
   (given or `REC-<yyyymmdd>-<8 random characters>`, unique per academy); applies the amount to the given subscription, else the oldest unpaid one, then to his other unpaid ones (2026-12-30):
   `paid += amount`, `outstanding = max(0, outstanding − amount)`, status `ACTIVE` if nothing outstanding else `PARTIAL`.

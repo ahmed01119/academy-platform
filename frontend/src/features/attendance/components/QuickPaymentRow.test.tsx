@@ -86,6 +86,18 @@ describe('QuickPaymentRow (owner decisions 2026-12-29 and 2026-12-30)', () => {
     expect(submitDisabled(row('401', none, false, false, 400))).toBe(true);
   });
 
+  it('asks an exempt player for nothing but what he owed before (2026-12-30)', () => {
+    const exempt = { isUnified: false, exemptFrom: '2026-12-30', nextDueDate: null, feeAmount: 0 };
+    const html = row('', owing(0, exempt), false, false, 400);
+    expect(html).toContain('Exempt since 2026-12-30');
+    expect(html).toContain('Edit subscription');
+    expect(html).not.toContain('<input');
+    const owes = row('400', owing(400, exempt), false, false, 400);
+    expect(owes).toContain('Exempt since');
+    expect(owes).not.toContain('Special');
+    expect(submitDisabled(owes)).toBe(false);
+  });
+
   it('marks a player on a subscription of his own, and shows a fee that changes next month', () => {
     const special = owing(0, { isUnified: false, nextFeeAmount: 1000, canEditFee: true });
     const html = row('', special, false, false, 400);

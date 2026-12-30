@@ -222,21 +222,7 @@ export async function renewSubscriptions(
       const latest = rows.at(-1)!;
       const terms = nextTerms(latest);
       const fee = netFee(terms);
-      // Paid in advance on any earlier period: it moves to the new one, month after month until it is used up.
-      let credit = 0;
-      for (const row of rows) {
-        if (credit >= fee) break;
-        const surplus =
-          money(row.outstandingBalance) > 0 ? 0 : money(money(row.paidAmount) - netFee(row));
-        if (surplus <= 0) continue;
-        const moved = Math.min(surplus, money(fee - credit));
-        row.paidAmount = money(money(row.paidAmount) - moved);
-        credit = money(credit + moved);
-        await tx.playerSubscription.update({
-          where: { id: row.id },
-          data: { paidAmount: row.paidAmount },
-        });
-      }
+      const credit = await takeAdvance(tx, rows, fee);
       const { data, row } = newPeriod(
         tenantId,
         latest.playerId,
@@ -253,6 +239,29 @@ export async function renewSubscriptions(
   if (created.length > 0) await tx.playerSubscription.createMany({ data: created });
   for (const { playerId: id } of enrolled) await applyEarlierPayments(tx, tenantId, id);
   return created.length;
+}
+
+/** Moves what was paid in advance on earlier periods, up to `fee`, to a new one: month after month until used up. */
+export async function takeAdvance(
+  tx: TenantTransactionClient,
+  rows: RenewableSubscription[],
+  fee: number,
+): Promise<number> {
+  let credit = 0;
+  for (const row of rows) {
+    if (credit >= fee) break;
+    const surplus =
+      money(row.outstandingBalance) > 0 ? 0 : money(money(row.paidAmount) - netFee(row));
+    if (surplus <= 0) continue;
+    const moved = Math.min(surplus, money(fee - credit));
+    row.paidAmount = money(money(row.paidAmount) - moved);
+    credit = money(credit + moved);
+    await tx.playerSubscription.update({
+      where: { id: row.id },
+      data: { paidAmount: row.paidAmount },
+    });
+  }
+  return credit;
 }
 
 function newPeriod(
@@ -316,6 +325,7 @@ export async function applyParts(
   tx: TenantTransactionClient,
   subscriptions: Array<{
     id: string;
+    status?: string;
     paidAmount: Parameters<typeof money>[0];
     outstandingBalance: Parameters<typeof money>[0];
   }>,
@@ -330,7 +340,8 @@ export async function applyParts(
       data: {
         paidAmount: money(money(sub.paidAmount) + part.amount),
         outstandingBalance: outstanding,
-        status: outstanding <= 0 ? 'ACTIVE' : 'PARTIAL',
+        // A payment above what he owes never ends an exemption.
+        status: outstanding > 0 ? 'PARTIAL' : sub.status === 'EXEMPT' ? 'EXEMPT' : 'ACTIVE',
         lastPaymentDate: paidAt,
       },
     });

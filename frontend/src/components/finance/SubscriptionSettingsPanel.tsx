@@ -12,6 +12,9 @@ import { useLocale } from '@/contexts/locale-context';
 import { SubscriptionFeeFields } from '@/features/attendance/components/SubscriptionFeeFields';
 import {
   defaultFee,
+  EXEMPT,
+  EXEMPT_HINT,
+  exemptLabel,
   matchesSearch,
   parseAmount,
   readFee,
@@ -19,7 +22,7 @@ import {
 } from '@/features/attendance/quick-roster';
 import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
 
-type Filter = 'ALL' | 'OWING' | 'SPECIAL' | 'NONE';
+type Filter = 'ALL' | 'OWING' | 'SPECIAL' | 'EXEMPT' | 'NONE';
 
 export function filterPlayers(
   players: PlayerSubscriptionState[],
@@ -168,6 +171,7 @@ export function SubscriptionSettingsPanel({ onChanged }: { onChanged?: () => voi
     { value: 'ALL', label: isAr ? 'الكل' : 'All' },
     { value: 'OWING', label: isAr ? 'عليهم فلوس' : 'Owing' },
     { value: 'SPECIAL', label: isAr ? 'اشتراك خاص' : 'Special' },
+    { value: 'EXEMPT', label: isAr ? 'معفيين' : 'Exempt' },
     { value: 'NONE', label: isAr ? 'من غير اشتراك' : 'No subscription' },
   ];
 
@@ -323,7 +327,9 @@ function PlayerRow({
                 : isAr
                   ? `${amountOf(unifiedFee)}، بيبدأ من أول حصة يحضرها`
                   : `${amountOf(unifiedFee)}, from the first session he attends`
-              : amountOf(player.feeAmount ?? 0)}
+              : player.exemptFrom
+                ? exemptLabel(player.exemptFrom, isAr)
+                : amountOf(player.feeAmount ?? 0)}
             {nextFee &&
               (isAr
                 ? ` · ${amountOf(nextFee.feeAmount)} من ${nextFee.date}`
@@ -343,7 +349,8 @@ function PlayerRow({
               (isAr ? ` (${player.unpaidCount} شهور)` : ` (${player.unpaidCount} periods)`)}
           </span>
         ) : (
-          player.kind !== 'NONE' && (
+          player.kind !== 'NONE' &&
+          player.kind !== 'EXEMPT' && (
             <span className="font-semibold text-emerald-600">{isAr ? 'مسدد' : 'Paid'}</span>
           )
         )}
@@ -363,7 +370,7 @@ function PlayerRow({
           isAr={isAr}
           currencyLabel={currencyLabel}
           idPrefix={`subscription-${player.playerId}`}
-          startsUnified={player.kind === 'SPECIAL'}
+          startsUnified={player.kind === 'SPECIAL' || player.kind === 'EXEMPT'}
           onSave={onSave}
         />
       )}
@@ -383,7 +390,7 @@ function EditForm({
   isAr: boolean;
   currencyLabel: string;
   idPrefix: string;
-  /** A player on his own subscription is most often brought back to the unified one. */
+  /** An exempt player, or one on his own subscription, is most often brought back to the unified one. */
   startsUnified: boolean;
   onSave: (choice: NonNullable<ReturnType<typeof readFee>>) => Promise<void>;
 }) {
@@ -418,9 +425,13 @@ function EditForm({
         </Button>
       </div>
       <p className="text-[11px] text-(--text-muted)">
-        {isAr
-          ? 'لو دافع شهره الحالي، التعديل يبدأ من الشهر الجاي.'
-          : 'When his current month is paid, the change starts with the next one.'}
+        {choice.planId === EXEMPT
+          ? isAr
+            ? EXEMPT_HINT.ar
+            : EXEMPT_HINT.en
+          : isAr
+            ? 'لو دافع شهره الحالي، التعديل يبدأ من الشهر الجاي.'
+            : 'When his current month is paid, the change starts with the next one.'}
       </p>
     </form>
   );

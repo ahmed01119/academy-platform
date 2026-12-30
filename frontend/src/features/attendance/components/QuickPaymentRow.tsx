@@ -6,6 +6,9 @@ import type { QuickPlayerMoney, QuickRosterResponse } from '@academy/shared';
 import {
   defaultFee,
   EMPTY_FEE,
+  EXEMPT,
+  EXEMPT_HINT,
+  exemptLabel,
   payableBy,
   paymentProblem,
   readFee,
@@ -111,8 +114,12 @@ export function QuickPaymentRow({
         <p className="text-[11px] font-semibold text-(--text-muted)">
           {subscription
             ? isAr
-              ? 'تعديل الاشتراك. لو دافع شهره الحالي، التعديل يبدأ من الشهر الجاي.'
-              : 'Edit subscription. When his current month is paid, it starts with the next one.'
+              ? fee.planId === EXEMPT
+                ? EXEMPT_HINT.ar
+                : 'تعديل الاشتراك. لو دافع شهره الحالي، التعديل يبدأ من الشهر الجاي.'
+              : fee.planId === EXEMPT
+                ? EXEMPT_HINT.en
+                : 'Edit subscription. When his current month is paid, it starts with the next one.'
             : isAr
               ? 'اشتراكه هيتحسب من أول حصة حضرها.'
               : 'It counts from his first attended session.'}
@@ -140,6 +147,18 @@ export function QuickPaymentRow({
           </button>
         </div>
       </form>
+    );
+  }
+
+  if (subscription?.exemptFrom && outstanding <= 0) {
+    return (
+      <p
+        data-testid={`quick-exempt-${playerId}`}
+        className="mt-2 flex flex-wrap items-center gap-x-3 rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) p-2 text-[11px] font-semibold text-sky-600"
+      >
+        {exemptLabel(subscription.exemptFrom, isAr)}
+        {editButton}
+      </p>
     );
   }
 
@@ -227,7 +246,10 @@ export function QuickPaymentRow({
               : `Next month ${amountOf(subscription.nextFeeAmount)}`}
           </span>
         )}
-        {subscription?.isUnified === false && Boolean(unifiedFee) && (
+        {subscription?.exemptFrom && (
+          <span className="text-sky-600">{exemptLabel(subscription.exemptFrom, isAr)}</span>
+        )}
+        {subscription?.isUnified === false && !subscription.exemptFrom && Boolean(unifiedFee) && (
           <span className="rounded-md bg-violet-500/10 px-1.5 py-0.5 text-violet-600">
             {isAr ? 'اشتراك خاص' : 'Special'}
           </span>

@@ -15,6 +15,7 @@ const player = (
   outstanding,
   unpaidCount: outstanding > 0 ? 1 : 0,
   unpaidSince: null,
+  exemptFrom: kind === 'EXEMPT' ? '2026-12-30' : null,
   next: null,
 });
 
@@ -23,15 +24,17 @@ describe('filterPlayers (owner decision 2026-12-30)', () => {
     player('أحمد', 'UNIFIED', 400),
     player('سعود', 'SPECIAL', 1000),
     player('عمر', 'NONE'),
+    player('ريان', 'EXEMPT'),
   ];
   const names = (...args: Parameters<typeof filterPlayers>) =>
     filterPlayers(...args).map((p) => p.playerName);
 
   it('lists who owes, who is on his own subscription, and who has none', () => {
-    expect(names(players, 'ALL', '')).toHaveLength(3);
+    expect(names(players, 'ALL', '')).toHaveLength(4);
     expect(names(players, 'OWING', '')).toEqual(['أحمد', 'سعود']);
     expect(names(players, 'SPECIAL', '')).toEqual(['سعود']);
     expect(names(players, 'NONE', '')).toEqual(['عمر']);
+    expect(names(players, 'EXEMPT', '')).toEqual(['ريان']);
     expect(names(players, 'OWING', 'احمد')).toEqual(['أحمد']);
   });
 });

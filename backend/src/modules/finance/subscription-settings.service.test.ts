@@ -74,6 +74,7 @@ describe('SubscriptionSettingsService (owner decisions 2026-12-30)', () => {
         create: vi.fn().mockResolvedValue({}),
         createMany: vi.fn().mockResolvedValue({}),
         update: vi.fn().mockResolvedValue({}),
+        delete: vi.fn().mockResolvedValue({}),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
     };
@@ -154,6 +155,77 @@ describe('SubscriptionSettingsService (owner decisions 2026-12-30)', () => {
     expect(paid.tx.playerSubscription.update.mock.calls[0]![0]).toEqual({
       where: { id: 'b' },
       data: { nextPlanId: null, nextFeeAmount: 1000 },
+    });
+  });
+
+  describe('exemption', () => {
+    const marker = (start: string) => ({ ...row('x', start, 0, 0, null), status: 'EXEMPT' });
+
+    it('clears what a player who never paid owes, and keeps older months of one who paid', async () => {
+      const never = setup([row('a', '2026-11-10', 0), row('b', '2026-12-10', 0)]);
+      await never.service.setPlayerSubscription(admin, P1, { exempt: true });
+      expect(never.tx.playerSubscription.updateMany.mock.calls[0]![0]).toMatchObject({
+        where: { id: { in: ['a', 'b'] } },
+        data: { status: 'EXEMPT', feeAmount: 0, outstandingBalance: 0 },
+      });
+      const paid = setup([
+        row('a', '2026-10-10', 400),
+        row('b', '2026-11-10', 0),
+        row('c', '2026-12-10', 0),
+      ]);
+      await paid.service.setPlayerSubscription(admin, P1, { exempt: true });
+      expect(paid.tx.playerSubscription.updateMany.mock.calls[0]![0].where.id).toEqual({
+        in: ['c'],
+      });
+    });
+
+    it('starts after a month already paid, and leaves that month untouched', async () => {
+      const { tx, service } = setup([row('b', '2026-12-10', 400)]);
+      const res = await service.setPlayerSubscription(admin, P1, { exempt: true });
+      expect(res.startDate).toBe('2027-01-10');
+      expect(tx.playerSubscription.create.mock.calls[0]![0].data).toMatchObject({
+        status: 'EXEMPT',
+        feeAmount: 0,
+        startDate: d('2027-01-10'),
+      });
+      expect(tx.playerSubscription.update).not.toHaveBeenCalled();
+    });
+
+    it('covers a player without a subscription, who is then never given the unified one', async () => {
+      const { tx, service } = setup([]);
+      await service.setPlayerSubscription(admin, P1, { exempt: true });
+      expect(tx.playerSubscription.create.mock.calls[0]![0].data).toMatchObject({
+        status: 'EXEMPT',
+        outstandingBalance: 0,
+        startDate: d('2026-12-30'),
+      });
+    });
+
+    it('ends with a new choice: from today, or by dropping an exemption still to come', async () => {
+      const now = setup([marker('2026-11-10')]);
+      expect(
+        (await now.service.setPlayerSubscription(admin, P1, { unified: true })).startDate,
+      ).toBe('2026-12-30');
+      expect(now.tx.playerSubscription.create.mock.calls[0]![0].data).toMatchObject({
+        planId: 'unified',
+        outstandingBalance: 400,
+        status: 'OVERDUE',
+      });
+      const later = setup([row('b', '2026-12-10', 400), marker('2027-01-10')]);
+      await later.service.setPlayerSubscription(admin, P1, { unified: true });
+      expect(later.tx.playerSubscription.delete).toHaveBeenCalledWith({ where: { id: 'x' } });
+      // The paid month goes on: he is not charged for it again.
+      expect(later.tx.playerSubscription.create).not.toHaveBeenCalled();
+    });
+
+    it('is shown with its first day', async () => {
+      const { service } = setup([row('b', '2026-12-10', 400), marker('2027-01-10')]);
+      expect((await service.getSettings(admin)).players[0]).toMatchObject({
+        kind: 'EXEMPT',
+        exemptFrom: '2027-01-10',
+        outstanding: 0,
+        next: null,
+      });
     });
   });
 

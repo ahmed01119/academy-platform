@@ -310,6 +310,13 @@ export class FinanceService {
           existing = await readExisting();
         }
         const latest = existing.at(-1);
+        if (latest?.status === 'EXEMPT') {
+          throw new ConflictException({
+            code: ErrorCode.CONFLICT,
+            message:
+              'اللاعب معفي من الاشتراك. غيّره الأول من "تعديل الاشتراك" (The player is exempt; change it with "Edit subscription" first)',
+          });
+        }
         const renewsOn = nextPeriodStart(existing);
         const startDate = dto.startDate ? new Date(dto.startDate) : new Date();
         if (
@@ -576,7 +583,14 @@ export class FinanceService {
         data: {
           paidAmount: rePaid,
           outstandingBalance: reOutstanding,
-          status: reOutstanding > 0 ? (rePaid > 0 ? 'PARTIAL' : 'OVERDUE') : 'ACTIVE',
+          status:
+            reOutstanding > 0
+              ? rePaid > 0
+                ? 'PARTIAL'
+                : 'OVERDUE'
+              : sub.status === 'EXEMPT'
+                ? 'EXEMPT'
+                : 'ACTIVE',
         },
       });
       rest = money(rest - taken);

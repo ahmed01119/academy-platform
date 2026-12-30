@@ -660,6 +660,7 @@ export class QuickAttendanceService {
           ? {
               feeAmount: state.feeAmount!,
               isUnified: state.isUnified,
+              exemptFrom: state.exemptFrom,
               nextFeeAmount:
                 state.next && state.next.feeAmount !== state.feeAmount
                   ? state.next.feeAmount

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { QuickRosterResponse } from '@academy/shared';
-import { parseAmount, UNIFIED, type FeeChoice } from '../quick-roster';
+import { EXEMPT, parseAmount, UNIFIED, type FeeChoice } from '../quick-roster';
 
 const PERIOD = {
   MONTHLY: { ar: 'كل شهر', en: 'monthly' },
@@ -22,7 +22,7 @@ interface SubscriptionFeeFieldsProps {
   disabled?: boolean;
 }
 
-/** A player's subscription: the unified one, one of the plans, or an amount of his own (owner decisions 2026-12-30). */
+/** A player's subscription: the unified one, one of the plans, an amount of his own, or exempt (owner decisions 2026-12-30). */
 export function SubscriptionFeeFields({
   idPrefix,
   plans,
@@ -36,30 +36,29 @@ export function SubscriptionFeeFields({
   const invalid = !value.planId && value.text.trim() !== '' && parseAmount(value.text) === null;
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-      {(plans.length > 0 || Boolean(unifiedFee)) && (
-        <select
-          id={`${idPrefix}-plan`}
-          value={value.planId}
-          disabled={disabled}
-          onChange={(e) => onChange({ planId: e.target.value, text: value.text })}
-          aria-label={isAr ? 'خطة الاشتراك' : 'Subscription plan'}
-          className="min-w-0 flex-1 basis-40 rounded-lg border border-(--border-subtle) bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-(--text-main) outline-none"
-        >
-          {Boolean(unifiedFee) && (
-            <option value={UNIFIED}>
-              {isAr ? 'الاشتراك الموحّد' : 'Unified subscription'} · {unifiedFee!.toLocaleString()}{' '}
-              {currencyLabel}
-            </option>
-          )}
-          <option value="">{isAr ? 'اشتراك خاص بمبلغ أكتبه' : 'An amount of his own'}</option>
-          {plans.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} · {p.feeAmount.toLocaleString()} {currencyLabel}{' '}
-              {isAr ? PERIOD[p.billingPeriod].ar : PERIOD[p.billingPeriod].en}
-            </option>
-          ))}
-        </select>
-      )}
+      <select
+        id={`${idPrefix}-plan`}
+        value={value.planId}
+        disabled={disabled}
+        onChange={(e) => onChange({ planId: e.target.value, text: value.text })}
+        aria-label={isAr ? 'خطة الاشتراك' : 'Subscription plan'}
+        className="min-w-0 flex-1 basis-40 rounded-lg border border-(--border-subtle) bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-(--text-main) outline-none"
+      >
+        {Boolean(unifiedFee) && (
+          <option value={UNIFIED}>
+            {isAr ? 'الاشتراك الموحّد' : 'Unified subscription'} · {unifiedFee!.toLocaleString()}{' '}
+            {currencyLabel}
+          </option>
+        )}
+        <option value="">{isAr ? 'اشتراك خاص بمبلغ أكتبه' : 'An amount of his own'}</option>
+        {plans.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} · {p.feeAmount.toLocaleString()} {currencyLabel}{' '}
+            {isAr ? PERIOD[p.billingPeriod].ar : PERIOD[p.billingPeriod].en}
+          </option>
+        ))}
+        <option value={EXEMPT}>{isAr ? 'معفي من الاشتراك' : 'Exempt (pays nothing)'}</option>
+      </select>
       {!value.planId && (
         <input
           id={`${idPrefix}-fee`}
