@@ -53,9 +53,11 @@ answer="$(curl -fsS -H 'X-Forwarded-For: 6.6.6.6, 41.33.10.20' "$WEB/v1/players?
 [ "$answer" = '{"url":"/v1/players?limit=1","ip":"41.33.10.20"}' ] || fail "/v1 answer: $answer"
 echo "PASS /v1 proxy"
 
-workers() { docker top "$NAME" -eo pid,args | grep -c '[w]eb-server.js'; }
+# Next renames its processes to "next-server"; the supervisor keeps the name of the script.
+processes() { docker top "$NAME" -eo pid,args | grep -E '[w]eb-server\.js|[n]ext-server'; }
+workers() { processes | wc -l; }
 [ "$(workers)" = 3 ] || fail "one supervisor and two web processes run"
-victim="$(docker top "$NAME" -eo pid,args | grep '[w]eb-server.js' | awk '{print $1}' | sort -n | tail -1)"
+victim="$(processes | grep '[n]ext-server' | awk '{print $1}' | tail -1)"
 sudo kill -9 "$victim"
 curl -fsS -o /dev/null "$WEB/v1/x" || curl -fsS -o /dev/null "$WEB/v1/x" || fail "it answers after one process died"
 sleep 4
