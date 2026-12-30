@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { PaymentDues } from '@/components/payments/PaymentDues';
+import { FamilyAccounts } from '@/features/payments/components/FamilyAccounts';
 import { useAuth } from '@/contexts/auth-context';
 import { MyJoinRequests } from '@/features/portal/components/MyJoinRequests';
 import { MembershipSummary } from '@/features/portal/components/MembershipSummary';
@@ -297,8 +297,8 @@ export default function PlayerPortalPage() {
           locale={locale}
         />
 
-        {/* Online payment of the player's own subscription balance (hidden when nothing is due) */}
-        <PaymentDues />
+        {/* Subscription, what is due (with online payment) and the payments made */}
+        <FamilyAccounts />
 
         {/* K6: this account's own join requests and their status */}
         <MyJoinRequests ar={ar} requesterType="PLAYER" />

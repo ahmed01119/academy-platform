@@ -481,6 +481,10 @@ Whoever creates an account for someone else types (or generates) its first passw
 
 - A player, or a guardian for their children, sees **dues**: subscriptions with an outstanding balance > 0, not
   EXEMPT/PAUSED/EXPIRED, in an ACTIVE academy.
+- **Subscription and payments in the portals (owner request 2026-12-30)**: the player, and a guardian for each child, see the
+  state (paid up, payment due, exempt, stopped, none), the price with its discount, the next renewal, every unpaid period and
+  the latest 24 payments with method and receipt number; a payment the academy reversed is marked cancelled. Never shown:
+  other players, the academy's expenses and totals, staff names, notes and reversal reasons.
 - **Pay now** pays the **whole outstanding balance** of one subscription by card or wallet (Paymob hosted checkout).
   Only the subscription's player or one of their guardians can start it; the currency must match.
 - The money goes to the **platform's merchant account**; the platform owner transfers each academy its share later

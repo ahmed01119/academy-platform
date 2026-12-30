@@ -14,7 +14,6 @@ import {
   SAAS_BILLING_CYCLE_MONTHS,
   type CreateOnlinePaymentResponse,
   type OnlinePaymentStatusResponse,
-  type PaymentDueItem,
   type PlatformSubscriptionQuote,
   type SaaSBillingCycleCode,
   type TenantContext,
@@ -96,41 +95,6 @@ export class PaymentsService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PAYMOB_CLIENT) private readonly paymob: PaymobClient,
   ) {}
-
-  /** Subscription balances the signed-in player or guardian can pay (their own and their children's). */
-  async listDues(userId: string): Promise<PaymentDueItem[]> {
-    return this.prisma.withPortalUserTransaction({ actorUserId: userId }, async (tx) => {
-      const playerIds = await this.payablePlayerIds(tx, userId);
-      if (playerIds.length === 0) return [];
-      const subs = await tx.playerSubscription.findMany({
-        where: {
-          playerId: { in: playerIds },
-          outstandingBalance: { gt: 0 },
-          status: { notIn: ['EXEMPT', 'PAUSED', 'EXPIRED'] },
-          tenant: { status: 'ACTIVE' }, // K3: nothing is payable to a suspended academy
-        },
-        include: {
-          tenant: { select: { name: true, currency: true } },
-          player: { select: { firstName: true, lastName: true } },
-          plan: { select: { name: true } },
-        },
-        orderBy: { dueDate: 'asc' },
-      });
-      return subs.map((s) => ({
-        subscriptionId: s.id,
-        tenantId: s.tenantId,
-        academyName: s.tenant.name,
-        playerId: s.playerId,
-        playerName: `${s.player.firstName} ${s.player.lastName}`.trim(),
-        planName: s.plan?.name ?? null,
-        dueDate: s.dueDate.toISOString().slice(0, 10),
-        outstandingBalance: money(s.outstandingBalance),
-        currency: s.tenant.currency,
-        canPayOnline:
-          this.paymob.isConfigured && this.paymob.currency === s.tenant.currency.toUpperCase(),
-      }));
-    });
-  }
 
   /** Starts an online payment of a subscription's whole outstanding balance and returns the checkout page. */
   async createPlayerSubscriptionPayment(

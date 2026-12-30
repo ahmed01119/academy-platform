@@ -7,16 +7,16 @@ import type {
   AcademyPayoutItem,
   CreateAcademyPayoutRequest,
   CreateOnlinePaymentResponse,
+  FamilyAccount,
   OnlinePaymentStatusResponse,
-  PaymentDueItem,
   PlatformSubscriptionQuote,
 } from '@academy/shared';
 import { request } from '@/lib/http/request';
 
 export const paymentsApi = {
-  /** Subscription balances the signed-in player or guardian can pay. */
-  async listDues(): Promise<PaymentDueItem[]> {
-    return request('/payments/dues', { method: 'GET' });
+  /** Subscription, dues and payments of the signed-in player, or of the guardian's children. */
+  async listFamilyAccounts(): Promise<FamilyAccount[]> {
+    return request('/payments/family-accounts', { method: 'GET' });
   },
 
   /** Starts an online payment; the caller sends the browser to `checkoutUrl`. */

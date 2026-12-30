@@ -19,6 +19,54 @@ export interface PaymentDueItem {
   canPayOnline: boolean;
 }
 
+/** One payment the family made to the academy, as they may see it: no staff names, notes or reasons. */
+export interface FamilyPaymentItem {
+  id: string;
+  paidAt: string;
+  amount: number;
+  method: string;
+  receiptNumber: string | null;
+  /** The academy cancelled it afterwards: it no longer counts. */
+  isReversed: boolean;
+}
+
+/**
+ * OWES: something is due. EXEMPT / STOPPED: his latest subscription is exempt / paused or ended. NONE: no subscription
+ * yet. PAID: he owes nothing.
+ */
+export type FamilyAccountState = 'PAID' | 'OWES' | 'EXEMPT' | 'STOPPED' | 'NONE';
+
+/** The subscription and payments of one player, for himself or his guardian. */
+export interface FamilyAccount {
+  playerId: string;
+  playerName: string;
+  tenantId: string;
+  academyName: string;
+  currency: string;
+  state: FamilyAccountState;
+  /** His latest period: the price before the discount, the discount, and what he pays. */
+  subscription: {
+    planName: string | null;
+    isUnified: boolean;
+    billingPeriod: 'PER_SESSION' | 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
+    feeAmount: number;
+    discountAmount: number;
+    netAmount: number;
+  } | null;
+  /** The day an exemption starts; it may still be to come. */
+  exemptFrom: string | null;
+  /** When the next period starts and what it costs; null when it does not renew. */
+  next: { date: string; amount: number } | null;
+  /** The sum of `dues`. */
+  outstanding: number;
+  /** One item for every unpaid period, oldest first. */
+  dues: PaymentDueItem[];
+  /** The latest payments (at most FAMILY_PAYMENTS_SHOWN), newest first. */
+  payments: FamilyPaymentItem[];
+}
+
+export const FAMILY_PAYMENTS_SHOWN = 24;
+
 export const CreateOnlinePaymentRequestSchema = z.object({
   subscriptionId: z.string().uuid(),
 });

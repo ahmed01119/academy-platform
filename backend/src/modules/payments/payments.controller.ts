@@ -21,6 +21,7 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/guards/require-permissions.decorator';
 import { CurrentUser } from '../auth/decorators/auth-user.decorator';
 import { PaymentsService } from './payments.service';
+import { FamilyAccountsService } from './family-accounts.service';
 import { PayoutsService } from './payouts.service';
 
 const tenantOf = (req: Request) =>
@@ -31,13 +32,21 @@ export class PaymentsController {
   constructor(
     @Inject(PaymentsService) private readonly payments: PaymentsService,
     @Inject(PayoutsService) private readonly payouts: PayoutsService,
+    @Inject(FamilyAccountsService) private readonly familyAccounts: FamilyAccountsService,
   ) {}
 
   /** Balances the signed-in player or guardian can pay. */
   @Get('dues')
   @UseGuards(JwtAuthGuard, CsrfGuard)
   async dues(@CurrentUser('id') userId: string) {
-    return this.payments.listDues(userId);
+    return this.familyAccounts.listDues(userId);
+  }
+
+  /** Subscription, dues and payments of the signed-in player, or of the guardian's children. */
+  @Get('family-accounts')
+  @UseGuards(JwtAuthGuard, CsrfGuard)
+  async families(@CurrentUser('id') userId: string) {
+    return this.familyAccounts.listAccounts(userId);
   }
 
   /** Starts an online payment and returns the provider's checkout page. */

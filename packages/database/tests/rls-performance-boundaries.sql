@@ -85,6 +85,13 @@ INSERT INTO public.player_subscriptions (id, tenant_id, player_id, fee_amount, d
 SELECT ('00000000-0000-4000-8000-000000000' || v.n)::uuid, ('00000000-0000-4000-8000-0000000000' || v.t)::uuid, ('00000000-0000-4000-8000-000000000' || v.p)::uuid,
        500, DATE '2026-12-01', now()
 FROM (VALUES (995, 'a1', 911), (996, 'b1', 914), (997, 'a1', 916)) v(n, t, p);
+-- 928 is an expense of the academy: no player.
+INSERT INTO public.academy_financial_transactions (id, tenant_id, branch_id, player_id, recorded_by_user_id, type, amount, updated_at)
+SELECT ('00000000-0000-4000-8000-000000000' || v.n)::uuid, ('00000000-0000-4000-8000-0000000000' || v.t)::uuid, ('00000000-0000-4000-8000-000000000' || v.b)::uuid,
+       ('00000000-0000-4000-8000-000000000' || v.p)::uuid, '00000000-0000-4000-8000-000000000903', v.k::public."FinancialTransactionType", 500, now()
+FROM (VALUES (925, 'a1', 921, '911', 'MEMBERSHIP_FEE'), (926, 'b1', 924, '914', 'MEMBERSHIP_FEE'), (927, 'a1', 922, '916', 'MEMBERSHIP_FEE'), (928, 'a1', 921, NULL, 'SESSION_EXPENSE')) v(n, t, b, p, k);
+INSERT INTO public.player_subscription_plans (id, tenant_id, name, fee_amount, updated_at) VALUES
+  ('00000000-0000-4000-8000-000000000935', '00000000-0000-4000-8000-0000000000a1', 'RP plan', 500, now());
 
 SET client_min_messages = notice;
 SET ROLE :runtime_role;
@@ -102,6 +109,8 @@ SELECT pg_temp.rp_check('RP-07 player: published evaluations only', pg_temp.rp_s
 SELECT pg_temp.rp_check('RP-08 player: own enrollments', pg_temp.rp_sees('player_enrollments'), '961,963');
 SELECT pg_temp.rp_check('RP-09 player: own branches', pg_temp.rp_sees('branches'), '921,923');
 SELECT pg_temp.rp_check('RP-10 player: own subscriptions', pg_temp.rp_sees('player_subscriptions'), '995');
+SELECT pg_temp.rp_check('RP-10b player: own payments, never others or expenses', pg_temp.rp_sees('academy_financial_transactions'), '925');
+SELECT pg_temp.rp_check('RP-10c player: no plans of the academy', pg_temp.rp_sees('player_subscription_plans'), '-');
 SELECT pg_temp.rp_check('RP-11 player: changes no attendance',
   pg_temp.rp_changes($$UPDATE public.attendance_records SET status = 'ABSENT' WHERE id::text LIKE '%0000009%'$$), '0');
 SELECT pg_temp.rp_check('RP-12 player: changes no session',
@@ -118,6 +127,7 @@ SELECT pg_temp.rp_check('RP-17 guardian: sessions of the children', pg_temp.rp_s
 SELECT pg_temp.rp_check('RP-18 guardian: evaluations of the children', pg_temp.rp_sees('player_evaluations'), '993');
 SELECT pg_temp.rp_check('RP-19 guardian: branches, also of a child without a group', pg_temp.rp_sees('branches'), '921,924');
 SELECT pg_temp.rp_check('RP-20 guardian: subscriptions of the children', pg_temp.rp_sees('player_subscriptions'), '996');
+SELECT pg_temp.rp_check('RP-20b guardian: payments of the children only', pg_temp.rp_sees('academy_financial_transactions'), '926');
 
 -- Staff of A with a child in B: the academy of the request, plus the own child, and nothing else of B.
 SELECT pg_temp.rp_ctx('00000000-0000-4000-8000-000000000903', '00000000-0000-4000-8000-0000000000a1');
@@ -127,6 +137,7 @@ SELECT pg_temp.rp_check('RP-23 staff of A: records of A and the child''s, not a 
   pg_temp.rp_sees('attendance_records'), '981,982,983,985,986');
 SELECT pg_temp.rp_check('RP-24 staff of A: evaluations of A, not of B', pg_temp.rp_sees('player_evaluations'), '991,992,994');
 SELECT pg_temp.rp_check('RP-25 staff of A: money of A, not of B', pg_temp.rp_sees('player_subscriptions'), '995,997');
+SELECT pg_temp.rp_check('RP-25b staff of A: payments and expenses of A', pg_temp.rp_sees('academy_financial_transactions'), '925,927,928');
 SELECT pg_temp.rp_check('RP-26 staff of A: changes nothing in B',
   pg_temp.rp_changes($$UPDATE public.attendance_records SET status = 'ABSENT'
                        WHERE tenant_id = '00000000-0000-4000-8000-0000000000b1'$$), '0');

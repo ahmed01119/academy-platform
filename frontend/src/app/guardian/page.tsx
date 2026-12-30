@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { usePortalAcademy } from '@/features/branding/brand-context';
-import { PaymentDues } from '@/components/payments/PaymentDues';
+import { FamilyAccounts } from '@/features/payments/components/FamilyAccounts';
 import { useAuth } from '@/contexts/auth-context';
 import { MyJoinRequests } from '@/features/portal/components/MyJoinRequests';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
@@ -259,8 +259,8 @@ export default function GuardianPortalPage() {
           }
         />
 
-        {/* Online payment of the children's subscription balances (hidden when nothing is due) */}
-        <PaymentDues />
+        {/* Subscription, what is due (with online payment) and the payments made */}
+        <FamilyAccounts />
 
         {/* K6: requests for more children (another child or academy) and their status */}
         <MyJoinRequests ar={ar} requesterType="GUARDIAN" />
