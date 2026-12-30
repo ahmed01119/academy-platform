@@ -44,7 +44,7 @@ const METHODS: Array<{ value: PaymentMethod; ar: string; en: string }> = [
 ];
 
 const SAVE_BUTTON =
-  'shrink-0 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40 disabled:cursor-not-allowed';
+  'shrink-0 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-(--accent-primary-fg) disabled:opacity-40 disabled:cursor-not-allowed';
 
 function unpaidLabel(count: number, isAr: boolean): string {
   if (!isAr) return `${count} unpaid subscriptions`;

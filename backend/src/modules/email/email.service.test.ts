@@ -507,7 +507,7 @@ describe('EmailService', () => {
       expect(mail.html).toContain('(<span dir="ltr">+5%</span> عن الأسبوع اللي فات)');
       expect(mail.html).toContain('<span dir="ltr">85%</span>');
       // Arabic e-mails carry the Arabic wordmark.
-      expect(mail.html).toContain('سبورت</span><span style="color:#16A34A;">كسس');
+      expect(mail.html).toContain('>أكاديمية النجوم</div>'); // the academy leads its own e-mail
       expect(mail.html).not.toContain('ACADEMY PLATFORM');
       expect(mail.html).toContain('فرع &lt;التجمع&gt;');
       expect(mail.html).toContain('/reports?period=week&amp;date=2026-12-11');
@@ -793,7 +793,7 @@ describe('EmailService', () => {
   });
 
   describe('Join request e-mails (owner request 2026-11-22)', () => {
-    it('confirms a received request to the applicant, in the platform design', async () => {
+    it('confirms a received request to the applicant, in the academy name', async () => {
       emailService = new EmailService(configService);
       await emailService.sendJoinRequestReceived({
         to: 'parent@example.com',
@@ -803,8 +803,8 @@ describe('EmailService', () => {
         requesterType: 'GUARDIAN',
       });
       const [mail] = emailService.getSentEmails();
-      expect(mail?.subject).toBe('Join request received: Academy A — Sportexus');
-      expect(mail?.html).toContain('>Sport</span><span style="color:#16A34A;">exus<');
+      expect(mail?.subject).toBe('Join request received: Academy A');
+      expect(mail?.html).not.toContain('>Sport</span>');
       expect(mail?.html).toContain('dir="ltr"');
       expect(mail?.html).toContain('Guardian &lt;b&gt;X&lt;/b&gt;'); // escaped
       // The light design is inline (mail clients may drop <style>); the only <style> block is the optional dark mode.
@@ -831,6 +831,52 @@ describe('EmailService', () => {
       expect(mail?.html).toContain(phrase);
       expect(mail?.html.includes('https://sportexus.com/login')).toBe(hasLoginButton);
       expect(mail?.text).toContain('Academy A');
+    });
+  });
+
+  describe("An academy's own e-mails (owner request 2026-12-30)", () => {
+    const send = async (academyName: string, brand?: Record<string, string | null>) => {
+      emailService = new EmailService(configService);
+      const dispatch = vi.spyOn(emailService, 'sendEmailDetailed');
+      await emailService.sendJoinRequestReceived({
+        to: 'parent@example.com',
+        applicantName: 'Parent',
+        playerName: 'Child',
+        academyName,
+        brand,
+        requesterType: 'GUARDIAN',
+      });
+      return dispatch.mock.calls[0]![0];
+    };
+
+    it('carry its logo (full address), name, colour and sender name', async () => {
+      const mail = await send('Stars <b>Academy</b>', {
+        logoUrl: '/v1/academy-logos/logo-1',
+        brandColor: '#c8102e',
+      });
+      expect(mail.html).toContain('src="https://sportexus.com/v1/academy-logos/logo-1"');
+      expect(mail.html).toContain('Stars &lt;b&gt;Academy&lt;/b&gt;');
+      expect(mail.html).not.toContain('<b>Academy');
+      expect(mail.html).toContain('background:#c8102e');
+      expect(mail.html).not.toContain('linear-gradient(90deg,#0A3BFF');
+      expect(mail.html).toContain('sent through Sportexus');
+      expect(mail.fromName).toBe('Stars b Academy /b via Sportexus');
+    });
+
+    it('show the name alone without a logo, and never a link that is not an image address', async () => {
+      expect((await send('Stars')).html).not.toContain('<img');
+      expect((await send('Stars', { logoUrl: 'javascript:alert(1)' })).html).not.toContain('<img');
+    });
+
+    it('cannot add mail headers through the academy name', async () => {
+      const mail = await send('Stars\r\nBcc: x@evil.test');
+      expect(mail.fromName).toBe('Stars Bcc: x@evil.test via Sportexus');
+    });
+
+    it('account e-mails stay from the platform', async () => {
+      emailService = new EmailService(configService);
+      await emailService.sendAcademyRejected('owner@example.com', 'Owner', 'Academy A');
+      expect(emailService.getSentEmails()[0]?.html).toContain('>Sport</span>');
     });
   });
 

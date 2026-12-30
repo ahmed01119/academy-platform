@@ -1733,7 +1733,34 @@ reports each deployment on the commit, so that job was removed and the workflow 
   type is checked from the bytes; SVG is refused (it can carry scripts); 300 KB at most. Stored in PostgreSQL because the
   project has no file storage and the servers' disks are not permanent.
 - **Files:** `frontend/src/features/branding/`, `backend/src/common/academy-logo.ts`, `backend/src/modules/{tenancy,auth,platform}`.
-- **Not covered:** the player and guardian portals, e-mails and the public academy list still carry the Sportexus identity.
+- **Not covered here:** the public academy list. The portals, e-mails and colours followed in §9zw.
+
+## 9zw. The academy's identity in the portals, e-mails and colours (2026-12-30)
+
+- **Owner:** the player portal, guardian portal, e-mails and platform colours must carry the academy's identity too.
+- **Colour:** `BrandColorPicker` in the settings (owner, saved on its own) and at registration (optional): the colour read from
+  the logo in the browser, eight ready ones, any other, or back to the Sportexus colours. `academyPalette` (shared) makes a
+  readable shade for the light and the dark theme from any colour (WCAG AA, 4.5:1, on the pages and under button text).
+- **How it is applied:** `AcademyBrandProvider` sets `--ab-*` variables on `<html>` and `globals.css` maps the accents to them;
+  the values are kept in the browser and applied before the first paint, and removed at sign-out. Green for present/paid,
+  red for errors and the neutral surfaces do not change. Solid accent buttons now use `--accent-primary-fg` for their text.
+- **Portals:** menu, top bar, browser tab, QR card and colours. A guardian with children in several academies sees the
+  academy of the selected child. The guardian portal keeps its purple only for academies without a colour.
+- **E-mails:** staff invitation, new account, enrolment, payment receipt, weekly report, guardian link, join request received
+  and decided: logo, name, colour, and "<academy> via Sportexus" as the sender name (same address). Account and platform
+  e-mails (codes, password reset, applications) stay Sportexus.
+- **API (additive):** `brandColor` on `POST /auth/register`, `PATCH /tenants/profile` and the academy profile;
+  `tenantBrandColor` on memberships; `tenantLogoUrl` / `tenantBrandColor` in the portal data; `academyLogoUrl` /
+  `academyBrandColor` on the QR card.
+- **Database:** migration `20261230120000_academy_brand_color` (additive): nullable `brand_color` (`#rrggbb`, CHECK) on `tenants`
+  and `academy_applications`, INSERT grant on the latter's new column (security catalogue check 08 updated to match), and the
+  definer function `academy_brand(uuid)` for e-mails sent without an academy context.
+- **Fixed on the way:** `a { color: inherit }` sat outside the CSS layers and beat every text colour class on links (dark text on
+  blue link buttons); it is now in the base layer. The browser tab went back to "SPORTEXUS" after a reload.
+- **Known limits:** Outlook on Windows does not show WebP logos (the name is always written under it); the installed app's icon
+  and name on the phone stay Sportexus.
+- **Found, not changed:** a player whose QR card staff never opened does not see it in the portal: `GET /portal/player/qr-card`
+  tries to create it, but RLS lets a portal user only read `players` (404). It appears once staff open the card.
 
 ## 10. Backend requirements (recorded by owner decisions)
 

@@ -86,7 +86,7 @@ export default function PlayerDevelopmentProfilePage() {
           </p>
           <Link
             href="/evaluations"
-            className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-sm font-semibold text-white"
+            className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-sm font-semibold text-(--accent-primary-fg)"
           >
             {locale === 'en' ? 'Back to Evaluations' : 'العودة لمركز التقييمات'}
           </Link>

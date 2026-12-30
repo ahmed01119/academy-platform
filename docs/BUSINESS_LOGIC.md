@@ -505,6 +505,11 @@ Whoever creates an account for someone else types (or generates) its first passw
 - **Logo** (owner request 2026-12-30): optional at registration, added or changed later in the settings by the owner. PNG, JPEG
   or WebP up to 300 KB. It moves from the application to the academy on approval. Everyone working in the academy sees its
   logo and name instead of the Sportexus brand. Logo images are public to anyone who has their (random) address.
+- **Colour** (owner request 2026-12-30): optional, chosen by the owner at registration or in the settings (`tenant.update`). It
+  replaces the platform's accents for the academy's staff, players and guardians; colours with a meaning (green for present and
+  paid, red for errors) never change. Shades that would be hard to read are adjusted automatically. No colour: Sportexus colours.
+- **E-mails about an academy** (invitations, accounts, enrolment, receipts, weekly report, join requests) carry its logo, name
+  and colour and are signed "<academy> via Sportexus". Platform and account-security e-mails stay Sportexus.
 
 ### 2.12 Platform governance
 

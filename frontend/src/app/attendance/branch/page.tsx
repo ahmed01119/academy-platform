@@ -611,7 +611,7 @@ export default function QuickBranchAttendancePage() {
                   setIsNewPlayerFeeOpen(false);
                   setIsAddOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
               >
                 <UserPlus className="h-4 w-4" />
                 {isAr ? 'لاعب جديد' : 'New player'}
@@ -683,7 +683,7 @@ export default function QuickBranchAttendancePage() {
                 type="button"
                 id="btn-quick-next-session"
                 onClick={startNewSession}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110 cursor-pointer"
               >
                 <CirclePlus className="h-4 w-4" />
                 {isAr ? 'ابدأ حصة جديدة' : 'Start a new session'}
@@ -809,7 +809,7 @@ export default function QuickBranchAttendancePage() {
                 onClick={() => setGroupFilter(g.id)}
                 className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   groupFilter === g.id
-                    ? 'border-(--accent-primary) bg-(--accent-primary) text-white'
+                    ? 'border-(--accent-primary) bg-(--accent-primary) text-(--accent-primary-fg)'
                     : 'border-(--border-subtle) bg-(--bg-surface-subtle) text-(--text-main) hover:border-(--accent-primary)'
                 }`}
               >

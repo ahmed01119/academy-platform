@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useLocale } from '@/contexts/locale-context';
+import { portalHome, useAcademyIdentity } from '@/features/branding/brand-context';
 import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { ThemeToggle } from '../ThemeToggle';
 import { LocaleToggle } from '../LocaleToggle';
@@ -44,6 +45,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
   const pathname = usePathname();
   const router = useRouter();
   const { user, activeTenant, logout } = useAuth();
+  const academy = useAcademyIdentity();
   const { t, locale, isRtl } = useLocale();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   // Quick attendance is one tap away on every page for everyone who takes attendance (owner request 2026-12-28).
@@ -252,13 +254,13 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
           </button>
 
           {/* On phones the menu is closed, so the academy's logo stays in sight here. */}
-          {activeTenant && (
+          {academy && (
             <Link
-              href="/dashboard"
-              aria-label={activeTenant.tenantName}
+              href={portalHome(academy.portal)}
+              aria-label={academy.name}
               className="shrink-0 sm:hidden max-[379px]:hidden"
             >
-              <AcademyMark name={activeTenant.tenantName} logoUrl={activeTenant.tenantLogoUrl} />
+              <AcademyMark name={academy.name} logoUrl={academy.logoUrl} />
             </Link>
           )}
 
@@ -327,7 +329,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
           <button
             type="button"
             onClick={() => setIsCommandPaletteOpen(true)}
-            className="hidden md:flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-(--text-muted) hover:border-emerald-500/50 hover:text-(--text-main) transition-all shadow-sm"
+            className="hidden md:flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-(--text-muted) hover:border-(--accent-primary)/50 hover:text-(--text-main) transition-all shadow-sm"
           >
             <Search className="h-3.5 w-3.5" />
             <span className="text-[11px]">{t('common.searchPlaceholder', 'بحث سريع...')}</span>
@@ -343,7 +345,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
               onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
               aria-expanded={isNotificationsOpen}
               aria-haspopup="true"
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] text-(--text-muted) hover:border-emerald-500/50 hover:text-(--text-main) transition-colors shadow-sm"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] text-(--text-muted) hover:border-(--accent-primary)/50 hover:text-(--text-main) transition-colors shadow-sm"
               aria-label={t('common.notifications', 'الإشعارات')}
             >
               <Bell className="h-4 w-4" />
@@ -443,9 +445,9 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
               <button
                 type="button"
                 onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-1.5 ps-2 text-xs text-(--text-main) hover:border-emerald-500/50 transition-all shadow-sm"
+                className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-1.5 ps-2 text-xs text-(--text-main) hover:border-(--accent-primary)/50 transition-all shadow-sm"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-linear-to-tr from-emerald-600 to-teal-600 text-[11px] font-bold text-white shadow-inner">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-linear-to-tr from-(--brand-mark-from) to-(--brand-mark-to) text-[11px] font-bold text-white shadow-inner">
                   {user.name.slice(0, 2).toUpperCase()}
                 </div>
                 <div className="hidden sm:flex flex-col text-start">
@@ -513,7 +515,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
               </Link>
               <Link
                 href="/register"
-                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[var(--accent-primary)] to-emerald-500 px-3 py-1.5 text-xs font-bold text-emerald-950 shadow-md shadow-emerald-500/20 hover:brightness-110 transition-all"
+                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-3 py-1.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>{t('common.register', 'تسجيل جديد')}</span>

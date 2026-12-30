@@ -246,7 +246,7 @@ function EvaluationsCenterContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab('new-eval')}
-                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-semibold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-semibold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
               >
                 <PlusCircle className="h-4 w-4" />
                 <span>{ar ? 'تقييم لاعب جديد' : 'New Evaluation'}</span>
@@ -816,7 +816,7 @@ function EvaluationsCenterContent() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="rounded-xl bg-(--accent-primary) px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:brightness-110 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="rounded-xl bg-(--accent-primary) px-6 py-2.5 text-sm font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {isSubmitting ? (
                       <>

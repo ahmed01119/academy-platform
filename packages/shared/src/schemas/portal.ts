@@ -51,6 +51,9 @@ export const PlayerPortalProfileSchema = z.object({
   tenantId: z.string().uuid(),
   tenantName: z.string(),
   tenantSlug: z.string(),
+  /** The academy's logo and colour: the portal carries them. */
+  tenantLogoUrl: z.string().nullable().optional(),
+  tenantBrandColor: z.string().nullable().optional(),
   firstName: z.string(),
   lastName: z.string(),
   gender: z.string(),
@@ -90,6 +93,9 @@ export const GuardianChildSummarySchema = z.object({
   tenantId: z.string().uuid(),
   tenantName: z.string(),
   tenantSlug: z.string(),
+  /** The academy's logo and colour: the portal carries them. */
+  tenantLogoUrl: z.string().nullable().optional(),
+  tenantBrandColor: z.string().nullable().optional(),
   firstName: z.string(),
   lastName: z.string(),
   relationship: z.string(),

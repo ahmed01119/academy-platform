@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SportCodeSchema } from '../constants/sports';
+import { AcademyBrandColorSchema } from './academy-brand';
 import { AcademyLogoDataUrlSchema } from './academy-logo';
 import { ActiveTenantRoleSchema, TenantRoleSchema } from '../constants/roles-permissions';
 
@@ -72,6 +73,8 @@ export const RegisterRequestSchema = z.object({
   sport: SportCodeSchema.default('FOOTBALL'),
   /** The academy's logo (optional; it can be added later in the settings). */
   logo: AcademyLogoDataUrlSchema.optional(),
+  /** The academy's colour (optional; it can be chosen later in the settings). */
+  brandColor: AcademyBrandColorSchema.optional(),
   /** Proof that `email` was confirmed with a code (POST /auth/email-code/verify). */
   emailProof: EmailProofSchema,
 });
@@ -225,6 +228,8 @@ export const TenantMembershipSummarySchema = z.object({
   tenantCurrency: z.string().length(3).optional(),
   /** The academy's logo, shown with its name across the app. */
   tenantLogoUrl: z.string().nullable().optional(),
+  /** The academy's colour (`#rrggbb`); none: the platform's colours. */
+  tenantBrandColor: z.string().nullable().optional(),
   role: TenantRoleSchema,
   status: z.enum(['INVITED', 'ACTIVE', 'SUSPENDED', 'REVOKED']),
   branchId: z.string().uuid().nullable().optional(),

@@ -358,7 +358,7 @@ export function ServiceWorkerRegistrar() {
           <button
             type="button"
             disabled={isUpdating}
-            className="rounded-xl bg-(--accent-primary) px-4 py-1.5 text-xs font-semibold text-white shadow-md hover:opacity-90 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+            className="rounded-xl bg-(--accent-primary) px-4 py-1.5 text-xs font-semibold text-(--accent-primary-fg) shadow-md hover:opacity-90 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
             onClick={() => void handleApplyUpdate()}
           >
             {isUpdating && (

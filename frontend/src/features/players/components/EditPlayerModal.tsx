@@ -103,7 +103,7 @@ export function EditPlayerModal({ edit, canViewSensitive, isAr }: EditPlayerModa
               type="submit"
               id="btn-confirm-update-player"
               disabled={edit.isSubmitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-white px-5 py-2 text-xs font-semibold shadow hover:brightness-110 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-5 py-2 text-xs font-semibold shadow hover:brightness-110 disabled:opacity-50 cursor-pointer"
             >
               <Save aria-hidden="true" className="h-4 w-4" />
               <span>

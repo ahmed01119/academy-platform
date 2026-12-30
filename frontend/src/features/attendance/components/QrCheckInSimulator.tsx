@@ -104,7 +104,7 @@ export function QrCheckInSimulator({
           id="btn-simulate-qr-checkin"
           disabled={!token || !isTokenValid}
           onClick={handleSimulate}
-          className="rounded-xl bg-(--accent-primary) px-3.5 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+          className="rounded-xl bg-(--accent-primary) px-3.5 py-2 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110 disabled:opacity-50"
         >
           {locale === 'en' ? 'Check In' : 'تسجيل بالرمز'}
         </button>

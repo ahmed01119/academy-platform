@@ -148,7 +148,7 @@ function PaymentResult() {
       )}
       <Link
         href={home}
-        className="inline-flex items-center justify-center rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-xs font-bold text-white hover:brightness-110"
+        className="inline-flex items-center justify-center rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110"
       >
         {ar ? 'العودة إلى حسابي' : 'Back to my account'}
       </Link>

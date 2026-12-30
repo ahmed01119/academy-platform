@@ -329,6 +329,8 @@ model Tenant {
   email                String?
   address              String?
   logoUrl              String?      @map("logo_url")
+  /// The academy's colour, #rrggbb in lower case (CHECK tenants_brand_color_hex); null = the platform's colours.
+  brandColor           String?      @map("brand_color")
   latenessGraceMinutes Int          @default(15) @map("lateness_grace_minutes")
   createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1176,6 +1178,8 @@ model AcademyApplication {
   academySlug         String            @map("academy_slug")
   sport               SportCode         @default(FOOTBALL)
   city                String?
+  /// The colour chosen at registration; it becomes the academy's on approval.
+  brandColor          String?           @map("brand_color")
   contactPhone        String?           @map("contact_phone")
   contactEmail        String            @map("contact_email")
   notes               String?
@@ -1190,8 +1194,8 @@ model AcademyApplication {
   createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  applicant  User  @relation("AcademyApplicant", fields: [applicantUserId], references: [id], onDelete: Cascade)
-  reviewedBy User? @relation("AcademyApplicationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  applicant  User         @relation("AcademyApplicant", fields: [applicantUserId], references: [id], onDelete: Cascade)
+  reviewedBy User?        @relation("AcademyApplicationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
   logo       AcademyLogo?
 
   @@index([status, createdAt])

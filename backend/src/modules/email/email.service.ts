@@ -3,7 +3,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
-import type { AcademyReport } from '@academy/shared';
+import { academyPalette, type AcademyReport } from '@academy/shared';
+import type { AcademyBrand } from '../../common/academy-brand';
 import { GmailApiSender } from './gmail-api';
 
 /** Where e-mail goes: an HTTPS API (Gmail, Resend, Brevo), an SMTP server, or the in-memory dev log. */
@@ -61,6 +62,21 @@ export interface EmailSystemStatus {
 export function accountSignInUrl(appPublicUrl: string, email: string, password: string): string {
   const fragment = new URLSearchParams({ email, password }).toString();
   return `${appPublicUrl.replace(/\/+$/, '')}/login#${fragment}`;
+}
+
+/** The academy an e-mail is sent for. */
+export interface EmailAcademy extends AcademyBrand {
+  name: string;
+}
+
+/** Only the logo and colour of whatever row the caller holds. */
+function academyIdentity(brand: AcademyBrand | null | undefined): AcademyBrand {
+  return { logoUrl: brand?.logoUrl, brandColor: brand?.brandColor };
+}
+
+/** An RFC 5322 quoted display name: an academy's name may hold commas, dots or brackets. */
+function quoteDisplayName(name: string): string {
+  return `"${name.replace(/[\p{Cc}"\\]/gu, ' ').trim()}"`;
 }
 
 export function escapeHtml(unsafe: unknown): string {
@@ -255,7 +271,7 @@ export class EmailService {
    */
   private async sendViaBrevo(
     to: string,
-    message: { subject: string; html: string; text: string },
+    message: { fromName: string; subject: string; html: string; text: string },
   ): Promise<string | undefined> {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -266,7 +282,7 @@ export class EmailService {
         Accept: 'application/json',
       },
       body: JSON.stringify({
-        sender: { name: this.fromName, email: this.fromEmail },
+        sender: { name: message.fromName, email: this.fromEmail },
         to: [{ email: to }],
         subject: message.subject,
         htmlContent: message.html,
@@ -316,7 +332,10 @@ export class EmailService {
     forceSend?: boolean;
     /** The message carries a secret (a first password): its body and link are never kept in the sent-mail buffer. */
     sensitive?: boolean;
+    /** The sender's name shown in the inbox; the platform's own when absent. */
+    fromName?: string;
   }): Promise<SendEmailResult> {
+    const fromName = options.fromName ?? this.fromName;
     const normalizedTo = options.to.trim().toLowerCase();
     const idemKey =
       options.idempotencyKey ||
@@ -358,7 +377,7 @@ export class EmailService {
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-              from: `${this.fromName} <${this.fromEmail}>`,
+              from: `${quoteDisplayName(fromName)} <${this.fromEmail}>`,
               to: [normalizedTo],
               subject: options.subject,
               html: options.html,
@@ -384,7 +403,7 @@ export class EmailService {
                   'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-                  from: `${this.fromName} <onboarding@resend.dev>`,
+                  from: `${quoteDisplayName(fromName)} <onboarding@resend.dev>`,
                   to: [normalizedTo],
                   subject: options.subject,
                   html: options.html,
@@ -409,7 +428,7 @@ export class EmailService {
         } else if (provider === 'gmail' && this.gmailSender) {
           messageId = await this.gmailSender.send({
             fromEmail: this.fromEmail,
-            fromName: this.fromName,
+            fromName,
             to: normalizedTo,
             subject: options.subject,
             html: options.html,
@@ -418,12 +437,12 @@ export class EmailService {
           delivered = true;
           status = 'SENT';
         } else if (provider === 'brevo' && this.brevoApiKey) {
-          messageId = await this.sendViaBrevo(normalizedTo, options);
+          messageId = await this.sendViaBrevo(normalizedTo, { ...options, fromName });
           delivered = true;
           status = 'SENT';
         } else if (provider === 'smtp' && this.smtpTransporter) {
           const info = await this.smtpTransporter.sendMail({
-            from: `"${this.fromName}" <${this.fromEmail}>`,
+            from: { name: fromName, address: this.fromEmail },
             to: normalizedTo,
             subject: options.subject,
             html: options.html,
@@ -1013,31 +1032,34 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
     requesterName: string;
     guardianName: string;
     academyName: string;
+    brand?: AcademyBrand | null;
     approvalUrl: string;
     expiresInDays: number;
     locale?: 'ar' | 'en';
   }): Promise<SendEmailResult> {
     const locale = options.locale ?? this.emailLocale;
     const isAr = locale === 'ar';
+    const academy = { name: options.academyName, ...academyIdentity(options.brand) };
     const player = escapeHtml(options.playerFirstName);
     const requester = escapeHtml(options.requesterName);
     const guardian = escapeHtml(options.guardianName);
-    const academy = escapeHtml(options.academyName);
+    const safeAcademy = escapeHtml(options.academyName);
 
     const subject = isAr
       ? `طلب ربط حساب ولي أمر — ${options.academyName}`
       : `Guardian account link request — ${options.academyName}`;
     const html = this.renderBaseTemplate({
+      academy,
       locale,
       preheader: isAr ? 'هل هذا ولي أمرك؟' : 'Is this your guardian?',
       title: isAr ? 'طلب ربط حساب ولي أمر' : 'Guardian link request',
       greeting: isAr ? `مرحباً ${player}،` : `Hello ${player},`,
       bodyHtml: isAr
-        ? `<p>صاحب الحساب <strong>${requester}</strong> يطلب ربط حسابه بملفك في <strong>${academy}</strong> كولي أمر، ليتابع حصصك وحضورك ومستواك.</p>
+        ? `<p>صاحب الحساب <strong>${requester}</strong> يطلب ربط حسابه بملفك في <strong>${safeAcademy}</strong> كولي أمر، ليتابع حصصك وحضورك ومستواك.</p>
            ${this.calloutHtml('info', 'ولي الأمر المسجّل لدى الأكاديمية', guardian)}
            <p>إذا كان هذا ولي أمرك اضغط الزر ووافق. إن لم تعرفه، ارفض الطلب أو تجاهل الرسالة؛ لن يُربط أي حساب بدون موافقتك.</p>
            <p style="color: #64748b; font-size: 13px;">الرابط صالح لمدة ${options.expiresInDays} أيام.</p>`
-        : `<p>The account <strong>${requester}</strong> asks to be linked to your profile at <strong>${academy}</strong> as your guardian, to follow your sessions, attendance and progress.</p>
+        : `<p>The account <strong>${requester}</strong> asks to be linked to your profile at <strong>${safeAcademy}</strong> as your guardian, to follow your sessions, attendance and progress.</p>
            ${this.calloutHtml('info', 'Guardian registered by the academy', guardian)}
            <p>If this is your guardian, press the button and approve. If you do not know them, decline or ignore this e-mail; no account is linked without your approval.</p>
            <p style="color: #64748b; font-size: 13px;">The link is valid for ${options.expiresInDays} days.</p>`,
@@ -1051,6 +1073,7 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
       : `${options.requesterName} asks to be linked to your profile at ${options.academyName} as your guardian. Approve or decline: ${options.approvalUrl}`;
 
     return this.sendEmailDetailed({
+      fromName: this.academySenderName(academy.name, isAr),
       to: options.to,
       subject,
       html,
@@ -1139,6 +1162,7 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
     to: string;
     recipientName?: string;
     academyName: string;
+    brand?: AcademyBrand | null;
     role: string;
     activationUrl: string;
     invitedByName?: string;
@@ -1147,6 +1171,7 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
   }): Promise<SendEmailResult> {
     const locale = options.locale ?? this.emailLocale;
     const isAr = locale === 'ar';
+    const academy = { name: options.academyName, ...academyIdentity(options.brand) };
     const displayName = options.recipientName || (isAr ? 'عزيزنا العضو' : 'Valued Colleague');
     const safeDisplayName = escapeHtml(displayName);
     const safeAcademy = escapeHtml(options.academyName);
@@ -1170,8 +1195,8 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
       : roleNameEnMap[options.role] || options.role;
 
     const subject = isAr
-      ? `دعوة للانضمام إلى فريق عمل أكاديمية "${options.academyName}" — سبورتكسس`
-      : `Invitation to join ${options.academyName} staff — Sportexus`;
+      ? `دعوة للانضمام إلى فريق عمل أكاديمية "${options.academyName}"`
+      : `Invitation to join ${options.academyName} staff`;
 
     const branchTextAr = safeBranch ? ` في فرع: <strong>${safeBranch}</strong>` : '';
     const branchTextEn = safeBranch ? ` at branch: <strong>${safeBranch}</strong>` : '';
@@ -1182,6 +1207,7 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
     const inviterTextEn = safeInviter ? `Invited by: <strong>${safeInviter}</strong>.` : '';
 
     const html = this.renderBaseTemplate({
+      academy,
       locale,
       preheader: isAr
         ? `تمت دعوتك للانضمام إلى فريق عمل أكاديمية ${options.academyName}.`
@@ -1206,6 +1232,7 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
       : `Hello ${displayName}, you are invited as ${roleLabel} at ${options.academyName}. Activation link: ${options.activationUrl}`;
 
     return this.sendEmailDetailed({
+      fromName: this.academySenderName(academy.name, isAr),
       to: options.to,
       subject,
       html,
@@ -1227,11 +1254,15 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
     /** OWNER, MANAGER, COACH, PLAYER, GUARDIAN, SUPER_ADMIN or PLATFORM_CO_OWNER. */
     role: string;
     academyName?: string;
+    brand?: AcademyBrand | null;
     createdByName?: string;
     locale?: 'ar' | 'en';
   }): Promise<SendEmailResult> {
     const locale = options.locale ?? this.emailLocale;
     const isAr = locale === 'ar';
+    const academy = options.academyName
+      ? { name: options.academyName, ...academyIdentity(options.brand) }
+      : undefined;
     const email = options.to.trim().toLowerCase();
     const signInUrl = accountSignInUrl(this.appPublicUrl, email, options.password);
 
@@ -1275,10 +1306,11 @@ ${isAr ? 'للرد:' : 'Answer here:'} ${replyUrl}`
       </table>`;
 
     const subject = isAr
-      ? `تم إنشاء حسابك على سبورتكسس — ${roleAr[options.role] ?? options.role}`
-      : `Your Sportexus account is ready — ${roleEn[options.role] ?? options.role}`;
+      ? `تم إنشاء حسابك على ${options.academyName ?? 'سبورتكسس'} — ${roleAr[options.role] ?? options.role}`
+      : `Your ${options.academyName ?? 'Sportexus'} account is ready — ${roleEn[options.role] ?? options.role}`;
 
     const html = this.renderBaseTemplate({
+      academy,
       locale,
       preheader: isAr
         ? 'بيانات الدخول إلى حسابك الجديد.'
@@ -1313,6 +1345,7 @@ Sign in: ${loginPage}
 You must change the password at your first sign-in.`;
 
     return this.sendEmailDetailed({
+      fromName: this.academySenderName(academy?.name, isAr),
       to: email,
       subject,
       html,
@@ -1330,12 +1363,14 @@ You must change the password at your first sign-in.`;
     guardianName: string;
     playerName: string;
     academyName: string;
+    brand?: AcademyBrand | null;
     branchName: string;
     sport: string;
     locale?: 'ar' | 'en';
   }): Promise<SendEmailResult> {
     const locale = options.locale ?? this.emailLocale;
     const isAr = locale === 'ar';
+    const academy = { name: options.academyName, ...academyIdentity(options.brand) };
     const safeGuardian = escapeHtml(options.guardianName);
     const safePlayer = escapeHtml(options.playerName);
     const safeAcademy = escapeHtml(options.academyName);
@@ -1349,6 +1384,7 @@ You must change the password at your first sign-in.`;
     const portalUrl = `${this.appPublicUrl}/portal`;
 
     const html = this.renderBaseTemplate({
+      academy,
       locale,
       preheader: isAr
         ? `تم تسجيل ${options.playerName} في أكاديمية ${options.academyName} بنجاح.`
@@ -1367,7 +1403,7 @@ You must change the password at your first sign-in.`;
              <div><strong>Branch:</strong> ${safeBranch}</div>
              <div><strong>Sport:</strong> ${safeSport}</div>
            </div>
-           <p>You can track attendance, training schedules, and subscription invoices via the Sportexus Portal.</p>`,
+           <p>You can track attendance, training schedules, and subscription invoices via the portal.</p>`,
       actionButton: {
         label: isAr ? 'الدخول إلى بوابة اللاعبين' : 'Open Player Portal',
         url: portalUrl,
@@ -1378,7 +1414,14 @@ You must change the password at your first sign-in.`;
       ? `مرحباً ${options.guardianName}، تم تسجيل ${options.playerName} في ${options.academyName} (فرع ${options.branchName}). البوابة: ${portalUrl}`
       : `Hello ${options.guardianName}, ${options.playerName} is registered at ${options.academyName} (${options.branchName}). Portal: ${portalUrl}`;
 
-    return this.sendEmailDetailed({ to: options.to, subject, html, text, actionUrl: portalUrl });
+    return this.sendEmailDetailed({
+      to: options.to,
+      fromName: this.academySenderName(academy.name, isAr),
+      subject,
+      html,
+      text,
+      actionUrl: portalUrl,
+    });
   }
 
   /**
@@ -1388,6 +1431,7 @@ You must change the password at your first sign-in.`;
     to: string;
     recipientName: string;
     academyName: string;
+    brand?: AcademyBrand | null;
     receiptNumber: string;
     amount: number;
     currency: string;
@@ -1398,6 +1442,7 @@ You must change the password at your first sign-in.`;
   }): Promise<SendEmailResult> {
     const locale = options.locale ?? this.emailLocale;
     const isAr = locale === 'ar';
+    const academy = { name: options.academyName, ...academyIdentity(options.brand) };
     const safeRecipient = escapeHtml(options.recipientName);
     const safeAcademy = escapeHtml(options.academyName);
     const safeReceipt = escapeHtml(options.receiptNumber);
@@ -1418,6 +1463,7 @@ You must change the password at your first sign-in.`;
       : `Payment Receipt #${options.receiptNumber} — ${options.academyName}`;
 
     const html = this.renderBaseTemplate({
+      academy,
       locale,
       preheader: isAr
         ? `إيصال سداد بمبلغ ${safeAmount} ${safeCurrency}.`
@@ -1429,7 +1475,7 @@ You must change the password at your first sign-in.`;
            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 20px 0; font-size: 14px; line-height: 1.9;">
              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 8px;">
                <span style="color: #64748b;">رقم الإيصال:</span>
-               <strong style="color: #0A3BFF;">${safeReceipt}</strong>
+               <strong style="color: #0F172A;">${safeReceipt}</strong>
              </div>
              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 8px;">
                <span style="color: #64748b;">المبلغ المدفوع:</span>
@@ -1453,7 +1499,7 @@ You must change the password at your first sign-in.`;
            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 20px 0; font-size: 14px; line-height: 1.9;">
              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 8px;">
                <span style="color: #64748b;">Receipt #:</span>
-               <strong style="color: #0A3BFF;">${safeReceipt}</strong>
+               <strong style="color: #0F172A;">${safeReceipt}</strong>
              </div>
              <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 8px;">
                <span style="color: #64748b;">Amount Paid:</span>
@@ -1479,7 +1525,13 @@ You must change the password at your first sign-in.`;
       ? `مرحباً ${options.recipientName}، تم استلام دفعة بمبلغ ${safeAmount} ${options.currency} لصالح ${options.academyName}. رقم الإيصال: ${options.receiptNumber}`
       : `Hello ${options.recipientName}, payment received for ${safeAmount} ${options.currency} at ${options.academyName}. Receipt #: ${options.receiptNumber}`;
 
-    return this.sendEmailDetailed({ to: options.to, subject, html, text });
+    return this.sendEmailDetailed({
+      to: options.to,
+      fromName: this.academySenderName(academy.name, isAr),
+      subject,
+      html,
+      text,
+    });
   }
 
   /**
@@ -1561,11 +1613,13 @@ You must change the password at your first sign-in.`;
     to: string;
     ownerName: string;
     academyName: string;
+    brand?: AcademyBrand | null;
     report: AcademyReport;
     locale?: 'ar' | 'en';
   }): Promise<SendEmailResult> {
     const locale = options.locale ?? this.emailLocale;
     const isAr = locale === 'ar';
+    const academy = { name: options.academyName, ...academyIdentity(options.brand) };
     const { report } = options;
     const url = `${this.appPublicUrl.replace(/\/+$/, '')}/reports?period=week&date=${report.to}`;
     const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
@@ -1618,6 +1672,7 @@ You must change the password at your first sign-in.`;
       ? `تقرير الأسبوع — ${options.academyName} (${report.from} إلى ${report.to})`
       : `Weekly report — ${options.academyName} (${report.from} to ${report.to})`;
     const html = this.renderBaseTemplate({
+      academy,
       locale,
       preheader: isAr
         ? `ملخص حصص وحضور ${options.academyName} الأسبوع ده.`
@@ -1637,7 +1692,14 @@ You must change the password at your first sign-in.`;
       ? `تقرير الأسبوع لـ ${options.academyName} (${report.from} إلى ${report.to}): ${a.current.sessionsHeld} حصة، حضور ${pct(a.current.attendanceRate)}، ${a.current.activePlayers} لاعب نشط. التقرير كامل: ${url}`
       : `Weekly report for ${options.academyName} (${report.from} to ${report.to}): ${a.current.sessionsHeld} sessions, attendance ${pct(a.current.attendanceRate)}, ${a.current.activePlayers} active players. Full report: ${url}`;
 
-    return this.sendEmailDetailed({ to: options.to, subject, html, text, actionUrl: url });
+    return this.sendEmailDetailed({
+      to: options.to,
+      fromName: this.academySenderName(academy.name, isAr),
+      subject,
+      html,
+      text,
+      actionUrl: url,
+    });
   }
 
   /**
@@ -1648,18 +1710,21 @@ You must change the password at your first sign-in.`;
     applicantName: string;
     playerName: string;
     academyName: string;
+    brand?: AcademyBrand | null;
     requesterType: 'PLAYER' | 'GUARDIAN';
     locale?: 'ar' | 'en';
   }): Promise<SendEmailResult> {
     const isAr = (options.locale ?? this.emailLocale) === 'ar';
+    const academy = { name: options.academyName, ...academyIdentity(options.brand) };
     const name = escapeHtml(options.applicantName || options.playerName);
     const player = escapeHtml(options.playerName);
-    const academy = escapeHtml(options.academyName);
+    const safeAcademy = escapeHtml(options.academyName);
     const forChild = options.requesterType === 'GUARDIAN';
     const subject = isAr
-      ? `تم استلام طلب الانضمام إلى ${options.academyName} — سبورتكسس`
-      : `Join request received: ${options.academyName} — Sportexus`;
+      ? `تم استلام طلب الانضمام إلى ${options.academyName}`
+      : `Join request received: ${options.academyName}`;
     const html = this.renderBaseTemplate({
+      academy,
       locale: isAr ? 'ar' : 'en',
       preheader: isAr
         ? 'طلبك قيد المراجعة لدى الأكاديمية.'
@@ -1667,17 +1732,23 @@ You must change the password at your first sign-in.`;
       title: isAr ? 'تم استلام طلبك' : 'Request received',
       greeting: isAr ? `مرحباً ${name}،` : `Hello ${name},`,
       bodyHtml: isAr
-        ? `<p>تم استلام طلب انضمام ${forChild ? `<strong>${player}</strong>` : 'حضرتك'} إلى أكاديمية <strong>${academy}</strong> بنجاح.</p>
+        ? `<p>تم استلام طلب انضمام ${forChild ? `<strong>${player}</strong>` : 'حضرتك'} إلى أكاديمية <strong>${safeAcademy}</strong> بنجاح.</p>
            ${this.calloutHtml('info', 'الحالة', 'قيد المراجعة لدى إدارة الأكاديمية')}
            <p>سيصلك بريد إلكتروني فور اتخاذ قرار بشأن الطلب. لا يمكن تسجيل الدخول بالحساب الجديد قبل الموافقة.</p>`
-        : `<p>Your request to join <strong>${academy}</strong>${forChild ? ` for <strong>${player}</strong>` : ''} was received.</p>
+        : `<p>Your request to join <strong>${safeAcademy}</strong>${forChild ? ` for <strong>${player}</strong>` : ''} was received.</p>
            ${this.calloutHtml('info', 'Status', 'Under review by the academy')}
            <p>You will get an email as soon as the academy decides. A new account can sign in only after approval.</p>`,
     });
     const text = isAr
       ? `تم استلام طلب الانضمام إلى ${options.academyName}${forChild ? ` لـ ${options.playerName}` : ''}، وهو قيد المراجعة.`
       : `Your request to join ${options.academyName}${forChild ? ` for ${options.playerName}` : ''} was received and is under review.`;
-    return this.sendEmailDetailed({ to: options.to, subject, html, text });
+    return this.sendEmailDetailed({
+      to: options.to,
+      fromName: this.academySenderName(academy.name, isAr),
+      subject,
+      html,
+      text,
+    });
   }
 
   /**
@@ -1688,15 +1759,17 @@ You must change the password at your first sign-in.`;
     applicantName?: string | null;
     playerName: string;
     academyName: string;
+    brand?: AcademyBrand | null;
     status: 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUESTED';
     requesterType: 'PLAYER' | 'GUARDIAN';
     notes?: string | null;
     locale?: 'ar' | 'en';
   }): Promise<SendEmailResult> {
     const isAr = (options.locale ?? this.emailLocale) === 'ar';
+    const academy = { name: options.academyName, ...academyIdentity(options.brand) };
     const name = escapeHtml(options.applicantName || options.playerName);
     const player = escapeHtml(options.playerName);
-    const academy = escapeHtml(options.academyName);
+    const safeAcademy = escapeHtml(options.academyName);
     const notes = options.notes ? escapeHtml(options.notes) : '';
     const forChild = options.requesterType === 'GUARDIAN';
     const who = isAr
@@ -1718,11 +1791,11 @@ You must change the password at your first sign-in.`;
         : `Join request approved — ${options.academyName}`;
       title = isAr ? 'تمت الموافقة على طلبك 🎉' : 'Your request is approved 🎉';
       bodyHtml = isAr
-        ? `<p>يسعدنا إبلاغك بأن أكاديمية <strong>${academy}</strong> وافقت على طلب الانضمام ${who}.</p>
+        ? `<p>يسعدنا إبلاغك بأن أكاديمية <strong>${safeAcademy}</strong> وافقت على طلب الانضمام ${who}.</p>
            ${this.calloutHtml('success', 'الحالة', 'تمت الموافقة')}
            <p>يمكنك الآن تسجيل الدخول بالبريد وكلمة المرور اللذين أنشأتهما مع الطلب، ومتابعة ${forChild ? 'ابنك/ابنتك' : 'تدريبك'} من بوابة ${forChild ? 'ولي الأمر' : 'اللاعب'}.</p>
            ${notes ? this.calloutHtml('info', 'ملاحظات الأكاديمية', notes) : ''}`
-        : `<p><strong>${academy}</strong> approved your join request${who}.</p>
+        : `<p><strong>${safeAcademy}</strong> approved your join request${who}.</p>
            ${this.calloutHtml('success', 'Status', 'Approved')}
            <p>You can now sign in with the email and password you created with the request.</p>
            ${notes ? this.calloutHtml('info', 'Notes from the academy', notes) : ''}`;
@@ -1736,10 +1809,10 @@ You must change the password at your first sign-in.`;
         : `Update on your join request — ${options.academyName}`;
       title = isAr ? 'لم تتم الموافقة على الطلب' : 'Request not approved';
       bodyHtml = isAr
-        ? `<p>نأسف لإبلاغك بأن أكاديمية <strong>${academy}</strong> لم توافق على طلب الانضمام ${who}.</p>
+        ? `<p>نأسف لإبلاغك بأن أكاديمية <strong>${safeAcademy}</strong> لم توافق على طلب الانضمام ${who}.</p>
            ${this.calloutHtml('danger', 'السبب', notes || 'لم تذكر الأكاديمية سبباً.')}
            <p>للاستفسار يمكنك التواصل مع إدارة الأكاديمية مباشرة.</p>`
-        : `<p>We are sorry: <strong>${academy}</strong> did not approve your join request${who}.</p>
+        : `<p>We are sorry: <strong>${safeAcademy}</strong> did not approve your join request${who}.</p>
            ${this.calloutHtml('danger', 'Reason', notes || 'No reason was given.')}
            <p>For questions, please contact the academy directly.</p>`;
       text = isAr
@@ -1751,10 +1824,10 @@ You must change the password at your first sign-in.`;
         : `More information needed — ${options.academyName}`;
       title = isAr ? 'مطلوب معلومات إضافية' : 'More information needed';
       bodyHtml = isAr
-        ? `<p>تحتاج أكاديمية <strong>${academy}</strong> إلى معلومات إضافية لاستكمال طلب الانضمام ${who}.</p>
+        ? `<p>تحتاج أكاديمية <strong>${safeAcademy}</strong> إلى معلومات إضافية لاستكمال طلب الانضمام ${who}.</p>
            ${this.calloutHtml('warning', 'المطلوب', notes || 'يرجى التواصل مع الأكاديمية.')}
            <p>يرجى التواصل مع إدارة الأكاديمية لاستكمال الطلب.</p>`
-        : `<p><strong>${academy}</strong> needs more information to complete your join request${who}.</p>
+        : `<p><strong>${safeAcademy}</strong> needs more information to complete your join request${who}.</p>
            ${this.calloutHtml('warning', 'Needed', notes || 'Please contact the academy.')}
            <p>Please contact the academy to complete the request.</p>`;
       text = isAr
@@ -1762,6 +1835,7 @@ You must change the password at your first sign-in.`;
         : `${options.academyName} needs more information for your join request.${options.notes ? ` Needed: ${options.notes}` : ''}`;
     }
     const html = this.renderBaseTemplate({
+      academy,
       locale: isAr ? 'ar' : 'en',
       preheader: title,
       title,
@@ -1770,12 +1844,38 @@ You must change the password at your first sign-in.`;
       actionButton,
     });
     return this.sendEmailDetailed({
+      fromName: this.academySenderName(academy.name, isAr),
       to: options.to,
       subject,
       html,
       text,
       actionUrl: actionButton?.url,
     });
+  }
+
+  /** "Stars Academy via Sportexus": the reader sees who writes, and that the address is the platform's. */
+  private academySenderName(academyName: string | undefined, isAr: boolean): string | undefined {
+    const name = academyName
+      ?.replace(/[\p{Cc}"<>\\]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!name) return undefined;
+    return isAr ? `${name} عبر سبورتكسس` : `${name} via Sportexus`;
+  }
+
+  /** The top of an academy's e-mail: its logo (when it has one) and its name. */
+  private academyHeaderHtml(academy: EmailAcademy, font: string, dir: 'rtl' | 'ltr'): string {
+    const name = escapeHtml(academy.name);
+    // Mail apps need a full address. A logo kept elsewhere (an old https link) is used as it is.
+    const logoSrc = academy.logoUrl?.startsWith('/')
+      ? `${this.appPublicUrl.replace(/\/+$/, '')}${academy.logoUrl}`
+      : /^https:\/\//i.test(academy.logoUrl ?? '')
+        ? academy.logoUrl
+        : null;
+    const logo = logoSrc
+      ? `<div style="margin-bottom:12px;"><img src="${escapeHtml(logoSrc)}" alt="" height="72" style="height:72px;width:auto;max-width:200px;background:#ffffff;border-radius:14px;"></div>`
+      : '';
+    return `${logo}<div dir="${dir}" class="sx-strong" style="font-family:${font};font-size:24px;font-weight:800;line-height:1.3;color:#0F172A;">${name}</div>`;
   }
 
   /** A coloured note box in the platform's status colours (values must already be escaped). */
@@ -1805,6 +1905,8 @@ You must change the password at your first sign-in.`;
    */
   renderBaseTemplate(options: {
     locale: 'ar' | 'en';
+    /** An academy's own e-mail: its logo, name and colour lead it instead of the platform's. */
+    academy?: EmailAcademy;
     preheader: string;
     title: string;
     greeting: string;
@@ -1817,9 +1919,31 @@ You must change the password at your first sign-in.`;
     const font = isAr
       ? "Cairo, Tahoma, 'Segoe UI', Arial, sans-serif"
       : "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif";
+    const accent = options.academy?.brandColor
+      ? academyPalette(options.academy.brandColor).light
+      : undefined;
+    const solid = accent?.accent ?? '#0A3BFF';
+    const buttonGradient = accent
+      ? `linear-gradient(135deg,${accent.accent} 0%,${accent.hover} 100%)`
+      : 'linear-gradient(135deg,#0A3BFF 0%,#00C4FF 100%)';
+    const stripGradient = accent
+      ? `linear-gradient(90deg,${accent.accent} 0%,${accent.hover} 100%)`
+      : 'linear-gradient(90deg,#0A3BFF 0%,#00C4FF 60%,#22C55E 100%)';
+    const footerTitle = options.academy
+      ? escapeHtml(options.academy.name)
+      : isAr
+        ? 'سبورتكسس — منصة واحدة لكل أكاديمية'
+        : 'Sportexus — One Platform. Every Academy.';
+    const footerNote = options.academy
+      ? isAr
+        ? `رسالة آلية من ${footerTitle} عبر منصة سبورتكسس، يُرجى عدم الرد عليها.`
+        : `Automated message from ${footerTitle}, sent through Sportexus; please do not reply.`
+      : isAr
+        ? 'هذه رسالة آلية من منصة سبورتكسس، يُرجى عدم الرد عليها.'
+        : 'This is an automated message from Sportexus; please do not reply.';
     const button = options.actionButton
       ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:28px auto 8px;">
-           <tr><td align="center" bgcolor="#0A3BFF" style="border-radius:12px;background:#0A3BFF;background-image:linear-gradient(135deg,#0A3BFF 0%,#00C4FF 100%);">
+           <tr><td align="center" bgcolor="${solid}" style="border-radius:12px;background:${solid};background-image:${buttonGradient};">
              <a href="${escapeHtml(options.actionButton.url)}" target="_blank" style="display:inline-block;padding:14px 34px;font-family:${font};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px;">${escapeHtml(options.actionButton.label)}</a>
            </td></tr>
          </table>`
@@ -1840,15 +1964,17 @@ You must change the password at your first sign-in.`;
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="sx-page" style="background:#f1f5f9;">
     <tr><td align="center" style="padding:32px 12px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="${dir}" class="sx-card" style="max-width:580px;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;">
-        <tr><td style="height:6px;line-height:6px;font-size:0;background:#0A3BFF;background-image:linear-gradient(90deg,#0A3BFF 0%,#00C4FF 60%,#22C55E 100%);">&nbsp;</td></tr>
+        <tr><td style="height:6px;line-height:6px;font-size:0;background:${solid};background-image:${stripGradient};">&nbsp;</td></tr>
         <tr><td align="center" style="padding:28px 28px 8px;">
           ${
-            isAr
-              ? `<div dir="rtl" style="font-family:${font};font-size:28px;font-weight:800;line-height:1.2;">
+            options.academy
+              ? this.academyHeaderHtml(options.academy, font, dir)
+              : isAr
+                ? `<div dir="rtl" style="font-family:${font};font-size:28px;font-weight:800;line-height:1.2;">
             <span class="sx-strong" style="color:#0F172A;">سبورت</span><span style="color:#16A34A;">كسس</span>
           </div>
           <div dir="rtl" style="font-family:${font};font-size:12px;font-weight:700;color:#64748b;margin-top:6px;">منصة الأكاديميات الرياضية</div>`
-              : `<div dir="ltr" style="font-family:'Segoe UI',Arial,sans-serif;font-size:28px;font-weight:800;letter-spacing:-0.5px;line-height:1;">
+                : `<div dir="ltr" style="font-family:'Segoe UI',Arial,sans-serif;font-size:28px;font-weight:800;letter-spacing:-0.5px;line-height:1;">
             <span class="sx-strong" style="color:#0F172A;">Sport</span><span style="color:#16A34A;">exus</span>
           </div>
           <div dir="ltr" style="font-family:'Segoe UI',Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:3px;color:#64748b;margin-top:6px;">ACADEMY PLATFORM</div>`
@@ -1863,9 +1989,9 @@ You must change the password at your first sign-in.`;
           ${button}
         </td></tr>
         <tr><td align="center" class="sx-foot" style="padding:18px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-family:${font};font-size:12px;line-height:1.7;color:#64748b;">
-          <div class="sx-strong" style="font-weight:700;color:#0F172A;">${isAr ? 'سبورتكسس — منصة واحدة لكل أكاديمية' : 'Sportexus — One Platform. Every Academy.'}</div>
-          <div>${isAr ? 'هذه رسالة آلية من منصة سبورتكسس، يُرجى عدم الرد عليها.' : 'This is an automated message from Sportexus; please do not reply.'}</div>
-          <div style="margin-top:6px;"><a href="${escapeHtml(this.appPublicUrl)}" style="color:#0A3BFF;text-decoration:none;font-weight:700;">${escapeHtml(this.appPublicUrl.replace(/^https?:\/\//, ''))}</a></div>
+          <div class="sx-strong" style="font-weight:700;color:#0F172A;">${footerTitle}</div>
+          <div>${footerNote}</div>
+          <div style="margin-top:6px;"><a href="${escapeHtml(this.appPublicUrl)}" style="color:${solid};text-decoration:none;font-weight:700;">${escapeHtml(this.appPublicUrl.replace(/^https?:\/\//, ''))}</a></div>
         </td></tr>
       </table>
     </td></tr>

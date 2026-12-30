@@ -4,6 +4,7 @@ export * from './constants/sports';
 export * from './errors/app-error';
 export * from './errors/error-codes';
 export * from './schemas/academy';
+export * from './schemas/academy-brand';
 export * from './schemas/academy-logo';
 export * from './schemas/attendance';
 export * from './schemas/auth';

@@ -133,7 +133,9 @@ function ReportsContent() {
                 onClick={() => setPeriod(p)}
                 aria-pressed={period === p}
                 className={`rounded-lg px-4 py-1.5 text-xs font-bold ${
-                  period === p ? 'bg-(--accent-primary) text-white' : 'text-(--text-muted)'
+                  period === p
+                    ? 'bg-(--accent-primary) text-(--accent-primary-fg)'
+                    : 'text-(--text-muted)'
                 }`}
               >
                 {periodLabel[p]}

@@ -23,6 +23,7 @@ import {
   Target,
   QrCode,
 } from 'lucide-react';
+import { usePortalAcademy } from '@/features/branding/brand-context';
 import { PlayerQrCard } from '../../components/player-qr-card';
 import type {
   PlayerPortalProfile,
@@ -86,6 +87,9 @@ export default function PlayerPortalPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [qrCard, setQrCard] = useState<PlayerQrCardResponse | null>(null);
   const [showQrCardModal, setShowQrCardModal] = useState(false);
+
+  // The whole app carries the player's academy: menu, tab and colours.
+  usePortalAcademy(data?.profile, 'PLAYER');
 
   // Hydrate cache on client mount
   useEffect(() => {
@@ -223,7 +227,7 @@ export default function PlayerPortalPage() {
               <button
                 type="submit"
                 disabled={isClaiming}
-                className="w-full rounded-xl bg-(--accent-primary) py-3 text-sm font-bold text-white hover:brightness-110 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+                className="w-full rounded-xl bg-(--accent-primary) py-3 text-sm font-bold text-(--accent-primary-fg) hover:brightness-110 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
               >
                 {isClaiming ? (
                   <RefreshCw className="h-4 w-4 animate-spin" />
@@ -274,7 +278,7 @@ export default function PlayerPortalPage() {
                 type="button"
                 id="btn-open-player-card"
                 onClick={() => setShowQrCardModal(true)}
-                className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
               >
                 <QrCode className="h-4 w-4" />
                 <span>{ar ? 'بطاقة العضوية الذكية (QR Card)' : 'Digital QR Pass'}</span>
@@ -302,7 +306,7 @@ export default function PlayerPortalPage() {
         {/* Hero Quick KPI Card */}
         <div className="rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl bg-(--accent-primary) text-white text-xl font-black flex items-center justify-center shadow-md">
+            <div className="h-14 w-14 rounded-2xl bg-(--accent-primary) text-(--accent-primary-fg) text-xl font-black flex items-center justify-center shadow-md">
               {profile.firstName.charAt(0).toUpperCase()}
             </div>
             <div>

@@ -14,7 +14,8 @@ import {
   ShieldCheck,
   ShieldAlert,
 } from 'lucide-react';
-import type { PlayerQrCardResponse } from '@academy/shared';
+import { academyPalette, type PlayerQrCardResponse } from '@academy/shared';
+import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { apiClient, getErrorMessage } from '@/api/client';
 import { useLocale } from '@/contexts/locale-context';
 
@@ -23,6 +24,15 @@ interface PlayerQrCardProps {
   isAdmin?: boolean;
   onCardUpdated?: (newCard: PlayerQrCardResponse) => void;
   onClose?: () => void;
+}
+
+/** The card is dark in both themes, so it takes the academy colour's dark-theme shade. */
+function cardColors(brandColor: string | null | undefined): React.CSSProperties {
+  const palette = brandColor ? academyPalette(brandColor) : null;
+  return {
+    '--card-deep': palette?.light.accent ?? '#0a3bff',
+    '--card-bright': palette?.dark.accent ?? '#00d6ff',
+  } as React.CSSProperties;
 }
 
 export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: PlayerQrCardProps) {
@@ -123,7 +133,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" style={cardColors(card.academyBrandColor)}>
       {/* Status Alert Banner */}
       {statusMessage && (
         <div
@@ -146,17 +156,15 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
       <div
         ref={cardRef}
         id="printable-player-card"
-        className="relative mx-auto w-full max-w-sm overflow-hidden rounded-3xl border-2 border-[#0A3BFF]/40 bg-gradient-to-b from-[#0d1f3c] via-[#0a1628] to-[#060d1a] p-6 shadow-2xl text-white print:border-black print:bg-white print:text-black print:shadow-none"
+        className="relative mx-auto w-full max-w-sm overflow-hidden rounded-3xl border-2 border-(--card-deep)/40 bg-gradient-to-b from-[#0d1f3c] via-[#0a1628] to-[#060d1a] p-6 shadow-2xl text-white print:border-black print:bg-white print:text-black print:shadow-none"
       >
         {/* Decorative Top Accent Glow */}
-        <div className="absolute top-0 right-0 left-0 h-1.5 bg-gradient-to-r from-[#0A3BFF] via-[#0077FF] to-[#00D6FF] print:hidden" />
+        <div className="absolute top-0 right-0 left-0 h-1.5 bg-gradient-to-r from-(--card-deep) to-(--card-bright) print:hidden" />
 
         {/* Card Header: Academy Branding */}
         <div className="flex items-center justify-between border-b border-[#1e3a5f] pb-4 print:border-gray-300">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-tr from-[#0a3bff] to-[#00d6ff] text-white font-black text-lg shadow-md print:bg-gray-200">
-              🏅
-            </div>
+            <AcademyMark name={card.academyName} logoUrl={card.academyLogoUrl} />
             <div>
               <h3 className="text-sm font-extrabold tracking-tight text-white print:text-black">
                 {card.academyName}
@@ -184,7 +192,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
 
         {/* Player Profile & Details */}
         <div className="mt-5 flex items-center gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-[#0d1f3c] to-[#0a1628] border border-[#0A3BFF]/40 text-xl font-bold text-[#00D6FF] shadow-inner print:border-gray-400 print:text-black">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-[#0d1f3c] to-[#0a1628] border border-(--card-deep)/40 text-xl font-bold text-(--card-bright) shadow-inner print:border-gray-400 print:text-black">
             {card.photoUrl ? (
               // unoptimized: the photo can live on any host, and the card is printed as-is
               <Image
@@ -208,7 +216,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
               <span className="text-[10px] text-[#8ca89a] print:text-gray-600">
                 {ar ? 'رقم العضوية:' : 'Member ID:'}
               </span>
-              <span className="font-mono text-xs font-bold tracking-wider text-[#00D6FF] bg-[#0d1f3c] px-2 py-0.5 rounded border border-[#1e3a5f] print:border-gray-400 print:text-black">
+              <span className="font-mono text-xs font-bold tracking-wider text-(--card-bright) bg-[#0d1f3c] px-2 py-0.5 rounded border border-[#1e3a5f] print:border-gray-400 print:text-black">
                 {card.membershipNumber}
               </span>
             </div>
@@ -235,7 +243,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
             </div>
           ) : (
             <div className="flex h-44 w-44 items-center justify-center text-slate-400">
-              <QrCode className="h-10 w-10 animate-pulse text-[#00D6FF]" />
+              <QrCode className="h-10 w-10 animate-pulse text-(--card-bright)" />
             </div>
           )}
 
@@ -251,9 +259,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
 
         {/* Card Footer */}
         <div className="mt-5 pt-3 border-t border-[#1e3a5f] text-center text-[9px] text-[#6b8577] print:text-gray-500 print:border-gray-300">
-          {ar
-            ? 'سبورتكسس — منصة واحدة. لكل أكاديمية. • SPORTEXUS'
-            : 'SPORTEXUS — One Platform. Every Academy.'}
+          {ar ? 'يعمل على منصة سبورتكسس' : 'Powered by Sportexus'}
         </div>
       </div>
 
@@ -262,9 +268,9 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
         <button
           type="button"
           onClick={handlePrint}
-          className="flex items-center gap-2 rounded-xl bg-[#0d1f3c] border border-[#1e3a5f] px-4 py-2.5 text-xs font-bold text-white hover:border-[#00D6FF] hover:bg-[#142040] transition-colors cursor-pointer"
+          className="flex items-center gap-2 rounded-xl bg-[#0d1f3c] border border-[#1e3a5f] px-4 py-2.5 text-xs font-bold text-white hover:border-(--card-bright) hover:bg-[#142040] transition-colors cursor-pointer"
         >
-          <Printer className="h-4 w-4 text-[#00D6FF]" />
+          <Printer className="h-4 w-4 text-(--card-bright)" />
           <span>{ar ? 'طباعة البطاقة / حفظ كـ PDF' : 'Print Pass / Save as PDF'}</span>
         </button>
 
@@ -272,9 +278,9 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
           type="button"
           onClick={handleDownloadQr}
           disabled={!qrDataUrl}
-          className="flex items-center gap-2 rounded-xl bg-[#0d1f3c] border border-[#1e3a5f] px-4 py-2.5 text-xs font-bold text-white hover:border-[#00D6FF] hover:bg-[#142040] transition-colors disabled:opacity-50 cursor-pointer"
+          className="flex items-center gap-2 rounded-xl bg-[#0d1f3c] border border-[#1e3a5f] px-4 py-2.5 text-xs font-bold text-white hover:border-(--card-bright) hover:bg-[#142040] transition-colors disabled:opacity-50 cursor-pointer"
         >
-          <Download className="h-4 w-4 text-[#00D6FF]" />
+          <Download className="h-4 w-4 text-(--card-bright)" />
           <span>{ar ? 'تحميل صورة الرمز' : 'Download QR Image'}</span>
         </button>
 

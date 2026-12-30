@@ -209,7 +209,7 @@ export default function GroupsPage() {
               type="button"
               id="btn-create-group"
               onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent-primary)] to-emerald-500 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-500/20 hover:brightness-110 transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>{locale === 'ar' ? 'مجموعة تدريبية جديدة' : 'New Training Group'}</span>
@@ -289,7 +289,7 @@ export default function GroupsPage() {
               <button
                 type="submit"
                 id="btn-filter-submit"
-                className="flex-1 md:flex-initial flex items-center justify-center gap-1.5 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-white hover:brightness-110 transition-all cursor-pointer shadow-sm"
+                className="flex-1 md:flex-initial flex items-center justify-center gap-1.5 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110 transition-all cursor-pointer shadow-sm"
               >
                 <Filter className="h-3.5 w-3.5" />
                 <span>{t('common.filter')}</span>
@@ -332,7 +332,7 @@ export default function GroupsPage() {
             <button
               type="button"
               onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white hover:brightness-110 transition-all cursor-pointer mt-2"
+              className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110 transition-all cursor-pointer mt-2"
             >
               <Plus className="h-4 w-4" />
               <span>{locale === 'ar' ? 'إضافة مجموعة الآن' : 'Create Group'}</span>
@@ -689,7 +689,7 @@ export default function GroupsPage() {
                   type="submit"
                   id="btn-submit-create-group"
                   disabled={isSubmitting}
-                  className="rounded-xl bg-(--accent-primary) px-5 py-2.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50 transition-all shadow-md"
+                  className="rounded-xl bg-(--accent-primary) px-5 py-2.5 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110 disabled:opacity-50 transition-all shadow-md"
                 >
                   {isSubmitting
                     ? t('common.loading')

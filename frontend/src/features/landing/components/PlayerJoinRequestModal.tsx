@@ -236,7 +236,7 @@ export function PlayerJoinRequestModal({
                   <button
                     type="button"
                     onClick={() => onClose()}
-                    className="rounded-xl bg-(--accent-primary) px-8 py-2.5 text-xs font-bold text-white shadow-md hover:brightness-110 transition-all cursor-pointer"
+                    className="rounded-xl bg-(--accent-primary) px-8 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md hover:brightness-110 transition-all cursor-pointer"
                   >
                     {locale === 'ar' ? 'حسناً، تم' : 'Done'}
                   </button>
@@ -452,7 +452,7 @@ export function PlayerJoinRequestModal({
                   <button
                     type="submit"
                     disabled={isSubmittingJoin || !joinTenantId}
-                    className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) text-white px-6 py-2.5 text-xs font-semibold shadow-sm hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-6 py-2.5 text-xs font-semibold shadow-sm hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
                   >
                     <Save className="h-4 w-4" />
                     <span>

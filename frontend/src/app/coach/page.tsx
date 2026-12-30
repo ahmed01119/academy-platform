@@ -150,7 +150,7 @@ export default function CoachWorkspacePage() {
             <div className="flex items-center gap-3">
               <Link
                 href="/evaluations"
-                className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-[var(--accent-primary)]/20 hover:opacity-90 transition-all"
+                className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-sm font-semibold text-(--accent-primary-fg) shadow-md shadow-[var(--accent-primary)]/20 hover:opacity-90 transition-all"
               >
                 <Award className="h-4 w-4" />
                 <span>{locale === 'ar' ? 'تقييمات اللاعبين' : 'Player Evaluations'}</span>

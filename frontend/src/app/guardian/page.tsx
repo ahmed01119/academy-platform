@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { usePortalAcademy } from '@/features/branding/brand-context';
 import { PaymentDues } from '@/components/payments/PaymentDues';
 import { useAuth } from '@/contexts/auth-context';
 import { MyJoinRequests } from '@/features/portal/components/MyJoinRequests';
@@ -45,6 +46,12 @@ export default function GuardianPortalPage() {
   const [guardianData, setGuardianData] = useState<GuardianPortalData | null>(null);
   const [selectedChildId, setSelectedChildId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
+
+  // The whole app carries the academy of the child on screen: menu, tab and colours.
+  usePortalAcademy(
+    guardianData?.children.find((c) => c.playerId === selectedChildId) ?? guardianData?.children[0],
+    'GUARDIAN',
+  );
 
   // Hydrate cache on client mount
   useEffect(() => {
@@ -147,7 +154,7 @@ export default function GuardianPortalPage() {
       <AppShell>
         <div className="py-8">
           <div className="mx-auto max-w-xl rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-8 text-center space-y-6 shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-purple-500/10 border border-purple-500/30 text-purple-600 dark:text-purple-400">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-(--guardian-accent)/10 border border-(--guardian-accent)/30 text-(--guardian-accent-text)">
               <HeartHandshake className="h-8 w-8" />
             </div>
 
@@ -185,14 +192,14 @@ export default function GuardianPortalPage() {
                   placeholder="ACAD-XXXXXXXXXX"
                   value={claimTokenInput}
                   onChange={(e) => setClaimTokenInput(e.target.value)}
-                  className="w-full font-mono text-center tracking-widest text-lg font-bold rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-4 py-3 text-(--text-main) placeholder:text-(--text-muted) focus:border-purple-500 focus:outline-none"
+                  className="w-full font-mono text-center tracking-widest text-lg font-bold rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-4 py-3 text-(--text-main) placeholder:text-(--text-muted) focus:border-(--guardian-accent) focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isClaiming}
-                className="w-full rounded-xl bg-purple-600 py-3 text-sm font-bold text-white hover:bg-purple-700 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+                className="w-full rounded-xl bg-(--guardian-accent) py-3 text-sm font-bold text-(--guardian-accent-fg) hover:brightness-110 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
               >
                 {isClaiming ? (
                   <RefreshCw className="h-4 w-4 animate-spin" />
@@ -244,7 +251,7 @@ export default function GuardianPortalPage() {
             <button
               type="button"
               onClick={() => setIsClaimModalOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-purple-500/30 bg-purple-500/10 px-4 py-2 text-xs font-bold text-purple-600 dark:text-purple-300 hover:bg-purple-500/20 transition-all cursor-pointer"
+              className="flex items-center gap-2 rounded-xl border border-(--guardian-accent)/30 bg-(--guardian-accent)/10 px-4 py-2 text-xs font-bold text-(--guardian-accent-text) hover:bg-(--guardian-accent)/20 transition-all cursor-pointer"
             >
               <PlusCircle className="h-4 w-4" />
               <span>{ar ? 'ربط ابن آخر' : 'Link Another Child'}</span>
@@ -271,7 +278,7 @@ export default function GuardianPortalPage() {
                 onClick={() => setSelectedChildId(child.playerId)}
                 className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all flex-shrink-0 cursor-pointer ${
                   child.playerId === selectedChildId
-                    ? 'bg-purple-600 text-white shadow-sm'
+                    ? 'bg-(--guardian-accent) text-(--guardian-accent-fg) shadow-sm'
                     : 'bg-[var(--bg-surface)] text-(--text-muted) border border-(--border-subtle) hover:text-(--text-main)'
                 }`}
               >
@@ -289,7 +296,7 @@ export default function GuardianPortalPage() {
           {/* Child Identity Card */}
           <div className="rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-5 space-y-4 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="h-14 w-14 rounded-xl bg-purple-600 text-white flex items-center justify-center text-xl font-black shadow-md">
+              <div className="h-14 w-14 rounded-xl bg-(--guardian-accent) text-(--guardian-accent-fg) flex items-center justify-center text-xl font-black shadow-md">
                 {selectedChild.firstName.charAt(0)}
               </div>
               <div>
@@ -396,13 +403,13 @@ export default function GuardianPortalPage() {
         {/* Coach Feedback Specifically Directed to Guardian */}
         <div className="space-y-4">
           <h2 className="text-lg font-bold text-(--text-main) flex items-center gap-2">
-            <HeartHandshake className="h-5 w-5 text-purple-500" />
+            <HeartHandshake className="h-5 w-5 text-(--guardian-accent-text)" />
             <span>{ar ? 'توجيهات وملاحظات المدربين لولي الأمر' : 'Coach Guidance & Feedback'}</span>
           </h2>
 
           {childEvaluations.length === 0 ? (
             <div className="rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-8 text-center text-(--text-muted) shadow-sm">
-              <Award className="h-10 w-10 text-purple-400 mx-auto mb-2 opacity-50" />
+              <Award className="h-10 w-10 text-(--guardian-accent-text) mx-auto mb-2 opacity-50" />
               <div className="font-semibold text-(--text-main)">
                 {ar ? 'لا توجد ملاحظات منشورة حتى الآن' : 'No Feedback Published Yet'}
               </div>
@@ -417,7 +424,7 @@ export default function GuardianPortalPage() {
               {childEvaluations.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-5 space-y-4 hover:border-purple-500/30 transition-colors shadow-sm"
+                  className="rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-5 space-y-4 hover:border-(--guardian-accent)/30 transition-colors shadow-sm"
                 >
                   <div className="flex items-center justify-between border-b border-(--border-subtle) pb-3">
                     <div>
@@ -441,7 +448,7 @@ export default function GuardianPortalPage() {
                   </div>
 
                   {item.guardianFeedback && (
-                    <div className="rounded-lg bg-purple-500/10 border border-purple-500/20 p-3.5 text-xs text-purple-900 dark:text-purple-200">
+                    <div className="rounded-lg bg-(--guardian-accent)/10 border border-(--guardian-accent)/20 p-3.5 text-xs text-(--text-main)">
                       <span className="font-bold block mb-1">
                         {ar ? 'رسالة المدرب لولي الأمر:' : 'Note for Parent:'}
                       </span>
@@ -496,7 +503,7 @@ export default function GuardianPortalPage() {
           <div className="w-full max-w-md rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-(--border-subtle) pb-3">
               <h3 className="font-bold text-sm text-(--text-main) flex items-center gap-2">
-                <PlusCircle className="h-4 w-4 text-purple-500" />
+                <PlusCircle className="h-4 w-4 text-(--guardian-accent-text)" />
                 <span>{ar ? 'ربط ابن إضافي بالحساب' : 'Link Additional Child Profile'}</span>
               </h3>
               <button
@@ -534,7 +541,7 @@ export default function GuardianPortalPage() {
                   placeholder="ACAD-XXXXXXXXXX"
                   value={claimTokenInput}
                   onChange={(e) => setClaimTokenInput(e.target.value)}
-                  className="w-full font-mono text-center tracking-widest text-base font-bold rounded-xl border border-(--border-subtle) bg-(--bg-base) px-4 py-2.5 text-(--text-main) placeholder:text-(--text-muted) focus:border-purple-500 focus:outline-none"
+                  className="w-full font-mono text-center tracking-widest text-base font-bold rounded-xl border border-(--border-subtle) bg-(--bg-base) px-4 py-2.5 text-(--text-main) placeholder:text-(--text-muted) focus:border-(--guardian-accent) focus:outline-none"
                 />
               </div>
 
@@ -552,7 +559,7 @@ export default function GuardianPortalPage() {
                 <button
                   type="submit"
                   disabled={isClaiming || !claimTokenInput.trim()}
-                  className="rounded-xl bg-purple-600 px-5 py-2 text-xs font-bold text-white hover:bg-purple-700 transition-colors disabled:opacity-50 cursor-pointer"
+                  className="rounded-xl bg-(--guardian-accent) px-5 py-2 text-xs font-bold text-(--guardian-accent-fg) hover:brightness-110 transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {isClaiming
                     ? ar

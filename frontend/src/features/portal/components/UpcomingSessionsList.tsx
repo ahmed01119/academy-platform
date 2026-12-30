@@ -31,7 +31,7 @@ export function UpcomingSessionsList({
   return (
     <div className="space-y-3">
       <h2 className="text-lg font-bold text-(--text-main) flex items-center gap-2">
-        <CalendarClock className="h-5 w-5 text-purple-500" aria-hidden="true" />
+        <CalendarClock className="h-5 w-5 text-(--accent-primary)" aria-hidden="true" />
         <span>{ar ? 'الحصص القادمة' : 'Upcoming sessions'}</span>
       </h2>
       {sessions.length === 0 ? (

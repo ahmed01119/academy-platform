@@ -470,7 +470,7 @@ function QuickAttendanceContent() {
                     onClick={() => setStatusFilter(st)}
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${
                       statusFilter === st
-                        ? 'bg-(--accent-primary) text-white shadow-sm'
+                        ? 'bg-(--accent-primary) text-(--accent-primary-fg) shadow-sm'
                         : 'text-(--text-muted) hover:text-(--text-main)'
                     }`}
                   >

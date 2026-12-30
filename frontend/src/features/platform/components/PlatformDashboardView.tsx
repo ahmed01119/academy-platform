@@ -236,7 +236,7 @@ export function PlatformDashboardView({ locale }: PlatformDashboardViewProps) {
                     type="button"
                     onClick={() => void openAcademy(a)}
                     disabled={opening === a.id}
-                    className="shrink-0 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                    className="shrink-0 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-(--accent-primary-fg) disabled:opacity-60"
                   >
                     {isAr ? 'فتح' : 'Open'}
                   </button>

@@ -118,7 +118,7 @@ export function AttendanceCorrectionDialog({
             id="btn-submit-change-request"
             onClick={() => void save()}
             disabled={unchanged || isSaving}
-            className="rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+            className="rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-(--accent-primary-fg) disabled:opacity-50"
           >
             {isSaving
               ? isAr

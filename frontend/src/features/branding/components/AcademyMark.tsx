@@ -39,7 +39,7 @@ export function AcademyMark({ name, logoUrl, size = 'sm', className = '' }: Acad
   return (
     <span
       aria-hidden="true"
-      className={`${box} bg-linear-to-br from-emerald-600 to-teal-700 font-black text-white`}
+      className={`${box} bg-linear-to-br from-(--brand-mark-from) to-(--brand-mark-to) font-black text-white`}
     >
       {academyInitial(name)}
     </span>

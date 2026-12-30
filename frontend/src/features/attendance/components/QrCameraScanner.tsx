@@ -198,7 +198,7 @@ export function QrCameraScanner({ locale, onCode }: QrCameraScannerProps) {
         />
         <button
           type="submit"
-          className="rounded-xl bg-(--accent-primary) px-3 py-2 text-xs font-bold text-white"
+          className="rounded-xl bg-(--accent-primary) px-3 py-2 text-xs font-bold text-(--accent-primary-fg)"
         >
           {isAr ? 'سجّل' : 'Add'}
         </button>

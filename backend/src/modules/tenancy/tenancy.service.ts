@@ -16,6 +16,7 @@ import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
 import { withProvisionErrors } from '../auth/provisioned-account';
 import { singleRow } from '../../common/db-function-error';
+import { ACADEMY_BRAND_SELECT } from '../../common/academy-brand';
 import { academyLogoPath, decodeAcademyLogo } from '../../common/academy-logo';
 import {
   ErrorCode,
@@ -88,6 +89,7 @@ export class TenancyService {
         tenantSlug: m.tenant.slug,
         tenantCurrency: m.tenant.currency,
         tenantLogoUrl: m.tenant.logoUrl,
+        tenantBrandColor: m.tenant.brandColor,
         role: m.role as TenantRole,
         status: m.status,
         branchId: m.branchId,
@@ -159,6 +161,7 @@ export class TenancyService {
       tenantSlug: membership.tenant.slug,
       tenantCurrency: membership.tenant.currency,
       tenantLogoUrl: membership.tenant.logoUrl,
+      tenantBrandColor: membership.tenant.brandColor,
       role: membership.role as TenantRole,
       status: membership.status,
       branchId: membership.branchId,
@@ -214,13 +217,13 @@ export class TenancyService {
 
         const tenant = await tx.tenant.findUnique({
           where: { id: tenantContext.tenantId },
-          select: { name: true },
+          select: ACADEMY_BRAND_SELECT,
         });
         const creator = await tx.user.findUnique({
           where: { id: tenantContext.actorUserId },
           select: { name: true },
         });
-        return { userId, academyName: tenant?.name, creatorName: creator?.name };
+        return { userId, academy: tenant, creatorName: creator?.name };
       },
     );
 
@@ -231,7 +234,8 @@ export class TenancyService {
         name,
         password: dto.password,
         role: dto.role,
-        academyName: created.academyName,
+        academyName: created.academy?.name,
+        brand: created.academy,
         createdByName: created.creatorName,
       })
       .catch(() => ({ delivered: false, status: 'FAILED' as const }));
@@ -345,7 +349,7 @@ export class TenancyService {
         // Fetch tenant and inviter details for the invitation email
         const tenant = await tx.tenant.findUnique({
           where: { id: tenantContext.tenantId },
-          select: { name: true },
+          select: ACADEMY_BRAND_SELECT,
         });
 
         const inviter = await tx.user.findUnique({
@@ -358,6 +362,7 @@ export class TenancyService {
         const emailResult = await this.emailService.sendStaffInvite({
           to: normalizedEmail,
           academyName: tenant?.name || 'Academy',
+          brand: tenant,
           role: dto.role,
           activationUrl,
           invitedByName: inviter?.name,
@@ -468,7 +473,7 @@ export class TenancyService {
 
         const tenant = await tx.tenant.findUnique({
           where: { id: tenantContext.tenantId },
-          select: { name: true },
+          select: ACADEMY_BRAND_SELECT,
         });
 
         const inviter = await tx.user.findUnique({
@@ -481,6 +486,7 @@ export class TenancyService {
         const emailResult = await this.emailService.sendStaffInvite({
           to: updated.email,
           academyName: tenant?.name || 'Academy',
+          brand: tenant,
           role: updated.role,
           activationUrl,
           invitedByName: inviter?.name,
@@ -1009,6 +1015,7 @@ export class TenancyService {
           email: tenant.email,
           address: tenant.address,
           logoUrl: tenant.logoUrl,
+          brandColor: tenant.brandColor,
           sports: academySports(tenant.sports),
           createdAt: tenant.createdAt.toISOString(),
           updatedAt: tenant.updatedAt.toISOString(),
@@ -1074,6 +1081,7 @@ export class TenancyService {
         if (dto.email !== undefined) updateData.email = dto.email?.trim() || null;
         if (dto.address !== undefined) updateData.address = dto.address?.trim() || null;
         if (dto.logoUrl !== undefined) updateData.logoUrl = dto.logoUrl?.trim() || null;
+        if (dto.brandColor !== undefined) updateData.brandColor = dto.brandColor;
         if (dto.currency !== undefined) updateData.currency = dto.currency;
         if (dto.timezone !== undefined) updateData.timezone = dto.timezone;
 
@@ -1132,6 +1140,7 @@ export class TenancyService {
           email: tenant.email,
           address: tenant.address,
           logoUrl: tenant.logoUrl,
+          brandColor: tenant.brandColor,
           sports: academySports(tenant.sports),
           createdAt: tenant.createdAt.toISOString(),
           updatedAt: tenant.updatedAt.toISOString(),

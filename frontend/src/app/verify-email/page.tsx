@@ -207,7 +207,7 @@ function VerifyEmailContent() {
         <div className="space-y-4 relative z-10 mb-6">
           <ol className="space-y-3 text-sm text-(--text-main)">
             <li className="flex gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-white">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-(--accent-primary-fg)">
                 1
               </span>
               <span>
@@ -220,7 +220,7 @@ function VerifyEmailContent() {
               </span>
             </li>
             <li className="flex gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-white">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-(--accent-primary-fg)">
                 2
               </span>
               <span>
@@ -230,7 +230,7 @@ function VerifyEmailContent() {
               </span>
             </li>
             <li className="flex gap-3">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-white">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--accent-primary) text-xs font-bold text-(--accent-primary-fg)">
                 3
               </span>
               <span>

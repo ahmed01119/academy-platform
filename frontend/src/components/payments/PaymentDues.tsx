@@ -108,7 +108,7 @@ export function PaymentDues() {
                   type="button"
                   onClick={() => void pay(due)}
                   disabled={payingId !== null}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-white shadow hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-(--accent-primary-fg) shadow hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer"
                 >
                   {payingId === due.subscriptionId ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

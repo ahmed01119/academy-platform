@@ -1,4 +1,5 @@
 import * as crypto from 'node:crypto';
+import { ACADEMY_BRAND_SELECT } from '../../common/academy-brand';
 import { money, moneyOrNull } from '../../common/money';
 import { EmailService } from '../email/email.service';
 import { FinancePlansService } from './finance-plans.service';
@@ -511,13 +512,14 @@ export class FinanceService {
         if (guardian?.email) {
           const academy = await tx.tenant.findUnique({
             where: { id: tenantContext.tenantId },
-            select: { name: true },
+            select: ACADEMY_BRAND_SELECT,
           });
 
           pendingReceipt = {
             to: guardian.email,
             recipientName: `${guardian.firstName} ${guardian.lastName}`.trim(),
             academyName: academy?.name || 'Sportexus Academy',
+            brand: academy,
             receiptNumber,
             amount: money(dto.amount),
             currency: transaction.currency,

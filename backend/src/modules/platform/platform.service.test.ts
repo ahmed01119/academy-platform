@@ -722,6 +722,7 @@ describe('PlatformService', () => {
       academySlug: 'stars',
       provisionedTenantId: null,
       applicant: { name: 'A' },
+      brandColor: '#c8102e',
       logo: { id: 'logo-1' },
     };
     const academyLogo = { update: vi.fn() };
@@ -749,6 +750,10 @@ describe('PlatformService', () => {
     expect(tenant.update.mock.calls[0]?.[0]).toMatchObject({
       where: { id: academyId },
       data: { logoUrl: '/v1/academy-logos/logo-1' },
+    });
+    expect(tenant.update.mock.calls[1]?.[0]).toMatchObject({
+      where: { id: academyId },
+      data: { brandColor: '#c8102e' },
     });
   });
 

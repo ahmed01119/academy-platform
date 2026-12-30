@@ -182,6 +182,8 @@ export const PlayerQrCardResponseSchema = z.object({
   playerId: z.string().uuid(),
   playerName: z.string(),
   academyName: z.string(),
+  academyLogoUrl: z.string().nullable().optional(),
+  academyBrandColor: z.string().nullable().optional(),
   membershipNumber: z.string(),
   photoUrl: z.string().nullable().optional(),
   qrCardCode: z.string(),

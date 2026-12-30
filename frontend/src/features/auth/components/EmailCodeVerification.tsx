@@ -198,7 +198,7 @@ export function EmailCodeVerification({
             onClick={verifyCode}
             disabled={code.length !== 6 || busy !== null || disabled}
             id={`${idPrefix}-verify-code`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-(--accent-primary) px-4 py-2 text-xs font-bold text-(--accent-primary-fg) transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy === 'verify' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>{isAr ? 'تأكيد' : 'Confirm'}</span>

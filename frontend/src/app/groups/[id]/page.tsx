@@ -377,7 +377,7 @@ export default function GroupDetailsPage() {
           </p>
           <Link
             href="/groups"
-            className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) text-white px-4 py-2 text-xs font-semibold hover:brightness-110"
+            className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-4 py-2 text-xs font-semibold hover:brightness-110"
           >
             {locale === 'ar' ? 'العودة لقائمة المجموعات' : 'Back to groups'}
           </Link>
@@ -458,7 +458,7 @@ export default function GroupDetailsPage() {
                 <Link
                   href={`/sessions?groupId=${group.id}&branchId=${group.branchId}&create=true`}
                   id="btn-start-session"
-                  className="flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) text-white px-5 py-3 text-xs font-bold shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                  className="flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-5 py-3 text-xs font-bold shadow-sm hover:brightness-110 transition-all cursor-pointer"
                 >
                   <CalendarCheck className="h-4 w-4" />
                   <span>{isAr ? 'بدء حصة تدريبية فورية' : 'Start Instant Session'}</span>
@@ -555,7 +555,7 @@ export default function GroupDetailsPage() {
                   type="button"
                   id="btn-open-add-member"
                   onClick={handleOpenAddMemberModal}
-                  className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-white px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>{isAr ? 'إضافة لاعب للمجموعة' : 'Add Athlete to Squad'}</span>
@@ -654,7 +654,7 @@ export default function GroupDetailsPage() {
                 type="button"
                 id="btn-open-add-coach"
                 onClick={handleOpenAddCoachModal}
-                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-white px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 <span>{isAr ? 'تعيين مدرب للمجموعة' : 'Assign Coach'}</span>
@@ -746,7 +746,7 @@ export default function GroupDetailsPage() {
                   setActionError(null);
                   setIsAddScheduleModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-white px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-3.5 py-2 text-xs font-semibold hover:brightness-110 transition-all cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 <span>{isAr ? 'إضافة موعد تدريبي' : 'Add Pitch Schedule'}</span>
@@ -905,7 +905,7 @@ export default function GroupDetailsPage() {
                   type="submit"
                   id="btn-submit-add-member"
                   disabled={submittingAction || availablePlayers.length === 0}
-                  className="rounded-xl bg-(--accent-primary) text-white px-4 py-2 text-xs font-bold hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                  className="rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-4 py-2 text-xs font-bold hover:brightness-110 disabled:opacity-50 cursor-pointer"
                 >
                   {submittingAction
                     ? isAr
@@ -1000,7 +1000,7 @@ export default function GroupDetailsPage() {
                   type="submit"
                   id="btn-submit-add-coach"
                   disabled={submittingAction || availableStaff.length === 0}
-                  className="rounded-xl bg-(--accent-primary) text-white px-4 py-2 text-xs font-bold hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                  className="rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-4 py-2 text-xs font-bold hover:brightness-110 disabled:opacity-50 cursor-pointer"
                 >
                   {submittingAction
                     ? isAr
@@ -1130,7 +1130,7 @@ export default function GroupDetailsPage() {
                   type="submit"
                   id="btn-submit-add-schedule"
                   disabled={submittingAction}
-                  className="rounded-xl bg-(--accent-primary) text-white px-4 py-2 text-xs font-bold hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                  className="rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-4 py-2 text-xs font-bold hover:brightness-110 disabled:opacity-50 cursor-pointer"
                 >
                   {submittingAction
                     ? isAr

@@ -47,6 +47,13 @@
   --accent-primary-fg: #ffffff;
   --brand-primary: #0a3bff;
   --brand-primary-hover: #002ecc;
+  --accent-gradient-to: var(--color-emerald-500);
+  /* Initials and other marks drawn in the brand's colour (white text). */
+  --brand-mark-from: var(--color-emerald-600);
+  --brand-mark-to: var(--color-teal-700);
+  --guardian-accent: var(--color-purple-600);
+  --guardian-accent-fg: #ffffff;
+  --guardian-accent-text: var(--color-purple-600);
 
   --bg-card: #ffffff;
   --bg-card-hover: #f8fafc;
@@ -106,6 +113,7 @@
   --accent-primary-fg: #070c18;
   --brand-primary: #0a3bff;
   --brand-primary-hover: #00d6ff;
+  --guardian-accent-text: var(--color-purple-300);
 
   --badge-bg: rgba(0, 214, 255, 0.12);
   --badge-border: rgba(0, 214, 255, 0.35);
@@ -126,6 +134,43 @@
   --ambient-glow-1: rgba(10, 59, 255, 0.2);
   --ambient-glow-2: rgba(0, 214, 255, 0.14);
   --ambient-glow-green: rgba(34, 197, 94, 0.12);
+}
+
+/*
+ * An academy's own colour (features/branding): the accents are replaced, everything with a meaning of its own (green for
+ * present and paid, red for errors) and the neutral surfaces stay. The --ab-* shades are readable in their theme.
+ */
+[data-academy-brand] {
+  --accent-primary: var(--ab-light);
+  --accent-primary-hover: var(--ab-light-hover);
+  --accent-primary-fg: var(--ab-light-fg);
+  --brand-primary: var(--ab-light);
+  --brand-primary-hover: var(--ab-light-hover);
+  --accent-gradient-to: var(--accent-primary-hover);
+  --brand-mark-from: var(--ab-light);
+  --brand-mark-to: var(--ab-light-hover);
+  --guardian-accent: var(--accent-primary);
+  --guardian-accent-fg: var(--accent-primary-fg);
+  --guardian-accent-text: var(--accent-primary);
+  --badge-bg: color-mix(in srgb, var(--ab-light) 8%, #ffffff);
+  --badge-border: color-mix(in srgb, var(--ab-light) 30%, #ffffff);
+  --badge-fg: var(--ab-light);
+  --shadow-glow: 0 0 25px -5px color-mix(in srgb, var(--ab-light) 15%, transparent);
+  --ambient-glow-1: color-mix(in srgb, var(--ab-light) 6%, transparent);
+  --ambient-glow-2: color-mix(in srgb, var(--ab-light) 4%, transparent);
+}
+
+.dark[data-academy-brand] {
+  --accent-primary: var(--ab-dark);
+  --accent-primary-hover: var(--ab-dark-hover);
+  --accent-primary-fg: var(--ab-dark-fg);
+  --brand-primary-hover: var(--ab-dark);
+  --badge-bg: color-mix(in srgb, var(--ab-dark) 12%, transparent);
+  --badge-border: color-mix(in srgb, var(--ab-dark) 35%, transparent);
+  --badge-fg: var(--ab-dark);
+  --shadow-glow: 0 0 30px -5px color-mix(in srgb, var(--ab-dark) 22%, transparent);
+  --ambient-glow-1: color-mix(in srgb, var(--ab-dark) 16%, transparent);
+  --ambient-glow-2: color-mix(in srgb, var(--ab-dark) 10%, transparent);
 }
 
 /* Universal Accessible Select & Option Contrast Rules (the color-scheme itself comes from the theme above) */
@@ -301,12 +346,12 @@ body {
 .card-hover-interactive:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-md);
-  border-color: rgba(10, 59, 255, 0.3);
+  border-color: color-mix(in srgb, var(--accent-primary) 30%, transparent);
 }
 
 [data-theme='dark'] .card-hover-interactive:hover,
 .dark .card-hover-interactive:hover {
-  border-color: rgba(0, 214, 255, 0.4);
+  border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
   box-shadow: var(--shadow-glow);
 }
 
@@ -333,9 +378,13 @@ body {
   }
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+/* In the base layer: outside a layer this rule beat every text-* class on a link, so a coloured button that is a link
+   kept the page's text colour (dark text on a dark academy colour, white on a yellow one). */
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 }
 
 /* Direction and Typography Adaptation */

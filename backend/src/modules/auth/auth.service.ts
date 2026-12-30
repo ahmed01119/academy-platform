@@ -150,12 +150,13 @@ export class AuthService {
         await this.emailCodeService.markVerifiedInTx(tx, email);
         const applicationRows = await tx.$queryRaw<Array<{ id: string }>>`
           INSERT INTO public.academy_applications (
-            id, applicant_user_id, academy_name, academy_slug, sport, city, contact_email, contact_phone, notes,
-            created_at, updated_at
+            id, applicant_user_id, academy_name, academy_slug, sport, city, brand_color, contact_email,
+            contact_phone, notes, created_at, updated_at
           )
           VALUES (
             gen_random_uuid(), ${user.id}::uuid, ${academyName}, ${finalSlug}, ${applicationSport}::"SportCode",
-            ${dto.city?.trim() ?? null}, ${email}, ${dto.phone?.trim() ?? null}, ${initialNotes}, now(), now()
+            ${dto.city?.trim() ?? null}, ${dto.brandColor ?? null}, ${email}, ${dto.phone?.trim() ?? null},
+            ${initialNotes}, now(), now()
           )
           RETURNING id::text AS id`;
         const applicationId = singleRow(applicationRows).id;
@@ -446,6 +447,7 @@ export class AuthService {
         tenantSlug: m.tenant.slug,
         tenantCurrency: m.tenant.currency,
         tenantLogoUrl: m.tenant.logoUrl,
+        tenantBrandColor: m.tenant.brandColor,
         role: m.role as TenantRole,
         status: m.status,
         branchId: m.branchId,
@@ -570,6 +572,7 @@ export class AuthService {
         tenantSlug: m.tenant.slug,
         tenantCurrency: m.tenant.currency,
         tenantLogoUrl: m.tenant.logoUrl,
+        tenantBrandColor: m.tenant.brandColor,
         role: m.role as TenantRole,
         status: m.status,
         branchId: m.branchId,
@@ -1047,6 +1050,7 @@ export class AuthService {
           tenantSlug: m.tenant.slug,
           tenantCurrency: m.tenant.currency,
           tenantLogoUrl: m.tenant.logoUrl,
+          tenantBrandColor: m.tenant.brandColor,
           role: m.role as TenantRole,
           status: m.status,
           branchId: m.branchId,

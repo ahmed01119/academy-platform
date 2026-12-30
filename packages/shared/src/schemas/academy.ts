@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AcademyBrandColorSchema } from './academy-brand';
 import { SportCodeSchema, type SportCode } from '../constants/sports';
 
 export const UpdateAcademySettingsSchema = z.object({
@@ -7,6 +8,8 @@ export const UpdateAcademySettingsSchema = z.object({
   email: z.string().trim().email('Invalid email address').optional().nullable(),
   address: z.string().trim().max(255).optional().nullable(),
   logoUrl: z.string().trim().url('Invalid URL').optional().nullable(),
+  /** The academy's colour; null goes back to the platform's colours. */
+  brandColor: AcademyBrandColorSchema.nullable().optional(),
   currency: z.string().trim().length(3).optional(),
   timezone: z.string().trim().min(2).max(50).optional(),
   /** The sports the academy runs; the first one is its main sport (used as the default for new groups, plans...). */
@@ -31,6 +34,7 @@ export interface AcademyProfile {
   email?: string | null;
   address?: string | null;
   logoUrl?: string | null;
+  brandColor?: string | null;
   /** The academy's sports, main sport first (always at least one). */
   sports: SportCode[];
   createdAt: string;

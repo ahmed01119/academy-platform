@@ -19,7 +19,7 @@ export default function NotFound() {
         <div className="pt-2">
           <Link
             href="/dashboard"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent-primary)] to-emerald-500 px-6 py-2.5 text-xs font-bold text-white shadow-md hover:brightness-110 transition-all"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-6 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md hover:brightness-110 transition-all"
           >
             العودة للوحة التحكم | Back to Dashboard
           </Link>

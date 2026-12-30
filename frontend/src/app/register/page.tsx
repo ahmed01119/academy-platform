@@ -15,6 +15,7 @@ import {
   type RegisterField,
   type RegisterFieldErrors,
 } from '@/features/auth/register-form';
+import { BrandColorPicker } from '@/features/branding/components/BrandColorPicker';
 import { LogoPicker } from '@/features/branding/components/LogoPicker';
 import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { PasswordVisibilityToggle } from '@/features/auth/components/PasswordVisibilityToggle';
@@ -58,6 +59,7 @@ export default function RegisterPage() {
 
   const [academyName, setAcademyName] = useState('');
   const [logo, setLogo] = useState<string | null>(null);
+  const [brandColor, setBrandColor] = useState<string | null>(null);
   const [sport, setSport] = useState('FOOTBALL');
   const [city, setCity] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -144,6 +146,7 @@ export default function RegisterPage() {
         phone: phone.trim() ? phone.trim() : undefined,
         password,
         logo: logo ?? undefined,
+        brandColor: brandColor ?? undefined,
         emailProof,
       });
 
@@ -394,9 +397,18 @@ export default function RegisterPage() {
                       />
                       <p className="mt-3 text-[11px] leading-relaxed text-(--text-muted)">
                         {locale === 'ar'
-                          ? 'اللوجو واسم الأكاديمية هيظهروا لك ولفريقك في كل صفحات المنصة. اللوجو اختياري، وتقدر تضيفه أو تغيّره بعدين من الإعدادات.'
-                          : 'You and your team will see the logo and academy name on every page. The logo is optional; you can add or change it later in Settings.'}
+                          ? 'اللوجو واسم الأكاديمية هيظهروا لك ولفريقك في كل صفحات المنصة. اللوجو واللون اختياريين، وتقدر تغيّرهم بعدين من الإعدادات.'
+                          : 'You and your team will see the logo and academy name on every page. The logo and colour are optional; you can change them later in Settings.'}
                       </p>
+                      <div className="mt-4 border-t border-(--border-subtle) pt-4">
+                        <BrandColorPicker
+                          value={brandColor}
+                          logoUrl={logo}
+                          onChange={setBrandColor}
+                          isAr={locale === 'ar'}
+                          disabled={isSubmitting}
+                        />
+                      </div>
                     </div>
 
                     <div>

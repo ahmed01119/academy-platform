@@ -84,7 +84,7 @@ function PlayersPageContent() {
               <Link
                 href="/players/new"
                 id="btn-register-new-player"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent-primary)] to-emerald-500 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-500/20 hover:brightness-110 transition-all"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
               >
                 <UserPlus className="h-4 w-4" />
                 <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'Enroll New Player'}</span>
@@ -214,7 +214,7 @@ function PlayersPageContent() {
                   <button
                     type="submit"
                     id="btn-apply-filters"
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-(--accent-primary) px-3.5 py-2.5 text-xs font-bold text-white hover:brightness-110 transition-all cursor-pointer shadow-sm"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-(--accent-primary) px-3.5 py-2.5 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110 transition-all cursor-pointer shadow-sm"
                   >
                     <Filter className="h-3.5 w-3.5" />
                     <span>{t('common.filter')}</span>
@@ -268,7 +268,7 @@ function PlayersPageContent() {
                   {canCreatePlayers && (
                     <Link
                       href="/players/new"
-                      className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white shadow hover:brightness-110 transition-all"
+                      className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-(--accent-primary-fg) shadow hover:brightness-110 transition-all"
                     >
                       <UserPlus className="h-4 w-4" />
                       <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'Enroll Player'}</span>

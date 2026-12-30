@@ -133,7 +133,7 @@ export default function AttendanceRequestsPage() {
               }}
               className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
                 filter === t.id
-                  ? 'border-(--accent-primary) bg-(--accent-primary) text-white'
+                  ? 'border-(--accent-primary) bg-(--accent-primary) text-(--accent-primary-fg)'
                   : 'border-(--border-subtle) bg-(--bg-surface-subtle) text-(--text-main)'
               }`}
             >

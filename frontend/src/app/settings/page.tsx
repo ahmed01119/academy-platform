@@ -16,6 +16,7 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { api, apiClient } from '@/api/client';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/Toast';
+import { BrandColorPicker } from '@/features/branding/components/BrandColorPicker';
 import { LogoPicker } from '@/features/branding/components/LogoPicker';
 import type { AcademyProfile, UpdateAcademySettings } from '@academy/shared';
 import { InitialPasswordField, isInitialPasswordValid } from '@/components/ui/InitialPasswordField';
@@ -206,6 +207,14 @@ function SettingsContent() {
     toast.success(
       logoUrl ? (ar ? 'اللوجو اتحفظ' : 'Logo saved') : ar ? 'اللوجو اتشال' : 'Logo removed',
     );
+    await refreshUser();
+  };
+
+  /** Saved on its own, like the logo; the app takes the new colour at once. */
+  const saveBrandColor = async (brandColor: string | null) => {
+    await api.tenancy.updateProfile({ brandColor });
+    setProfile((current) => (current ? { ...current, brandColor } : current));
+    toast.success(ar ? 'لون الأكاديمية اتحفظ' : 'Academy colour saved');
     await refreshUser();
   };
 
@@ -584,6 +593,14 @@ function SettingsContent() {
                   isAr={ar}
                   disabled={!profile || !can(user, activeTenant, Permission.TENANT_UPDATE)}
                 />
+                <BrandColorPicker
+                  value={profile?.brandColor ?? null}
+                  logoUrl={profile?.logoUrl ?? null}
+                  onChange={saveBrandColor}
+                  isAr={ar}
+                  disabled={!profile || !can(user, activeTenant, Permission.TENANT_UPDATE)}
+                  confirm
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
@@ -760,7 +777,7 @@ function SettingsContent() {
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-6 py-2.5 text-xs font-semibold text-white shadow hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-6 py-2.5 text-xs font-semibold text-(--accent-primary-fg) shadow hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="h-4 w-4" />
                   <span>

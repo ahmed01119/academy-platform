@@ -3,10 +3,12 @@ import { cookies } from 'next/headers';
 import { DEFAULT_LOCALE, LOCALE_DIRECTION, type SupportedLocale } from '@academy/shared';
 import { AuthProvider } from '@/contexts/auth-context';
 import { AppShellFrame } from '@/components/layout/AppShell';
+import { AcademyBrandProvider } from '@/features/branding/brand-context';
 import { RealtimeUpdates } from '@/features/realtime/RealtimeUpdates';
 import { ThemeProvider } from '@/contexts/theme-context';
 import { LocaleProvider } from '@/contexts/locale-context';
 import {
+  academyBrandInitScript,
   LOCALE_COOKIE,
   localeInitScript,
   signedInHintScript,
@@ -78,6 +80,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang={locale} dir={dir} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: academyBrandInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: localeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: signedInHintScript }} />
       </head>
@@ -89,7 +92,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               <ToastProvider>
                 <ConfirmProvider>
                   {/* Menu and top bar stay mounted across pages; pages opt in with <AppShell>. */}
-                  <AppShellFrame>{children}</AppShellFrame>
+                  <AcademyBrandProvider>
+                    <AppShellFrame>{children}</AppShellFrame>
+                  </AcademyBrandProvider>
                 </ConfirmProvider>
                 <ServiceWorkerRegistrar />
                 <SyncStatus />

@@ -119,7 +119,7 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
             <div className="flex items-center gap-5">
               <div
                 aria-hidden="true"
-                className="flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-(--accent-primary) text-white text-2xl sm:text-3xl font-extrabold shadow-sm"
+                className="flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-(--accent-primary) text-(--accent-primary-fg) text-2xl sm:text-3xl font-extrabold shadow-sm"
               >
                 {player.firstName.charAt(0)}
               </div>
@@ -197,7 +197,7 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                 type="button"
                 id="btn-transfer-branch"
                 onClick={transfer.open}
-                className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) text-white px-4 py-2.5 text-xs font-semibold shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) text-(--accent-primary-fg) px-4 py-2.5 text-xs font-semibold shadow-sm hover:brightness-110 transition-all cursor-pointer"
               >
                 <ArrowRightLeft aria-hidden="true" className="h-4 w-4" />
                 <span>{isAr ? 'نقل لفرع آخر' : 'Transfer Branch'}</span>

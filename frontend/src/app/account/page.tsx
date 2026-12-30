@@ -199,7 +199,7 @@ export default function AccountPage() {
         {/* Profile Information Card */}
         <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-sm space-y-6">
           <div className="flex items-center gap-3 pb-4 border-b border-(--border-subtle)">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-500 to-teal-600 text-lg font-extrabold text-white shadow-lg shadow-emerald-500/25">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-linear-to-br from-(--brand-mark-from) to-(--brand-mark-to) text-lg font-extrabold text-white shadow-lg shadow-(color:--brand-mark-from)/25">
               {user.name.slice(0, 2).toUpperCase()}
             </div>
             <div>
@@ -326,7 +326,7 @@ export default function AccountPage() {
             <button
               type="submit"
               disabled={isSavingProfile}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-(--brand-mark-from) to-(--brand-mark-to) py-3 text-sm font-bold text-white shadow-lg shadow-(color:--brand-mark-from)/20 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               {isSavingProfile ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -341,7 +341,7 @@ export default function AccountPage() {
         {/* Change Password Card */}
         <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-sm space-y-6">
           <div className="flex items-center gap-3 pb-4 border-b border-(--border-subtle)">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-linear-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/25">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-(--accent-primary) text-(--accent-primary-fg) shadow-lg shadow-(color:--accent-primary)/25">
               <KeyRound className="h-6 w-6" />
             </div>
             <div>
@@ -451,7 +451,7 @@ export default function AccountPage() {
             <button
               type="submit"
               disabled={isSavingPassword}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) py-3 text-sm font-bold text-(--accent-primary-fg) shadow-lg shadow-(color:--accent-primary)/20 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               {isSavingPassword ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

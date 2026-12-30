@@ -1,4 +1,4 @@
--- Academy logos (migration 20261230110000, owner request 2026-12-30): who may add, change and read one.
+-- Academy logos and colours (migrations 20261230110000 and 20261230120000, owner request 2026-12-30): who may add, change and read one.
 -- Run after phase3a2-fixtures.sql on an isolated database, by the admin role. Every check runs AS the runtime role.
 \set QUIET on
 SET client_min_messages = notice;
@@ -79,6 +79,29 @@ SELECT pg_temp.lg_check('LG-08 a platform admin moves an application logo to its
   (SELECT count(*) = 1 FROM public.academy_logos WHERE tenant_id = '00000000-0000-4000-8000-0000000000b1'));
 SELECT pg_temp.lg_fail('LG-09 a logo always has an owner',
   $$UPDATE public.academy_logos SET tenant_id = NULL$$, 'academy_logos_one_owner');
+
+-- The academy's colour (migration 20261230120000): #rrggbb only, chosen by the applicant, then kept by the academy.
+SELECT set_config('app.actor_user_id', '00000000-0000-4000-8000-000000000031', false);
+INSERT INTO public.academy_applications (id, applicant_user_id, academy_name, academy_slug, contact_email, brand_color,
+                                         created_at, updated_at)
+VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000031', 'Colour Academy', 'colour-academy',
+        'applicant-b@example.test', '#c8102e', now(), now());
+SELECT pg_temp.lg_fail('LG-10 a colour is #rrggbb, never other text',
+  $$INSERT INTO public.academy_applications (id, applicant_user_id, academy_name, academy_slug, contact_email, brand_color,
+                                             created_at, updated_at)
+    VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000031', 'Bad', 'bad-colour', 'applicant-b@example.test',
+            'red;background:url(x)', now(), now())$$, 'brand_color_hex');
+
+SELECT set_config('app.tenant_id', '00000000-0000-4000-8000-0000000000a1', false),
+       set_config('app.actor_user_id', '00000000-0000-4000-8000-000000000010', false);
+UPDATE public.tenants SET brand_color = '#1b5e20' WHERE id = '00000000-0000-4000-8000-0000000000a1';
+UPDATE public.tenants SET brand_color = '#000000' WHERE id = '00000000-0000-4000-8000-0000000000b1';
+
+SELECT set_config('app.tenant_id', '', false), set_config('app.actor_user_id', '', false);
+SELECT pg_temp.lg_check('LG-11 an academy changes only its own colour, readable for its e-mails by its id',
+  NOT EXISTS (SELECT 1 FROM public.tenants)
+  AND (SELECT brand_color = '#1b5e20' FROM public.academy_brand('00000000-0000-4000-8000-0000000000a1'))
+  AND (SELECT brand_color IS NULL FROM public.academy_brand('00000000-0000-4000-8000-0000000000b1')));
 
 RESET ROLE;
 SELECT set_config('app.actor_user_id', '', false);

@@ -12,6 +12,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { ACADEMY_BRAND_SELECT, type AcademyBrand } from '../../common/academy-brand';
 import { databaseFunctionErrorCode } from '../../common/db-function-error';
 import { assertCoachCanSee, coachPlayerWhere, isCoachContext } from '../../common/coach-scope';
 import type { Prisma } from '@prisma/client';
@@ -368,7 +369,7 @@ export class PlayersService {
       ? await this.passwordService.hash(dto.guardianAccount.password)
       : null;
 
-    let academyName: string | undefined;
+    let academy: (AcademyBrand & { name: string }) | null = null;
     const details = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
@@ -568,10 +569,10 @@ export class PlayersService {
         const tenant = needsAcademyName
           ? await tx.tenant.findUnique({
               where: { id: tenantContext.tenantId },
-              select: { name: true },
+              select: ACADEMY_BRAND_SELECT,
             })
           : null;
-        academyName = tenant?.name;
+        academy = tenant;
 
         // Dispatch welcome & enrollment confirmation email to primary guardian if provided
         if (this.emailService && dto.primaryGuardian?.email) {
@@ -581,6 +582,7 @@ export class PlayersService {
               guardianName: `${guardian.firstName} ${guardian.lastName}`.trim(),
               playerName: `${player.firstName} ${player.lastName}`.trim(),
               academyName: tenant?.name || 'Sportexus Academy',
+              brand: tenant,
               branchName: branch.name,
               sport: dto.sport,
             });
@@ -665,7 +667,8 @@ export class PlayersService {
           name,
           password: account.password,
           role,
-          academyName,
+          academyName: academy?.name,
+          brand: academy,
         })
         .catch((err: unknown) =>
           this.logger.warn(
@@ -935,7 +938,7 @@ export class PlayersService {
             },
           },
           include: {
-            tenant: { select: { id: true, name: true, slug: true } },
+            tenant: { select: { id: true, slug: true, ...ACADEMY_BRAND_SELECT } },
             enrollments: {
               where: { status: 'ACTIVE' },
               take: 1,
@@ -998,6 +1001,8 @@ export class PlayersService {
             playerId: updated.id,
             playerName: `${updated.firstName} ${updated.lastName}`,
             academyName: player.tenant.name,
+            academyLogoUrl: player.tenant.logoUrl,
+            academyBrandColor: player.tenant.brandColor,
             membershipNumber: updated.membershipNumber!,
             photoUrl: updated.photoUrl,
             qrCardCode: updated.qrCardCode!,
@@ -1011,6 +1016,8 @@ export class PlayersService {
           playerId: player.id,
           playerName: `${player.firstName} ${player.lastName}`,
           academyName: player.tenant.name,
+          academyLogoUrl: player.tenant.logoUrl,
+          academyBrandColor: player.tenant.brandColor,
           membershipNumber:
             player.membershipNumber ||
             `MEM-${new Date().getFullYear()}-${player.id.slice(0, 6).toUpperCase()}`,
@@ -1046,7 +1053,7 @@ export class PlayersService {
             },
           },
           include: {
-            tenant: { select: { id: true, name: true, slug: true } },
+            tenant: { select: { id: true, slug: true, ...ACADEMY_BRAND_SELECT } },
             enrollments: {
               where: { status: 'ACTIVE' },
               take: 1,
@@ -1107,6 +1114,8 @@ export class PlayersService {
           playerId: updated.id,
           playerName: `${updated.firstName} ${updated.lastName}`,
           academyName: player.tenant.name,
+          academyLogoUrl: player.tenant.logoUrl,
+          academyBrandColor: player.tenant.brandColor,
           membershipNumber: updated.membershipNumber!,
           photoUrl: updated.photoUrl,
           qrCardCode: updated.qrCardCode!,
@@ -1137,7 +1146,7 @@ export class PlayersService {
             },
           },
           include: {
-            tenant: { select: { id: true, name: true } },
+            tenant: { select: { id: true, ...ACADEMY_BRAND_SELECT } },
             enrollments: {
               where: { status: 'ACTIVE' },
               take: 1,
@@ -1190,6 +1199,8 @@ export class PlayersService {
           playerId: updated.id,
           playerName: `${updated.firstName} ${updated.lastName}`,
           academyName: player.tenant.name,
+          academyLogoUrl: player.tenant.logoUrl,
+          academyBrandColor: player.tenant.brandColor,
           membershipNumber:
             updated.membershipNumber ||
             `MEM-${new Date().getFullYear()}-${updated.id.slice(0, 6).toUpperCase()}`,
@@ -1600,14 +1611,18 @@ export class PlayersService {
         .withTenantTransaction(
           { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
           (tx) =>
-            tx.tenant.findUnique({ where: { id: tenantContext.tenantId }, select: { name: true } }),
+            tx.tenant.findUnique({
+              where: { id: tenantContext.tenantId },
+              select: ACADEMY_BRAND_SELECT,
+            }),
         )
-        .catch(() => ({ name: 'Academy' }));
+        .catch(() => null);
       void this.dispatchPlayerReviewEmail({
         email: result._meta.email,
         playerName: result._meta.playerName,
         status: result._meta.status,
         academyName: tenant?.name ?? 'Academy',
+        brand: tenant,
         requesterType: result._meta.requesterType,
         applicantName: result._meta.applicantName,
         reviewNotes: result._meta.reviewNotes ?? null,
@@ -1690,6 +1705,7 @@ export class PlayersService {
     playerName: string;
     status: 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUESTED';
     academyName: string;
+    brand: AcademyBrand | null;
     requesterType: 'PLAYER' | 'GUARDIAN';
     applicantName: string | null;
     reviewNotes: string | null;
@@ -1701,6 +1717,7 @@ export class PlayersService {
         applicantName: review.applicantName,
         playerName: review.playerName,
         academyName: review.academyName,
+        brand: review.brand,
         status: review.status,
         requesterType: review.requesterType,
         notes: review.reviewNotes,

@@ -17,6 +17,7 @@ import { PrismaService } from '../database/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { loadAcademyBrand } from '../../common/academy-brand';
 import { AppConfigService } from '../../config/app-config.service';
 
 /** How long the approval link in the child's e-mail works. */
@@ -92,11 +93,12 @@ export class GuardianLinkService {
     const candidates = await this.prisma.$queryRaw<
       Array<{
         guardian_id: string;
+        tenant_id: string;
         tenant_name: string;
         player_first_name: string;
         child_email: string;
       }>
-    >`SELECT guardian_id::text AS guardian_id, tenant_name, player_first_name, child_email
+    >`SELECT guardian_id::text AS guardian_id, tenant_id::text AS tenant_id, tenant_name, player_first_name, child_email
       FROM public.find_guardian_link_candidates(${dto.childEmail}, ${tail})`;
 
     if (candidates.length > 0) {
@@ -109,6 +111,7 @@ export class GuardianLinkService {
   private async sendApprovalEmails(
     candidates: Array<{
       guardian_id: string;
+      tenant_id: string;
       tenant_name: string;
       player_first_name: string;
       child_email: string;
@@ -132,6 +135,7 @@ export class GuardianLinkService {
           requesterName,
           guardianName: details.guardianName,
           academyName: candidate.tenant_name,
+          brand: await loadAcademyBrand(this.prisma, candidate.tenant_id),
           approvalUrl,
           expiresInDays: GUARDIAN_LINK_TTL_DAYS,
         });

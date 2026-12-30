@@ -32,8 +32,11 @@ import { RedisService } from '../redis/redis.service';
 import { PasswordService } from '../auth/password.service';
 import { insertApplicantAccount, isDuplicateEmailError } from '../auth/applicant-account';
 import { EmailCodeService } from '../auth/email-code.service';
+import { ACADEMY_BRAND_SELECT, loadAcademyBrand } from '../../common/academy-brand';
 import { rateLimitIpKey } from '../../common/client-ip';
 import { databaseFunctionErrorCode, singleRow } from '../../common/db-function-error';
+
+const PORTAL_ACADEMY_SELECT = { id: true, slug: true, ...ACADEMY_BRAND_SELECT } as const;
 
 const CLAIM_ATTEMPT_LIMIT = 10;
 const CLAIM_ATTEMPT_WINDOW_SECONDS = 60 * 60;
@@ -161,7 +164,7 @@ export class PortalService {
         // K3: a suspended academy's records are not shown in the portal
         where: { userId: actorUserId, tenant: { status: 'ACTIVE' } },
         include: {
-          tenant: { select: { id: true, name: true, slug: true } },
+          tenant: { select: PORTAL_ACADEMY_SELECT },
           groupMemberships: {
             where: { status: 'ACTIVE' },
             include: {
@@ -224,6 +227,8 @@ export class PortalService {
         tenantId: player.tenant.id,
         tenantName: player.tenant.name,
         tenantSlug: player.tenant.slug,
+        tenantLogoUrl: player.tenant.logoUrl,
+        tenantBrandColor: player.tenant.brandColor,
         firstName: player.firstName,
         lastName: player.lastName,
         gender: player.gender,
@@ -285,7 +290,7 @@ export class PortalService {
         // K3: children in a suspended academy are not shown in the portal
         where: { userId: actorUserId, tenant: { status: 'ACTIVE' } },
         include: {
-          tenant: { select: { id: true, name: true, slug: true } },
+          tenant: { select: PORTAL_ACADEMY_SELECT },
           player: {
             include: {
               groupMemberships: {
@@ -361,6 +366,8 @@ export class PortalService {
           tenantId: g.tenant.id,
           tenantName: g.tenant.name,
           tenantSlug: g.tenant.slug,
+          tenantLogoUrl: g.tenant.logoUrl,
+          tenantBrandColor: g.tenant.brandColor,
           firstName: p.firstName,
           lastName: p.lastName,
           relationship: g.relationship,
@@ -531,7 +538,7 @@ export class PortalService {
       const player = await tx.player.findFirst({
         // K3: no QR card for a suspended academy
         where: { userId: actorUserId, tenant: { status: 'ACTIVE' } },
-        include: { tenant: { select: { id: true, name: true, slug: true } } },
+        include: { tenant: { select: PORTAL_ACADEMY_SELECT } },
       });
 
       if (!player) {
@@ -563,6 +570,8 @@ export class PortalService {
           playerId: updated.id,
           playerName: `${updated.firstName} ${updated.lastName}`,
           academyName: player.tenant.name,
+          academyLogoUrl: player.tenant.logoUrl,
+          academyBrandColor: player.tenant.brandColor,
           membershipNumber: updated.membershipNumber!,
           photoUrl: updated.photoUrl,
           qrCardCode: updated.qrCardCode!,
@@ -576,6 +585,8 @@ export class PortalService {
         playerId: player.id,
         playerName: `${player.firstName} ${player.lastName}`,
         academyName: player.tenant.name,
+        academyLogoUrl: player.tenant.logoUrl,
+        academyBrandColor: player.tenant.brandColor,
         membershipNumber:
           player.membershipNumber ||
           `MEM-${new Date().getFullYear()}-${player.id.slice(0, 6).toUpperCase()}`,
@@ -620,7 +631,7 @@ export class PortalService {
       const created = applicantUserId
         ? await this.submitJoinRequestForSignedInUser(dto, applicantUserId)
         : await this.submitJoinRequestWithNewAccount(dto, ipAddress);
-      this.sendJoinRequestReceivedEmail(dto, created.tenant_name);
+      void this.sendJoinRequestReceivedEmail(dto, created.tenant_name);
       return {
         id: created.request_id,
         tenantId: dto.tenantId,
@@ -716,16 +727,21 @@ export class PortalService {
   }
 
   /** Confirms the request to the applicant by e-mail; never blocks or fails the submission. */
-  private sendJoinRequestReceivedEmail(dto: CreatePlayerJoinRequest, academyName: string): void {
+  private async sendJoinRequestReceivedEmail(
+    dto: CreatePlayerJoinRequest,
+    academyName: string,
+  ): Promise<void> {
     if (!this.emailService) return;
+    const brand = await loadAcademyBrand(this.prisma, dto.tenantId);
     const requesterType = dto.requesterType === 'GUARDIAN' ? 'GUARDIAN' : 'PLAYER';
-    void this.emailService
+    await this.emailService
       .sendJoinRequestReceived({
         to: dto.contactEmail,
         applicantName:
           requesterType === 'GUARDIAN' ? (dto.guardianName ?? dto.playerName) : dto.playerName,
         playerName: dto.playerName,
         academyName,
+        brand,
         requesterType,
       })
       .catch(() => undefined);

@@ -52,6 +52,7 @@ import {
   type TenantRole,
 } from '@academy/shared';
 import { HealthService } from '../health/health.service';
+import type { AcademyBrand } from '../../common/academy-brand';
 import { academyLogoPath } from '../../common/academy-logo';
 import { databaseFunctionErrorCode, singleRow } from '../../common/db-function-error';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -1322,7 +1323,14 @@ export class PlatformService {
   /** E-mails the sign-in details of a new account; a delivery failure never undoes the account. */
   private async sendAccountCreatedEmail(
     actorUserId: string,
-    options: { to: string; name: string; password: string; role: string; academyName?: string },
+    options: {
+      to: string;
+      name: string;
+      password: string;
+      role: string;
+      academyName?: string;
+      brand?: AcademyBrand;
+    },
   ): Promise<Pick<ProvisionedAccountResponse, 'emailDelivered' | 'deliveryStatus'>> {
     try {
       const actor = await this.prisma.user.findUnique({
@@ -1485,7 +1493,7 @@ export class PlatformService {
         metadata: { email, role, tenantId },
       });
 
-      return { tenantName: tenant.name, userId };
+      return { tenantName: tenant.name, brand: tenant, userId };
     });
 
     // After commit: the notification function verifies that the recipient is a member of the academy, which only
@@ -1510,6 +1518,7 @@ export class PlatformService {
       password: dto.password,
       role,
       academyName: invited.tenantName,
+      brand: invited.brand,
     });
 
     return {
@@ -1699,6 +1708,13 @@ export class PlatformService {
           await tx.tenant.update({
             where: { id: provisionedTenantId },
             data: { logoUrl: academyLogoPath(application.logo.id) },
+            select: { id: true },
+          });
+        }
+        if (application.brandColor) {
+          await tx.tenant.update({
+            where: { id: provisionedTenantId },
+            data: { brandColor: application.brandColor },
             select: { id: true },
           });
         }

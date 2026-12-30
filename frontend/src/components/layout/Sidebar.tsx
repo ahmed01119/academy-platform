@@ -8,6 +8,7 @@ import { useLocale } from '@/contexts/locale-context';
 import { Permission } from '@academy/shared';
 import { canAll, canAny } from '@/lib/auth/permissions';
 import { SportexusLogo } from '../brand/SportexusLogo';
+import { portalHome, useAcademyIdentity } from '@/features/branding/brand-context';
 import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { AcademySwitcher } from './AcademySwitcher';
 import {
@@ -85,6 +86,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
   const searchParams = useSearchParams();
   const currentTab = searchParams.get('tab') || 'academies';
   const { user, activeTenant, memberships, logout } = useAuth();
+  const academy = useAcademyIdentity();
   const { t, locale, isRtl } = useLocale();
 
   // Server render and the very first client render start expanded; later mounts reuse the remembered value at once.
@@ -375,26 +377,36 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
           }`}
         >
           <div onClick={onCloseMobile} className="min-w-0 overflow-hidden">
-            {activeTenant ? (
+            {academy ? (
               // Inside an academy the app carries the academy's own name and logo (owner request 2026-12-30).
               <Link
-                href="/dashboard"
-                aria-label={activeTenant.tenantName}
-                title={activeTenant.tenantName}
+                href={portalHome(academy.portal)}
+                aria-label={academy.name}
+                title={academy.name}
                 className="flex items-center gap-2.5 no-underline"
               >
-                <AcademyMark name={activeTenant.tenantName} logoUrl={activeTenant.tenantLogoUrl} />
+                <AcademyMark name={academy.name} logoUrl={academy.logoUrl} />
                 {!isCollapsed && (
                   <span className="min-w-0">
                     <bdi className="block truncate text-sm font-extrabold text-(--text-main)">
-                      {activeTenant.tenantName}
+                      {academy.name}
                     </bdi>
                     <span className="block truncate text-[10px] text-(--text-muted)">
-                      {activeTenant.platformView
-                        ? locale === 'ar'
-                          ? 'إدارة المنصة'
-                          : 'Platform'
-                        : roleLabels[activeTenant.role] || activeTenant.role}
+                      {academy.portal
+                        ? academy.portal === 'PLAYER'
+                          ? locale === 'ar'
+                            ? 'بوابة اللاعب'
+                            : 'Player Portal'
+                          : locale === 'ar'
+                            ? 'بوابة ولي الأمر'
+                            : 'Guardian Portal'
+                        : activeTenant?.platformView
+                          ? locale === 'ar'
+                            ? 'إدارة المنصة'
+                            : 'Platform'
+                          : activeTenant
+                            ? roleLabels[activeTenant.role] || activeTenant.role
+                            : ''}
                     </span>
                   </span>
                 )}
@@ -531,7 +543,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-emerald-600 to-teal-700 text-xs font-bold text-white shadow-inner">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-(--brand-mark-from) to-(--brand-mark-to) text-xs font-bold text-white shadow-inner">
                 {user.name.slice(0, 2).toUpperCase()}
               </div>
               {!isCollapsed && (
@@ -565,7 +577,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
           </div>
         )}
 
-        {activeTenant && !isCollapsed && (
+        {academy && !isCollapsed && (
           <p className="text-center text-[10px] text-(--text-muted)">
             {locale === 'ar' ? 'يعمل على منصة سبورتكسس' : 'Powered by Sportexus'}
           </p>

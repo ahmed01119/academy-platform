@@ -257,7 +257,7 @@ function FinanceDashboard() {
           </div>
           <a
             href="/platform"
-            className="mt-2 flex items-center gap-2 rounded-xl bg-(--accent-primary) px-5 py-2.5 text-sm font-semibold text-white hover:brightness-110 transition-all"
+            className="mt-2 flex items-center gap-2 rounded-xl bg-(--accent-primary) px-5 py-2.5 text-sm font-semibold text-(--accent-primary-fg) hover:brightness-110 transition-all"
           >
             <Layers className="h-4 w-4" />
             {isAr ? 'الذهاب إلى لوحة إدارة المنصة' : 'Go to Platform Admin'}

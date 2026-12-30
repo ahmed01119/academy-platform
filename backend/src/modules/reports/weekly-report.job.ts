@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { EmailService } from '../email/email.service';
+import { loadAcademyBrand } from '../../common/academy-brand';
 import { ReportsService } from './reports.service';
 
 /** Friday (0 = Sunday), 22:00 academy time (owner decision 2026-11-28). */
@@ -131,11 +132,13 @@ export class WeeklyReportJob implements OnModuleInit, OnModuleDestroy {
       { tenantId, actorUserId: owners[0]!.user_id },
       (tx) => this.reports.buildReport(tx, tenantId, { period: 'week', date: periodEnd }),
     );
+    const brand = await loadAcademyBrand(this.prisma, tenantId);
     for (const owner of owners) {
       await this.email.sendWeeklyAcademyReport({
         to: owner.email,
         ownerName: owner.name,
         academyName: owner.tenant_name,
+        brand,
         report,
       });
     }

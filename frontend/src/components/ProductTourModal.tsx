@@ -69,7 +69,7 @@ export function ProductTourModal({ isOpen, onClose }: ProductTourModalProps) {
           <Link
             href="/register"
             onClick={close}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-4 py-2 text-sm font-semibold text-(--accent-primary-fg) hover:opacity-90 transition-opacity"
           >
             <Sparkles className="h-4 w-4" />
             {t('landing.tourRegisterCta')}
@@ -108,7 +108,7 @@ export function ProductTourModal({ isOpen, onClose }: ProductTourModalProps) {
               <Link
                 href="/register"
                 onClick={close}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-5 py-2.5 text-sm font-semibold text-(--accent-primary-fg) hover:opacity-90 transition-opacity"
               >
                 <Sparkles className="h-4 w-4" />
                 {t('landing.tourRegisterCta')}

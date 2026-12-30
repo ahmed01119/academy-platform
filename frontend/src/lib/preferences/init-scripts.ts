@@ -27,6 +27,33 @@ export const themeInitScript = `
 })();
 `;
 
+/** Marks <html> while the app carries an academy's colour; globals.css then uses the variables below. */
+export const ACADEMY_BRAND_ATTR = 'data-academy-brand';
+/** The variable values kept for the next visit (features/branding/brand-colors.ts). */
+export const ACADEMY_BRAND_STORAGE_KEY = 'sportexus_brand_colors';
+export const ACADEMY_BRAND_VARIABLES = [
+  '--ab-light',
+  '--ab-light-hover',
+  '--ab-light-fg',
+  '--ab-dark',
+  '--ab-dark-hover',
+  '--ab-dark-fg',
+] as const;
+
+/** Applies the academy's colours before the first paint, so its app never flashes the platform's blue. */
+export const academyBrandInitScript = `
+(function() {
+  try {
+    var values = JSON.parse(localStorage.getItem('${ACADEMY_BRAND_STORAGE_KEY}') || 'null');
+    var names = ${JSON.stringify(ACADEMY_BRAND_VARIABLES)};
+    if (!Array.isArray(values) || values.length !== names.length) return;
+    for (var i = 0; i < values.length; i++) if (!/^#[0-9a-f]{6}$/.test(values[i])) return;
+    for (var j = 0; j < names.length; j++) document.documentElement.style.setProperty(names[j], values[j]);
+    document.documentElement.setAttribute('${ACADEMY_BRAND_ATTR}', '');
+  } catch (e) {}
+})();
+`;
+
 /** Attribute on <html> while this browser holds a session hint; the landing page stays hidden until the app decides. */
 export const SIGNED_IN_HINT_ATTR = 'data-signed-in';
 

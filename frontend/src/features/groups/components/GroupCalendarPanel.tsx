@@ -461,7 +461,7 @@ export function GroupCalendarPanel({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-(--accent-primary) px-4 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+              className="rounded-lg bg-(--accent-primary) px-4 py-1.5 text-xs font-bold text-(--accent-primary-fg) disabled:opacity-50"
             >
               {busy ? t('جارٍ الحفظ...', 'Saving...') : t('حفظ وإبلاغ', 'Save and notify')}
             </button>

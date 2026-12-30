@@ -509,7 +509,7 @@ export default function SessionAttendancePage() {
                 <Link
                   href="/attendance/branch?scan=1"
                   id="btn-open-scanner"
-                  className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                  className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
                 >
                   <QrCode className="h-4 w-4" />
                   <span>{locale === 'en' ? 'Camera Scanner' : 'ماسح الحضور بالكاميرا'}</span>
@@ -962,7 +962,7 @@ export default function SessionAttendancePage() {
               onClick={() => setStatusFilter('ALL')}
               className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
                 statusFilter === 'ALL'
-                  ? 'bg-(--accent-primary) text-white shadow-sm'
+                  ? 'bg-(--accent-primary) text-(--accent-primary-fg) shadow-sm'
                   : 'bg-(--bg-surface) text-(--text-muted) border border-(--border-subtle) hover:text-(--text-main)'
               }`}
             >

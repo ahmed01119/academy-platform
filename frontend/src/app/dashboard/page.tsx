@@ -260,7 +260,7 @@ export default function DashboardPage() {
                 <Link
                   href="/players/new"
                   id="btn-new-player"
-                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent-primary)] to-emerald-500 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-500/20 hover:brightness-110 transition-all"
+                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'New Player'}</span>
@@ -399,7 +399,7 @@ export default function DashboardPage() {
                 {canCreatePlayers && (
                   <Link
                     href="/players/new"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-3.5 py-1.5 text-xs font-bold text-white hover:brightness-110 transition-all mt-2"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-3.5 py-1.5 text-xs font-bold text-(--accent-primary-fg) hover:brightness-110 transition-all mt-2"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                     <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'Enroll First Player'}</span>

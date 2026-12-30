@@ -24,7 +24,13 @@ const common = {
 
 const player = (groupMemberships: unknown[]) => ({
   id: PLAYER,
-  tenant: { id: TENANT, name: 'Stars', slug: 'stars' },
+  tenant: {
+    id: TENANT,
+    name: 'Stars',
+    slug: 'stars',
+    logoUrl: '/v1/academy-logos/l1',
+    brandColor: '#c8102e',
+  },
   firstName: 'Youssef',
   lastName: 'Ahmed',
   gender: 'MALE',
@@ -56,7 +62,13 @@ describe('portal profile shows academy, branch, groups and coaches (owner decisi
       },
     };
     const { profile } = await serviceWith(tx).getPlayerPortalData('user-1');
-    expect(profile).toMatchObject({ tenantName: 'Stars', branchName: 'Main', groupName: 'U12' });
+    expect(profile).toMatchObject({
+      tenantName: 'Stars',
+      tenantLogoUrl: '/v1/academy-logos/l1',
+      tenantBrandColor: '#c8102e',
+      branchName: 'Main',
+      groupName: 'U12',
+    });
     expect(profile.groups).toEqual([
       { id: G1, name: 'U12', branchName: 'Main', headCoachName: 'Coach Omar' },
       { id: G2, name: 'Goalkeepers', branchName: 'Main', headCoachName: undefined },
