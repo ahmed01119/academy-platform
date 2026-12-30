@@ -102,6 +102,10 @@ Each statement waits for the network between the API and the database, one after
 number of statements: reads load their relations in one statement (Prisma `relationJoins`), and the API, the database and
 Redis belong in the same region.
 
+A transaction holds one of the instance's database connections (`DATABASE_POOL_SIZE`, default 25). Code inside one passes
+`tx` on, the audit log included; opening a second transaction there can block every request (development logs a warning),
+and outside calls such as e-mail wait until after the commit. Growth and host settings: `docs/operations/scaling.md`.
+
 ## 4. Frontend architecture
 
 - **Routing**: App Router; `/` redirects to `/dashboard` (both `next.config.ts` and `app/page.tsx`);
@@ -206,6 +210,9 @@ Composite uniques `(tenant_id, id)` exist on most tenant tables to support tenan
 lookups (`tenantId_id`). Monetary columns are `Float` (double precision).
 
 ### 6.2 Security features in SQL
+
+- Policies are evaluated once per statement: context functions are written `(SELECT f())`, and the portals use
+  `current_app_player_ids()` (the user and the children followed) and `current_app_portal_group_ids()`.
 
 - **RLS** is enabled on 31 of 34 tables and forced on 21 (verified on the development database, 2026-11-15); policies
   key on `current_setting('app.tenant_id')` / actor / super-admin context. RLS binds only roles without `BYPASSRLS`.

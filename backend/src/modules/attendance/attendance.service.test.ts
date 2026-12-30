@@ -41,6 +41,7 @@ interface MockPrisma {
     count: MockFn;
   };
   attendanceRecord: {
+    groupBy: MockFn;
     findUnique: MockFn;
     create: MockFn;
     createMany: MockFn;
@@ -116,6 +117,7 @@ describe('AttendanceService', () => {
         count: vi.fn(),
       },
       attendanceRecord: {
+        groupBy: vi.fn(),
         findUnique: vi.fn(),
         create: vi.fn(),
         createMany: vi.fn(),
@@ -579,13 +581,12 @@ describe('AttendanceService', () => {
           groupId: 'g1',
           groupName: 'U12',
           branch: { id: 'b1', name: 'Main' },
-          records: [
-            { status: 'PRESENT' },
-            { status: 'PRESENT' },
-            { status: 'LATE' },
-            { status: 'ABSENT' },
-          ],
         },
+      ]);
+      mockPrisma.attendanceRecord.groupBy.mockResolvedValue([
+        { sessionId: 's1', status: 'PRESENT', _count: { _all: 2 } },
+        { sessionId: 's1', status: 'LATE', _count: { _all: 1 } },
+        { sessionId: 's1', status: 'ABSENT', _count: { _all: 1 } },
       ]);
 
       const report = await service.getAttendanceReports(tenantContext, {});

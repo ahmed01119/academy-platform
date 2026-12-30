@@ -49,6 +49,8 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME="0.0.0.0"
 ENV PORT=8000
+# Longer than the proxies in front keep an idle connection, so none is closed while being reused (502).
+ENV KEEP_ALIVE_TIMEOUT=75000
 
 # Run as non-root user for container security
 RUN addgroup --system --gid 1001 nodejs && \

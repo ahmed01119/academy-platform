@@ -27,7 +27,7 @@ import {
   type QuickSubscriptionResponse,
   type TenantContext,
 } from '@academy/shared';
-import type { TenantTransactionClient } from '@academy/database';
+import type { Prisma, TenantTransactionClient } from '@academy/database';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PlayersService } from '../players/players.service';
@@ -200,7 +200,9 @@ export class QuickAttendanceService {
         });
         const branchIds = branches.map((b) => b.id);
 
-        const [groups, players, sessions] = await Promise.all([
+        // Enrollments and memberships are read on their own and joined here: nested under each player they were
+        // looked up player by player, which took most of the time in a large academy.
+        const [groups, players, enrollments, memberships, sessions] = await Promise.all([
           tx.trainingGroup.findMany({
             where: { tenantId, branchId: { in: branchIds }, status: 'ACTIVE' },
             select: { id: true, name: true, branchId: true, schedules: true },
@@ -217,16 +219,16 @@ export class QuickAttendanceService {
               firstName: true,
               lastName: true,
               photoUrl: true,
-              enrollments: {
-                where: { status: 'ACTIVE', branchId: { in: branchIds } },
-                select: { branchId: true },
-              },
-              groupMemberships: {
-                where: { status: 'ACTIVE', group: { status: 'ACTIVE' } },
-                select: { groupId: true, group: { select: { branchId: true } } },
-              },
             },
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+          }),
+          tx.playerEnrollment.findMany({
+            where: { tenantId, status: 'ACTIVE', branchId: { in: branchIds } },
+            select: { playerId: true, branchId: true },
+          }),
+          tx.groupMember.findMany({
+            where: { tenantId, status: 'ACTIVE', group: { status: 'ACTIVE' } },
+            select: { playerId: true, groupId: true },
           }),
           tx.attendanceSession.findMany({
             where: { tenantId, sessionDate: day, groupId: { not: null } },
@@ -241,6 +243,10 @@ export class QuickAttendanceService {
             },
           }),
         ]);
+
+        const enrollmentsOf = groupByPlayer(enrollments);
+        const membershipsOf = groupByPlayer(memberships);
+        const branchOfGroup = new Map(groups.map((g) => [g.id, g.branchId]));
 
         const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
         const canRecordPayments = canRecordQuickPayments(tenantContext);
@@ -281,11 +287,17 @@ export class QuickAttendanceService {
         }
         // The session finishing would use for each group (its slot's, else the latest of today): closed or not.
         const now = new Date();
+        const sessionsByGroup = new Map<string, typeof sessions>();
+        for (const s of sessions) {
+          const own = sessionsByGroup.get(s.groupId!);
+          if (own) own.push(s);
+          else sessionsByGroup.set(s.groupId!, [s]);
+        }
         const closedSessionOf = (groupId: string): string | null => {
           const slot = pickOccurrence(occurrences.get(groupId) ?? [], today, timeZone, now);
-          const own = sessions
-            .filter((s) => s.groupId === groupId)
-            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+          const own = (sessionsByGroup.get(groupId) ?? []).sort(
+            (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+          );
           const session = slot ? own.find((s) => s.startTime === slot.startTime) : own[0];
           return session?.status === 'CLOSED' ? session.id : null;
         };
@@ -314,27 +326,28 @@ export class QuickAttendanceService {
           branches,
           groups: groups.map((g) => {
             const slots = occurrences.get(g.id) ?? [];
+            const closedSessionId = closedSessionOf(g.id);
             return {
               id: g.id,
               name: g.name,
               branchId: g.branchId,
               trainsToday: slots.length > 0,
               todayTimes: slots.map((o) => `${o.startTime}-${o.endTime}`),
-              closedToday: closedSessionOf(g.id) !== null,
-              closedSessionId: closedSessionOf(g.id),
+              closedToday: closedSessionId !== null,
+              closedSessionId,
             };
           }),
           players: players.map((p): QuickRosterPlayer => {
             const mark = todayMark.get(p.id);
-            const enrolledIn = new Set(p.enrollments.map((e) => e.branchId));
+            const enrolledIn = new Set((enrollmentsOf.get(p.id) ?? []).map((e) => e.branchId));
             return {
               id: p.id,
               name: `${p.firstName} ${p.lastName}`.trim(),
               photoUrl: p.photoUrl,
               branchIds: [...enrolledIn],
               // Only groups of branches he is enrolled in can take his marks.
-              groupIds: p.groupMemberships
-                .filter((m) => enrolledIn.has(m.group.branchId))
+              groupIds: (membershipsOf.get(p.id) ?? [])
+                .filter((m) => enrolledIn.has(branchOfGroup.get(m.groupId) ?? ''))
                 .map((m) => m.groupId),
               today: mark
                 ? {
@@ -862,7 +875,13 @@ export class QuickAttendanceService {
           }
 
           // Marked players get their mark; members left unmarked are recorded absent (owner decision 2026-12-28).
+          // Written together: one update per kind of change, not one per player.
           const counts = { PRESENT: 0, LATE: 0, ABSENT: 0, EXCUSED: 0 };
+          const changes = new Map<
+            string,
+            { status: QuickAttendanceStatus; checkInTime?: Date | null; recordIds: string[] }
+          >();
+          const events: Prisma.AttendanceEventCreateManyInput[] = [];
           for (const [playerId, record] of byPlayer) {
             const mark = marks.get(playerId);
             if (record.status === 'UNMARKED' && markedElsewhere(playerId)) continue;
@@ -875,29 +894,39 @@ export class QuickAttendanceService {
             if (target in counts) counts[target as keyof typeof counts] += 1;
             if (target === record.status) continue;
             const isPresentOrLate = target === 'PRESENT' || target === 'LATE';
-            await tx.attendanceRecord.update({
-              where: { id: record.id },
+            // An arrival time already recorded is kept.
+            const keepsTime = isPresentOrLate && Boolean(record.checkInTime);
+            const key = `${target}|${keepsTime}`;
+            const change = changes.get(key) ?? {
+              status: target,
+              ...(keepsTime ? {} : { checkInTime: isPresentOrLate ? now : null }),
+              recordIds: [],
+            };
+            change.recordIds.push(record.id);
+            changes.set(key, change);
+            events.push({
+              tenantId,
+              recordId: record.id,
+              sessionId: session.id,
+              playerId,
+              actorUserId: tenantContext.actorUserId,
+              previousStatus: record.status,
+              newStatus: target,
+              source: 'BULK_MARK',
+              reason: mark ? 'Quick attendance' : 'Quick attendance: not marked, recorded absent',
+            });
+          }
+          for (const { recordIds, ...data } of changes.values()) {
+            await tx.attendanceRecord.updateMany({
+              where: { tenantId, id: { in: recordIds } },
               data: {
-                status: target,
-                version: record.version + 1,
-                checkInTime: isPresentOrLate ? record.checkInTime || now : null,
+                ...data,
+                version: { increment: 1 },
                 markedByUserId: tenantContext.actorUserId,
               },
             });
-            await tx.attendanceEvent.create({
-              data: {
-                tenantId,
-                recordId: record.id,
-                sessionId: session.id,
-                playerId,
-                actorUserId: tenantContext.actorUserId,
-                previousStatus: record.status,
-                newStatus: target,
-                source: 'BULK_MARK',
-                reason: mark ? 'Quick attendance' : 'Quick attendance: not marked, recorded absent',
-              },
-            });
           }
+          if (events.length > 0) await tx.attendanceEvent.createMany({ data: events });
 
           // Finishing closes the session for good (owner decision 2026-12-28).
           await tx.attendanceSession.update({

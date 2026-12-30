@@ -6,6 +6,8 @@ const EnvSchema = z.object({
   API_VERSION: z.string().default('0.0.0'),
   DATABASE_URL: z.string().url().optional(),
   DATABASE_ADMIN_URL: z.string().url().optional(),
+  /** Database connections of one API instance (default 25). Instances x this must stay below the server's limit. */
+  DATABASE_POOL_SIZE: z.coerce.number().int().min(2).max(200).optional(),
   REDIS_URL: z.string().url().optional(),
   ALLOW_IN_MEMORY_RATE_LIMIT: z
     .union([z.boolean(), z.enum(['true', 'false'])])

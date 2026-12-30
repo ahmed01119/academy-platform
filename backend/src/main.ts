@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
@@ -9,8 +10,14 @@ import { correlationMiddleware } from './common/correlation.middleware';
 import { securityHeadersMiddleware } from './common/security-headers.middleware';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { createClientIpMiddleware } from './common/client-ip';
+import {
+  configureHttpServer,
+  installProcessGuards,
+  installShutdownDrain,
+} from './common/server-lifecycle';
 
 async function bootstrap() {
+  installProcessGuards(new Logger('Process'));
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     abortOnError: true,
   });
@@ -81,6 +88,11 @@ async function bootstrap() {
 
   // Global exception filter for unified, production-grade error response contract
   app.useGlobalFilters(new GlobalExceptionFilter());
+
+  // Stability under load and at deploys: proxy-safe keep-alive, and open requests finish before the process ends.
+  configureHttpServer(app.getHttpServer());
+  installShutdownDrain(app.getHttpServer());
+  app.enableShutdownHooks(['SIGTERM', 'SIGINT'], { useProcessExit: true });
 
   await app.listen(config.port, '0.0.0.0');
 }

@@ -96,13 +96,29 @@ export class PlatformDashboardService {
         }),
       ]);
 
-      const countOf = (rows: CountRow[], tenantId: string) =>
-        rows.find((r) => r.tenantId === tenantId)?._count._all ?? 0;
+      // Looked up by academy: searching the rows again for each academy grew with the square of their number.
+      const byTenant = (rows: CountRow[]) =>
+        new Map(rows.map((r) => [r.tenantId, r._count._all] as const));
+      const playerCounts = byTenant(players);
+      const guardianCounts = byTenant(guardians);
+      const branchCounts = byTenant(branches);
+      const groupCounts = byTenant(groups);
+      const joinRequestCounts = byTenant(joinRequests);
+      const weekSessionCounts = byTenant(weekSessions);
+      const roleCounts = new Map<string, number>(
+        memberships.map((m) => [`${m.tenantId}|${m.role}`, m._count._all] as const),
+      );
       const roleCount = (tenantId: string, role: string) =>
-        memberships.find((m) => m.tenantId === tenantId && m.role === role)?._count._all ?? 0;
+        roleCounts.get(`${tenantId}|${role}`) ?? 0;
+      const weekByTenant = new Map<string, typeof weekRecords>();
+      for (const r of weekRecords) {
+        const own = weekByTenant.get(r.tenantId);
+        if (own) own.push(r);
+        else weekByTenant.set(r.tenantId, [r]);
+      }
 
       const academies: PlatformDashboardAcademy[] = tenants.map((t) => {
-        const week = weekRecords.filter((r) => r.tenantId === t.id);
+        const week = weekByTenant.get(t.id) ?? [];
         const attended = week
           .filter((r) => r.status === 'PRESENT' || r.status === 'LATE')
           .reduce((n, r) => n + r._count._all, 0);
@@ -114,15 +130,15 @@ export class PlatformDashboardService {
           name: t.name,
           status: t.status,
           planCode: t.subscription?.planCode ?? null,
-          branches: countOf(branches, t.id),
-          groups: countOf(groups, t.id),
+          branches: branchCounts.get(t.id) ?? 0,
+          groups: groupCounts.get(t.id) ?? 0,
           owners: roleCount(t.id, 'OWNER'),
           managers: roleCount(t.id, 'MANAGER'),
           coaches: roleCount(t.id, 'COACH'),
-          players: countOf(players, t.id),
-          guardians: countOf(guardians, t.id),
-          pendingJoinRequests: countOf(joinRequests, t.id),
-          sessionsLast7Days: countOf(weekSessions, t.id),
+          players: playerCounts.get(t.id) ?? 0,
+          guardians: guardianCounts.get(t.id) ?? 0,
+          pendingJoinRequests: joinRequestCounts.get(t.id) ?? 0,
+          sessionsLast7Days: weekSessionCounts.get(t.id) ?? 0,
           attendanceRateLast7Days: marked > 0 ? Math.round((attended / marked) * 100) : null,
         };
       });

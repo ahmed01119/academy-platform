@@ -166,18 +166,21 @@ export class EvaluationsService {
           },
         });
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: evaluatorUserId,
-          action: 'PLAYER_EVALUATION_CREATED',
-          resourceType: 'PlayerEvaluation',
-          resourceId: evaluation.id,
-          metadata: {
-            playerId: dto.playerId,
-            overallScore,
-            sessionId: dto.sessionId,
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: evaluatorUserId,
+            action: 'PLAYER_EVALUATION_CREATED',
+            resourceType: 'PlayerEvaluation',
+            resourceId: evaluation.id,
+            metadata: {
+              playerId: dto.playerId,
+              overallScore,
+              sessionId: dto.sessionId,
+            },
           },
-        });
+          tx,
+        );
 
         return {
           id: evaluation.id,
@@ -505,14 +508,20 @@ export class EvaluationsService {
             status: 'ACTIVE',
             ...(playerIds ? { id: { in: playerIds } } : {}),
           },
-          include: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            photoUrl: true,
+            dateOfBirth: true,
             groupMemberships: {
               where: { status: 'ACTIVE' },
-              include: { group: { select: { name: true } } },
+              select: { group: { select: { name: true } } },
             },
             evaluations: {
               where: { isPublished: true },
               orderBy: { evaluationDate: 'desc' },
+              select: { overallScore: true },
             },
           },
         });

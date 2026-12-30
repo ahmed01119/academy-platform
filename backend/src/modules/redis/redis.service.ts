@@ -3,7 +3,7 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
-  type OnModuleDestroy,
+  type OnApplicationShutdown,
 } from '@nestjs/common';
 import Redis from 'ioredis';
 import { AppConfigService } from '../../config/app-config.service';
@@ -14,7 +14,7 @@ interface MemoryRateLimitEntry {
 }
 
 @Injectable()
-export class RedisService implements OnModuleDestroy {
+export class RedisService implements OnApplicationShutdown {
   private readonly logger = new Logger(RedisService.name);
   private client: Redis | null = null;
   private memoryStore = new Map<string, MemoryRateLimitEntry>();
@@ -134,7 +134,8 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** After the HTTP server has closed: requests still being answered use the rate limits and the cache. */
+  async onApplicationShutdown(): Promise<void> {
     if (this.client) {
       await this.client.quit().catch(() => {});
     }

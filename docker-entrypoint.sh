@@ -35,4 +35,19 @@ fi
 
 # Hand off to the NestJS production server using unprivileged runtime credentials in DATABASE_URL
 echo "[entrypoint] Starting NestJS API application..."
-exec node --max-old-space-size=384 /app/backend/dist/main.js
+# Heap: API_MAX_HEAP_MB when set; otherwise 60% of the container's memory limit, between 384 and 1536 MB. A fixed
+# 384 MB made the process restart ("heap out of memory") under heavy use even when the server had memory to spare.
+heap_mb="${API_MAX_HEAP_MB:-}"
+if [ -z "$heap_mb" ]; then
+  limit_bytes=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo max)
+  case "$limit_bytes" in
+    '' | *[!0-9]*) heap_mb=384 ;;
+    *)
+      heap_mb=$((limit_bytes / 1048576 * 60 / 100))
+      if [ "$heap_mb" -lt 384 ]; then heap_mb=384; fi
+      if [ "$heap_mb" -gt 1536 ]; then heap_mb=1536; fi
+      ;;
+  esac
+fi
+echo "[entrypoint] Heap limit: ${heap_mb} MB"
+exec node --max-old-space-size="$heap_mb" /app/backend/dist/main.js

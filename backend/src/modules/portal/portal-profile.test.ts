@@ -15,7 +15,16 @@ function serviceWith(tx: Record<string, unknown>) {
 }
 
 const common = {
-  attendanceRecord: { findMany: vi.fn().mockResolvedValue([]) },
+  attendanceRecord: {
+    // 3 of 4 marked records attended; the unmarked one does not count. Another player's rows are ignored.
+    groupBy: vi.fn().mockImplementation(async () => [
+      { playerId: PLAYER, status: 'PRESENT', _count: { _all: 2 } },
+      { playerId: PLAYER, status: 'LATE', _count: { _all: 1 } },
+      { playerId: PLAYER, status: 'ABSENT', _count: { _all: 1 } },
+      { playerId: PLAYER, status: 'UNMARKED', _count: { _all: 5 } },
+      { playerId: 'someone-else', status: 'ABSENT', _count: { _all: 9 } },
+    ]),
+  },
   playerEvaluation: { findMany: vi.fn().mockResolvedValue([]) },
   trainingSchedule: { findMany: vi.fn().mockResolvedValue([]) },
   scheduleException: { findMany: vi.fn().mockResolvedValue([]) },
@@ -61,7 +70,13 @@ describe('portal profile shows academy, branch, groups and coaches (owner decisi
         ),
       },
     };
-    const { profile } = await serviceWith(tx).getPlayerPortalData('user-1');
+    const { profile, attendanceSummary } = await serviceWith(tx).getPlayerPortalData('user-1');
+    expect(attendanceSummary).toMatchObject({
+      totalEligible: 4,
+      present: 2,
+      late: 1,
+      absent: 1,
+    });
     expect(profile).toMatchObject({
       tenantName: 'Stars',
       tenantLogoUrl: '/v1/academy-logos/l1',

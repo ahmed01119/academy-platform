@@ -110,6 +110,60 @@ describe('FinanceService', () => {
     );
   });
 
+  describe('getDashboardMetrics', () => {
+    it('adds up the totals of the database by branch, method and kind', async () => {
+      const amount = (n: number | null) => (n === null ? null : { toNumber: () => n });
+      const row = (
+        name: string,
+        method: string,
+        [total, today, atSessions, month]: Array<number | null>,
+        isExpense = false,
+      ) => ({
+        branch_name: name,
+        payment_method: method,
+        is_expense: isExpense,
+        total: amount(total!),
+        today: amount(today!),
+        at_sessions: amount(atSessions!),
+        this_month: amount(month!),
+      });
+      const tx = {
+        ...mockTx,
+        $queryRaw: vi
+          .fn()
+          .mockResolvedValueOnce([
+            row('Main', 'CASH', [300.1, 100.1, 200, 300.1]),
+            row('North', 'CARD', [50.2, null, null, 50.2]),
+            row('Main', 'CARD', [100, null, null, null]),
+            row('Main', 'CASH', [80, 80, 80, 80], true),
+          ])
+          .mockResolvedValue([]),
+        playerSubscription: {
+          ...mockTx.playerSubscription,
+          groupBy: vi.fn().mockResolvedValue([
+            { status: 'ACTIVE', _sum: { outstandingBalance: 0 }, _count: { _all: 7 } },
+            { status: 'OVERDUE', _sum: { outstandingBalance: 600 }, _count: { _all: 2 } },
+            { status: 'PARTIAL', _sum: { outstandingBalance: 150.5 }, _count: { _all: 1 } },
+          ]),
+        },
+      };
+      mockPrisma.withTenantTransaction.mockImplementation(async (_ctx, fn) => fn(tx));
+
+      expect(await service.getDashboardMetrics(tenantContext)).toEqual({
+        todayCollections: 100.1,
+        sessionCollections: 200,
+        monthlyRevenue: 350.3,
+        outstandingPlayerBalances: 750.5,
+        overdueSubscriptionsCount: 3,
+        netCashMovement: 270.3,
+        branchRevenue: { Main: 400.1, North: 50.2 },
+        expensesByCategory: { 'تشغيل وتدريب': 80 },
+        paymentMethodBreakdown: { CASH: 300.1, CARD: 150.2, BANK_TRANSFER: 0, POS: 0, ONLINE: 0 },
+        recentTransactions: [],
+      });
+    });
+  });
+
   describe('getTenantSubscription', () => {
     it('returns academy SaaS subscription plan details and limits', async () => {
       mockTx.tenant.findUnique.mockResolvedValue({
@@ -205,6 +259,7 @@ describe('FinanceService', () => {
         expect.objectContaining({
           action: 'FINANCIAL_PAYMENT_COLLECTED',
         }),
+        expect.anything(),
       );
     });
   });
@@ -282,6 +337,7 @@ describe('FinanceService', () => {
         expect.objectContaining({
           action: 'FINANCIAL_TRANSACTION_REVERSED',
         }),
+        expect.anything(),
       );
     });
   });
@@ -386,6 +442,7 @@ describe('FinanceService', () => {
         expect.objectContaining({
           action: 'SESSION_EXPENSE_APPROVED',
         }),
+        expect.anything(),
       );
     });
 
@@ -515,6 +572,7 @@ describe('FinanceService', () => {
         expect.objectContaining({
           action: 'SESSION_EXPENSE_APPROVED',
         }),
+        expect.anything(),
       );
     });
 
@@ -623,6 +681,7 @@ describe('FinanceService', () => {
         expect.objectContaining({
           action: 'SESSION_EXPENSE_REJECTED',
         }),
+        expect.anything(),
       );
     });
   });

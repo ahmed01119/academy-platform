@@ -15,18 +15,55 @@ export interface AttendanceWindow {
   closesAt: Date;
 }
 
+/**
+ * Building an `Intl.DateTimeFormat` costs far more than using one, and a list of sessions needs several per row, so
+ * each time zone's formatters are built once. Zones come from the academies' settings; the size is capped anyway.
+ */
+interface ZoneFormats {
+  /** The zone itself, or the default when it is not a known one. */
+  zone: string;
+  wallClock: Intl.DateTimeFormat;
+  date: Intl.DateTimeFormat;
+}
+const DEFAULT_ZONE = 'Africa/Cairo';
+const MAX_CACHED_ZONES = 600;
+const zoneFormats = new Map<string, ZoneFormats>();
+
+function buildZoneFormats(zone: string): ZoneFormats {
+  return {
+    zone,
+    wallClock: new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }),
+    date: new Intl.DateTimeFormat('en-CA', { timeZone: zone }),
+  };
+}
+
+function formatsOf(timeZone: string | null | undefined): ZoneFormats {
+  const key = timeZone || DEFAULT_ZONE;
+  const known = zoneFormats.get(key);
+  if (known) return known;
+  let formats: ZoneFormats;
+  try {
+    formats = buildZoneFormats(key);
+  } catch {
+    formats = buildZoneFormats(DEFAULT_ZONE);
+  }
+  if (zoneFormats.size >= MAX_CACHED_ZONES) zoneFormats.clear();
+  zoneFormats.set(key, formats);
+  return formats;
+}
+
 /** Offset (ms) of `timeZone` from UTC at the instant `utcMs`. */
 function zoneOffsetMs(utcMs: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(utcMs));
+  const parts = formatsOf(timeZone).wallClock.formatToParts(new Date(utcMs));
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const asUtc = Date.UTC(
     get('year'),
@@ -51,12 +88,7 @@ export function zonedInstant(date: string, time: string, timeZone: string): Date
 }
 
 function safeZone(timeZone: string | null | undefined): string {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: timeZone || 'Africa/Cairo' });
-    return timeZone || 'Africa/Cairo';
-  } catch {
-    return 'Africa/Cairo';
-  }
+  return formatsOf(timeZone).zone;
 }
 
 /** A session's attendance window. `sessionDate` is a calendar date (UTC midnight) or YYYY-MM-DD. */
@@ -190,5 +222,5 @@ export async function closeEndedSessions(
 
 /** Today's date (YYYY-MM-DD) in the academy's time zone. */
 export function todayIn(timeZone: string | null | undefined, now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: safeZone(timeZone) }).format(now);
+  return formatsOf(timeZone).date.format(now);
 }

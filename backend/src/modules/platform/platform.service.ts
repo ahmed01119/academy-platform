@@ -258,80 +258,88 @@ export class PlatformService {
     academyId: string,
     dto: UpdateAcademyStatusRequest,
   ): Promise<PlatformAcademyItem> {
-    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
-      const tenant = await tx.tenant.findUnique({
-        where: { id: academyId },
-        include: {
-          subscription: true,
-          _count: {
-            select: {
-              branches: true,
-              players: true,
-              memberships: { where: { role: 'COACH' } },
+    const { item, previousStatus } = await this.prisma.withPlatformAdminTransaction(
+      { actorUserId },
+      async (tx) => {
+        const tenant = await tx.tenant.findUnique({
+          where: { id: academyId },
+          include: {
+            subscription: true,
+            _count: {
+              select: {
+                branches: true,
+                players: true,
+                memberships: { where: { role: 'COACH' } },
+              },
             },
           },
-        },
-      });
-
-      if (!tenant) {
-        throw new NotFoundException({
-          code: ErrorCode.NOT_FOUND,
-          message: 'Academy not found',
         });
-      }
 
-      const updated = await tx.tenant.update({
-        where: { id: academyId },
-        data: { status: dto.status },
-        include: { subscription: true },
-      });
+        if (!tenant) {
+          throw new NotFoundException({
+            code: ErrorCode.NOT_FOUND,
+            message: 'Academy not found',
+          });
+        }
 
-      // Synchronize subscription status if tenant is suspended
-      if (dto.status === 'SUSPENDED' && updated.subscription) {
-        await tx.tenantSubscription.update({
-          where: { tenantId: academyId },
-          data: { status: 'SUSPENDED' },
+        const updated = await tx.tenant.update({
+          where: { id: academyId },
+          data: { status: dto.status },
+          include: { subscription: true },
         });
-      } else if (dto.status === 'ACTIVE' && updated.subscription?.status === 'SUSPENDED') {
-        await tx.tenantSubscription.update({
-          where: { tenantId: academyId },
-          data: { status: 'ACTIVE' },
-        });
-      }
 
-      await this.auditService.logEvent({
-        tenantId: academyId,
-        actorUserId,
-        action: 'PLATFORM_ACADEMY_STATUS_UPDATE',
-        resourceType: 'Tenant',
-        resourceId: academyId,
-        metadata: {
+        // Synchronize subscription status if tenant is suspended
+        if (dto.status === 'SUSPENDED' && updated.subscription) {
+          await tx.tenantSubscription.update({
+            where: { tenantId: academyId },
+            data: { status: 'SUSPENDED' },
+          });
+        } else if (dto.status === 'ACTIVE' && updated.subscription?.status === 'SUSPENDED') {
+          await tx.tenantSubscription.update({
+            where: { tenantId: academyId },
+            data: { status: 'ACTIVE' },
+          });
+        }
+
+        return {
           previousStatus: tenant.status,
-          newStatus: dto.status,
-          reason: dto.reason,
-        },
-      });
+          item: {
+            id: updated.id,
+            name: updated.name,
+            slug: updated.slug,
+            status: updated.status as 'ACTIVE' | 'SUSPENDED' | 'PROVISIONING',
+            currency: updated.currency,
+            timezone: updated.timezone,
+            phone: updated.phone,
+            email: updated.email,
+            branchesCount: tenant._count.branches,
+            playersCount: tenant._count.players,
+            coachesCount: tenant._count.memberships,
+            planCode: updated.subscription?.planCode,
+            subscriptionStatus: updated.subscription?.status,
+            renewalDate: updated.subscription?.renewalDate
+              ? updated.subscription.renewalDate.toISOString()
+              : null,
+            createdAt: updated.createdAt.toISOString(),
+          },
+        };
+      },
+    );
 
-      return {
-        id: updated.id,
-        name: updated.name,
-        slug: updated.slug,
-        status: updated.status as 'ACTIVE' | 'SUSPENDED' | 'PROVISIONING',
-        currency: updated.currency,
-        timezone: updated.timezone,
-        phone: updated.phone,
-        email: updated.email,
-        branchesCount: tenant._count.branches,
-        playersCount: tenant._count.players,
-        coachesCount: tenant._count.memberships,
-        planCode: updated.subscription?.planCode,
-        subscriptionStatus: updated.subscription?.status,
-        renewalDate: updated.subscription?.renewalDate
-          ? updated.subscription.renewalDate.toISOString()
-          : null,
-        createdAt: updated.createdAt.toISOString(),
-      };
+    // After the transaction: it is recorded in the academy's own context, which takes a connection of its own.
+    await this.auditService.logEvent({
+      tenantId: academyId,
+      actorUserId,
+      action: 'PLATFORM_ACADEMY_STATUS_UPDATE',
+      resourceType: 'Tenant',
+      resourceId: academyId,
+      metadata: {
+        previousStatus,
+        newStatus: dto.status,
+        reason: dto.reason,
+      },
     });
+    return item;
   }
 
   /**
@@ -471,17 +479,20 @@ export class PlatformService {
             tx.$queryRaw`SELECT public.platform_delete_academy(${academyId}::uuid, ${dto.confirmationSlug})`,
         );
 
-        await this.auditService.logEvent({
-          actorUserId,
-          action: 'ACADEMY_PERMANENTLY_DELETED',
-          resourceType: 'TENANT',
-          resourceId: academyId,
-          metadata: {
-            academyName: tenant.name,
-            slug: tenant.slug,
-            reason: dto.reason,
+        await this.auditService.logEvent(
+          {
+            actorUserId,
+            action: 'ACADEMY_PERMANENTLY_DELETED',
+            resourceType: 'TENANT',
+            resourceId: academyId,
+            metadata: {
+              academyName: tenant.name,
+              slug: tenant.slug,
+              reason: dto.reason,
+            },
           },
-        });
+          tx,
+        );
 
         return {
           success: true,
@@ -509,19 +520,22 @@ export class PlatformService {
         });
       }
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'ACADEMY_SAFE_ARCHIVED',
-        resourceType: 'TENANT',
-        resourceId: academyId,
-        metadata: {
-          academyName: tenant.name,
-          slug: tenant.slug,
-          reason: dto.reason,
-          membersCount: memberUserIds.length,
-          dataRetentionNotice: 'Preserved legal financial transactions and attendance records.',
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'ACADEMY_SAFE_ARCHIVED',
+          resourceType: 'TENANT',
+          resourceId: academyId,
+          metadata: {
+            academyName: tenant.name,
+            slug: tenant.slug,
+            reason: dto.reason,
+            membersCount: memberUserIds.length,
+            dataRetentionNotice: 'Preserved legal financial transactions and attendance records.',
+          },
         },
-      });
+        tx,
+      );
 
       return {
         success: true,
@@ -645,16 +659,19 @@ export class PlatformService {
       });
       const res = { count: revokedCount };
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_USER_FORCE_LOGOUT',
-        resourceType: 'User',
-        resourceId: targetUserId,
-        metadata: {
-          targetEmail: targetUser.email,
-          revokedCount: res.count,
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_USER_FORCE_LOGOUT',
+          resourceType: 'User',
+          resourceId: targetUserId,
+          metadata: {
+            targetEmail: targetUser.email,
+            revokedCount: res.count,
+          },
         },
-      });
+        tx,
+      );
 
       return { success: true, revokedCount: res.count };
     });
@@ -693,13 +710,16 @@ export class PlatformService {
         return singleRow(rows).erased_at;
       });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_USER_ERASED',
-        resourceType: 'User',
-        resourceId: targetUserId,
-        metadata: { targetEmail: maskEmail(target.email), reason: dto.reason },
-      });
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_USER_ERASED',
+          resourceType: 'User',
+          resourceId: targetUserId,
+          metadata: { targetEmail: maskEmail(target.email), reason: dto.reason },
+        },
+        tx,
+      );
 
       return { success: true, erasedAt: new Date(erasedAt).toISOString() };
     });
@@ -781,18 +801,21 @@ export class PlatformService {
         },
       });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_USER_SECURITY_POLICY_UPDATE',
-        resourceType: 'User',
-        resourceId: targetUserId,
-        metadata: {
-          targetEmail: updated.email,
-          mustResetPassword: updated.mustResetPassword,
-          isSuspended: updated.isSuspended,
-          reason: dto.reason,
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_USER_SECURITY_POLICY_UPDATE',
+          resourceType: 'User',
+          resourceId: targetUserId,
+          metadata: {
+            targetEmail: updated.email,
+            mustResetPassword: updated.mustResetPassword,
+            isSuspended: updated.isSuspended,
+            reason: dto.reason,
+          },
         },
-      });
+        tx,
+      );
 
       return {
         id: updated.id,
@@ -856,13 +879,16 @@ export class PlatformService {
         },
       });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_SAAS_PLAN_CREATE',
-        resourceType: 'SaaSPlan',
-        resourceId: created.id,
-        metadata: { planCode: created.code },
-      });
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_SAAS_PLAN_CREATE',
+          resourceType: 'SaaSPlan',
+          resourceId: created.id,
+          metadata: { planCode: created.code },
+        },
+        tx,
+      );
 
       return toSaaSPlanItem(created);
     });
@@ -904,13 +930,16 @@ export class PlatformService {
         },
       });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_SAAS_PLAN_UPDATE',
-        resourceType: 'SaaSPlan',
-        resourceId: updated.id,
-        metadata: { planCode, updates: dto },
-      });
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_SAAS_PLAN_UPDATE',
+          resourceType: 'SaaSPlan',
+          resourceId: updated.id,
+          metadata: { planCode, updates: dto },
+        },
+        tx,
+      );
 
       return toSaaSPlanItem(updated);
     });
@@ -924,7 +953,7 @@ export class PlatformService {
     tenantId: string,
     dto: UpdateTenantSubscriptionRequest,
   ): Promise<TenantSubscriptionItem> {
-    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+    const item = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
       const tenant = await tx.tenant.findUnique({
         where: { id: tenantId },
         include: { subscription: { include: { plan: true } } },
@@ -978,15 +1007,6 @@ export class PlatformService {
         include: { plan: true },
       });
 
-      await this.auditService.logEvent({
-        tenantId,
-        actorUserId,
-        action: 'PLATFORM_TENANT_SUBSCRIPTION_UPDATE',
-        resourceType: 'TenantSubscription',
-        resourceId: updated.id,
-        metadata: { updates: dto },
-      });
-
       const currentPrice = money(updated.negotiatedPrice ?? updated.plan.priceMonthly);
 
       return {
@@ -1011,6 +1031,17 @@ export class PlatformService {
         features: (updated.plan.features as Record<string, unknown>) ?? {},
       };
     });
+
+    // After the transaction, as for the status change above.
+    await this.auditService.logEvent({
+      tenantId,
+      actorUserId,
+      action: 'PLATFORM_TENANT_SUBSCRIPTION_UPDATE',
+      resourceType: 'TenantSubscription',
+      resourceId: item.id,
+      metadata: { updates: dto },
+    });
+    return item;
   }
 
   /**
@@ -1021,48 +1052,50 @@ export class PlatformService {
     academyId: string,
     dto: RequestSupportAccessRequest,
   ): Promise<SupportAccessResponse> {
-    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
-      const tenant = await tx.tenant.findUnique({
+    const tenant = await this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
+      const found = await tx.tenant.findUnique({
         where: { id: academyId },
         select: { id: true, name: true, status: true },
       });
 
-      if (!tenant) {
+      if (!found) {
         throw new NotFoundException({
           code: ErrorCode.NOT_FOUND,
           message: 'Academy not found',
         });
       }
 
-      const grantedAt = new Date();
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour session
+      return found;
+    });
 
-      // The audit entry is the grant itself: written through append_audit_log for the academy (platform admins may be
-      // recorded for any tenant) and the request fails if it cannot be written.
-      const auditLogId = await this.auditService.recordEvent({
-        tenantId: academyId,
-        actorUserId,
-        action: 'PLATFORM_SUPPORT_SESSION_STARTED',
-        resourceType: 'Tenant',
-        resourceId: academyId,
-        metadata: {
-          reason: dto.reason,
-          grantedAt: grantedAt.toISOString(),
-          expiresAt: expiresAt.toISOString(),
-          scope: 'READ_ONLY_SUPPORT',
-        },
-      });
+    const grantedAt = new Date();
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour session
 
-      return {
-        authorized: true,
-        tenantId: tenant.id,
-        tenantName: tenant.name,
+    // The audit entry is the grant itself: written through append_audit_log for the academy (platform admins may be
+    // recorded for any tenant) and the request fails if it cannot be written.
+    const auditLogId = await this.auditService.recordEvent({
+      tenantId: academyId,
+      actorUserId,
+      action: 'PLATFORM_SUPPORT_SESSION_STARTED',
+      resourceType: 'Tenant',
+      resourceId: academyId,
+      metadata: {
         reason: dto.reason,
         grantedAt: grantedAt.toISOString(),
         expiresAt: expiresAt.toISOString(),
-        auditLogId,
-      };
+        scope: 'READ_ONLY_SUPPORT',
+      },
     });
+
+    return {
+      authorized: true,
+      tenantId: tenant.id,
+      tenantName: tenant.name,
+      reason: dto.reason,
+      grantedAt: grantedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      auditLogId,
+    };
   }
 
   /**
@@ -1226,13 +1259,16 @@ export class PlatformService {
         },
       });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_ANNOUNCEMENT_CREATE',
-        resourceType: 'PlatformAnnouncement',
-        resourceId: announcement.id,
-        metadata: { title: dto.title },
-      });
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_ANNOUNCEMENT_CREATE',
+          resourceType: 'PlatformAnnouncement',
+          resourceId: announcement.id,
+          metadata: { title: dto.title },
+        },
+        tx,
+      );
 
       return {
         id: announcement.id,
@@ -1409,13 +1445,16 @@ export class PlatformService {
           tx.$queryRaw`SELECT * FROM public.platform_set_user_platform_role(${targetUserId}::uuid, ${dto.role})`,
       );
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: `PLATFORM_ADMIN_ROLE_${dto.role}`,
-        resourceType: 'User',
-        resourceId: targetUserId,
-        metadata: { targetEmail: target.email, newRole: dto.role },
-      });
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: `PLATFORM_ADMIN_ROLE_${dto.role}`,
+          resourceType: 'User',
+          resourceId: targetUserId,
+          metadata: { targetEmail: target.email, newRole: dto.role },
+        },
+        tx,
+      );
 
       return {
         success: true,
@@ -1485,13 +1524,16 @@ export class PlatformService {
         data: { tenantId, userId, role, status: 'ACTIVE', branchId: dto.branchId ?? null },
       });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_USER_INVITE',
-        resourceType: 'User',
-        resourceId: userId,
-        metadata: { email, role, tenantId },
-      });
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_USER_INVITE',
+          resourceType: 'User',
+          resourceId: userId,
+          metadata: { email, role, tenantId },
+        },
+        tx,
+      );
 
       return { tenantName: tenant.name, brand: tenant, userId };
     });
@@ -1558,19 +1600,22 @@ export class PlatformService {
         return singleRow(rows).id;
       });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_ACADEMY_CREATED',
-        resourceType: 'Tenant',
-        resourceId: tenantId,
-        metadata: {
-          academyName: dto.academyName,
-          academySlug: dto.academySlug,
-          planCode: dto.planCode,
-          ownerUserId,
-          ownerEmail: dto.ownerEmail,
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_ACADEMY_CREATED',
+          resourceType: 'Tenant',
+          resourceId: tenantId,
+          metadata: {
+            academyName: dto.academyName,
+            academySlug: dto.academySlug,
+            planCode: dto.planCode,
+            ownerUserId,
+            ownerEmail: dto.ownerEmail,
+          },
         },
-      });
+        tx,
+      );
       return { tenantId, ownerUserId };
     });
 
@@ -1743,17 +1788,20 @@ export class PlatformService {
               },
             });
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: `PLATFORM_ACADEMY_APPLICATION_${dto.status}`,
-        resourceType: 'AcademyApplication',
-        resourceId: applicationId,
-        metadata: {
-          academyName: application.academyName,
-          status: dto.status,
-          provisionedTenantId,
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: `PLATFORM_ACADEMY_APPLICATION_${dto.status}`,
+          resourceType: 'AcademyApplication',
+          resourceId: applicationId,
+          metadata: {
+            academyName: application.academyName,
+            status: dto.status,
+            provisionedTenantId,
+          },
         },
-      });
+        tx,
+      );
 
       return {
         item: {
@@ -2167,16 +2215,19 @@ export class PlatformService {
         });
       }
 
-      await this.auditService.logEvent({
-        actorUserId,
-        action: 'PLATFORM_STORAGE_MAINTENANCE_EXECUTE',
-        resourceType: 'SystemStorage',
-        metadata: {
-          purgedTokensCount,
-          purgedLogsCount,
-          retainedLogsCount,
+      await this.auditService.logEvent(
+        {
+          actorUserId,
+          action: 'PLATFORM_STORAGE_MAINTENANCE_EXECUTE',
+          resourceType: 'SystemStorage',
+          metadata: {
+            purgedTokensCount,
+            purgedLogsCount,
+            retainedLogsCount,
+          },
         },
-      });
+        tx,
+      );
 
       return {
         success: true,

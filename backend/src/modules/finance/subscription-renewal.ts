@@ -124,16 +124,26 @@ export function groupByPlayer<T extends { playerId: string }>(rows: T[]): Map<st
   return out;
 }
 
+/** The shortest billing period: a month that starts on the last days of January. */
+const SHORTEST_PERIOD_DAYS = 28;
+
+/**
+ * The subscriptions of the academy's active players, or of `playerIds`. With `startedBy`, only players with no
+ * subscription starting after that day: most players have a running one and need no renewal check.
+ */
 async function activeSubscriptions(
   tx: TenantTransactionClient,
   tenantId: string,
-  playerIds?: string[],
+  { playerIds, startedBy }: { playerIds?: string[]; startedBy?: Date },
 ): Promise<Map<string, RenewableSubscription[]>> {
   return groupByPlayer(
     await tx.playerSubscription.findMany({
       where: {
         tenantId,
-        player: { status: 'ACTIVE' },
+        player: {
+          status: 'ACTIVE',
+          ...(startedBy ? { subscriptions: { none: { startDate: { gt: startedBy } } } } : {}),
+        },
         ...(playerIds ? { playerId: { in: playerIds } } : {}),
       },
       include: RENEWAL_INCLUDE,
@@ -190,7 +200,11 @@ export async function renewSubscriptions(
     where: { tenantId, isDefault: true },
     select: { id: true, billingPeriod: true, isDefault: true, feeAmount: true },
   });
-  const read = await activeSubscriptions(tx, tenantId, playerId ? [playerId] : undefined);
+  // A period is never shorter than SHORTEST_PERIOD_DAYS, so nobody with a later start can be due today.
+  const read = await activeSubscriptions(tx, tenantId, {
+    playerIds: playerId ? [playerId] : undefined,
+    startedBy: new Date(today.getTime() - SHORTEST_PERIOD_DAYS * 24 * 60 * 60 * 1000),
+  });
   const due = [...read].filter(([, rows]) => isDue(rows)).map(([id]) => id);
   const waiting = unified ? await playersToEnroll(tx, tenantId, playerId) : [];
   if (due.length === 0 && waiting.length === 0) return 0;
@@ -199,7 +213,7 @@ export async function renewSubscriptions(
   await lockRenewal(tx, tenantId);
   const players =
     due.length > 0
-      ? await activeSubscriptions(tx, tenantId, due)
+      ? await activeSubscriptions(tx, tenantId, { playerIds: due })
       : new Map<string, RenewableSubscription[]>();
   const enrolled =
     unified && waiting.length > 0 ? await playersToEnroll(tx, tenantId, playerId) : [];

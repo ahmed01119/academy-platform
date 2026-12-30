@@ -212,6 +212,7 @@ describe('PlatformService', () => {
       });
       expect(mockAudit.logEvent).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'PLATFORM_SAAS_PLAN_CREATE' }),
+        expect.anything(),
       );
     });
 
@@ -269,6 +270,7 @@ describe('PlatformService', () => {
       expect(mockTx.refreshToken.updateMany).not.toHaveBeenCalled();
       expect(mockAudit.logEvent).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'PLATFORM_USER_FORCE_LOGOUT', resourceId: targetUserId }),
+        expect.anything(),
       );
     });
 
@@ -308,6 +310,7 @@ describe('PlatformService', () => {
           resourceId: targetUserId,
           metadata: { targetEmail: 'S***@gmail.com', reason: 'Left the academy' },
         }),
+        expect.anything(),
       );
     });
 
@@ -389,6 +392,7 @@ describe('PlatformService', () => {
           action: 'PLATFORM_USER_SECURITY_POLICY_UPDATE',
           resourceType: 'User',
         }),
+        expect.anything(),
       );
     });
 
@@ -542,6 +546,7 @@ describe('PlatformService', () => {
             action: 'PLATFORM_ACADEMY_CREATED',
             resourceId: 'new-tenant-id',
           }),
+          expect.anything(),
         );
       });
 

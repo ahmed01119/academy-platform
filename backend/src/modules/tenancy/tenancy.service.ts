@@ -267,125 +267,129 @@ export class TenancyService {
   }> {
     const normalizedEmail = dto.email.toLowerCase().trim();
 
-    return this.prisma.withTenantTransaction(
-      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
-      async (tx) => {
-        // Check if user is already an active member of this tenant
-        const existingMember = await tx.tenantMembership.findFirst({
-          where: {
-            tenantId: tenantContext.tenantId,
-            user: { email: normalizedEmail },
-          },
-        });
-
-        if (existingMember && existingMember.status === 'ACTIVE') {
-          throw new ConflictException({
-            code: ErrorCode.CONFLICT,
-            message: 'This user is already an active member of this academy',
+    const { invitation, tenant, inviter, rawToken, branchName } =
+      await this.prisma.withTenantTransaction(
+        { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+        async (tx) => {
+          // Check if user is already an active member of this tenant
+          const existingMember = await tx.tenantMembership.findFirst({
+            where: {
+              tenantId: tenantContext.tenantId,
+              user: { email: normalizedEmail },
+            },
           });
-        }
 
-        // Prevent duplicate active pending invitations for the same email in this academy
-        const existingPendingInvite = await tx.invitation.findFirst({
-          where: {
-            tenantId: tenantContext.tenantId,
-            email: normalizedEmail,
-            status: 'PENDING',
-            expiresAt: { gt: new Date() },
-          },
-        });
-
-        if (existingPendingInvite) {
-          throw new ConflictException({
-            code: ErrorCode.CONFLICT,
-            message:
-              'An active invitation is already pending for this email address. Please resend or revoke the existing invitation.',
-          });
-        }
-
-        let branchName: string | undefined;
-        if (dto.branchId) {
-          const branch = await tx.branch.findFirst({
-            where: { id: dto.branchId, tenantId: tenantContext.tenantId },
-          });
-          if (!branch) {
-            throw new NotFoundException({
-              code: ErrorCode.NOT_FOUND,
-              message: 'Branch not found in this academy',
+          if (existingMember && existingMember.status === 'ACTIVE') {
+            throw new ConflictException({
+              code: ErrorCode.CONFLICT,
+              message: 'This user is already an active member of this academy',
             });
           }
-          branchName = branch.name;
-        }
 
-        const rawToken = this.tokenService.generateSecureRandomString(32);
-        const tokenHash = this.tokenService.hashToken(rawToken);
-        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+          // Prevent duplicate active pending invitations for the same email in this academy
+          const existingPendingInvite = await tx.invitation.findFirst({
+            where: {
+              tenantId: tenantContext.tenantId,
+              email: normalizedEmail,
+              status: 'PENDING',
+              expiresAt: { gt: new Date() },
+            },
+          });
 
-        const invitation = await tx.invitation.create({
-          data: {
-            tenantId: tenantContext.tenantId,
-            email: normalizedEmail,
-            role: dto.role,
-            branchId: dto.branchId,
-            token: tokenHash,
-            status: 'PENDING',
-            invitedByUserId: tenantContext.actorUserId,
-            expiresAt,
-          },
-        });
+          if (existingPendingInvite) {
+            throw new ConflictException({
+              code: ErrorCode.CONFLICT,
+              message:
+                'An active invitation is already pending for this email address. Please resend or revoke the existing invitation.',
+            });
+          }
 
-        await this.auditService.logEvent(
-          {
-            tenantId: tenantContext.tenantId,
-            actorUserId: tenantContext.actorUserId,
-            action: 'MEMBERSHIP_INVITED',
-            resourceType: 'Invitation',
-            resourceId: invitation.id,
-            metadata: { email: normalizedEmail, role: dto.role, branchId: dto.branchId },
-          },
-          tx,
-        );
+          let branchName: string | undefined;
+          if (dto.branchId) {
+            const branch = await tx.branch.findFirst({
+              where: { id: dto.branchId, tenantId: tenantContext.tenantId },
+            });
+            if (!branch) {
+              throw new NotFoundException({
+                code: ErrorCode.NOT_FOUND,
+                message: 'Branch not found in this academy',
+              });
+            }
+            branchName = branch.name;
+          }
 
-        // Fetch tenant and inviter details for the invitation email
-        const tenant = await tx.tenant.findUnique({
-          where: { id: tenantContext.tenantId },
-          select: ACADEMY_BRAND_SELECT,
-        });
+          const rawToken = this.tokenService.generateSecureRandomString(32);
+          const tokenHash = this.tokenService.hashToken(rawToken);
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
-        const inviter = await tx.user.findUnique({
-          where: { id: tenantContext.actorUserId },
-          select: { name: true },
-        });
+          const invitation = await tx.invitation.create({
+            data: {
+              tenantId: tenantContext.tenantId,
+              email: normalizedEmail,
+              role: dto.role,
+              branchId: dto.branchId,
+              token: tokenHash,
+              status: 'PENDING',
+              invitedByUserId: tenantContext.actorUserId,
+              expiresAt,
+            },
+          });
 
-        const activationUrl = `${this.appPublicUrl}/auth/accept-invite?token=${rawToken}`;
+          await this.auditService.logEvent(
+            {
+              tenantId: tenantContext.tenantId,
+              actorUserId: tenantContext.actorUserId,
+              action: 'MEMBERSHIP_INVITED',
+              resourceType: 'Invitation',
+              resourceId: invitation.id,
+              metadata: { email: normalizedEmail, role: dto.role, branchId: dto.branchId },
+            },
+            tx,
+          );
 
-        const emailResult = await this.emailService.sendStaffInvite({
-          to: normalizedEmail,
-          academyName: tenant?.name || 'Academy',
-          brand: tenant,
-          role: dto.role,
-          activationUrl,
-          invitedByName: inviter?.name,
-          branchName,
-        });
+          // Fetch tenant and inviter details for the invitation email
+          const tenant = await tx.tenant.findUnique({
+            where: { id: tenantContext.tenantId },
+            select: ACADEMY_BRAND_SELECT,
+          });
 
-        return {
-          id: invitation.id,
-          email: invitation.email,
-          role: invitation.role as TenantRole,
-          token: rawToken,
-          expiresAt: invitation.expiresAt.toISOString(),
-          emailDelivered: emailResult.delivered,
-          deliveryStatus: emailResult.status,
-          deliveryMessage:
-            emailResult.status === 'SENT'
-              ? 'تم إرسال دعوة الانضمام ورابط التفعيل بالبريد الإلكتروني بنجاح'
-              : emailResult.status === 'DEV_LOGGED'
-                ? 'تم تسجيل الدعوة في سجل التطوير المحلي (Dev email logger active)'
-                : `فشل إرسال البريد الإلكتروني: ${emailResult.error || 'خطأ غير معروف'}`,
-        };
-      },
-    );
+          const inviter = await tx.user.findUnique({
+            where: { id: tenantContext.actorUserId },
+            select: { name: true },
+          });
+
+          return { invitation, tenant, inviter, rawToken, branchName };
+        },
+      );
+
+    // After commit: an e-mail server that answers slowly must not hold a database connection.
+    const activationUrl = `${this.appPublicUrl}/auth/accept-invite?token=${rawToken}`;
+
+    const emailResult = await this.emailService.sendStaffInvite({
+      to: normalizedEmail,
+      academyName: tenant?.name || 'Academy',
+      brand: tenant,
+      role: dto.role,
+      activationUrl,
+      invitedByName: inviter?.name,
+      branchName,
+    });
+
+    return {
+      id: invitation.id,
+      email: invitation.email,
+      role: invitation.role as TenantRole,
+      token: rawToken,
+      expiresAt: invitation.expiresAt.toISOString(),
+      emailDelivered: emailResult.delivered,
+      deliveryStatus: emailResult.status,
+      deliveryMessage:
+        emailResult.status === 'SENT'
+          ? 'تم إرسال دعوة الانضمام ورابط التفعيل بالبريد الإلكتروني بنجاح'
+          : emailResult.status === 'DEV_LOGGED'
+            ? 'تم تسجيل الدعوة في سجل التطوير المحلي (Dev email logger active)'
+            : `فشل إرسال البريد الإلكتروني: ${emailResult.error || 'خطأ غير معروف'}`,
+    };
   }
 
   /**
@@ -435,90 +439,94 @@ export class TenancyService {
     deliveryStatus: 'SENT' | 'DEV_LOGGED' | 'FAILED';
     deliveryMessage: string;
   }> {
-    return this.prisma.withTenantTransaction(
-      { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
-      async (tx) => {
-        const invitation = await tx.invitation.findFirst({
-          where: { id: invitationId, tenantId: tenantContext.tenantId },
-          include: { branch: true },
-        });
-
-        if (!invitation) {
-          throw new NotFoundException({
-            code: ErrorCode.NOT_FOUND,
-            message: 'Invitation not found',
+    const { updated, tenant, inviter, rawToken, branchName } =
+      await this.prisma.withTenantTransaction(
+        { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
+        async (tx) => {
+          const invitation = await tx.invitation.findFirst({
+            where: { id: invitationId, tenantId: tenantContext.tenantId },
+            include: { branch: true },
           });
-        }
 
-        if (invitation.status === 'ACCEPTED') {
-          throw new ConflictException({
-            code: ErrorCode.CONFLICT,
-            message: 'Invitation has already been accepted and cannot be resent',
+          if (!invitation) {
+            throw new NotFoundException({
+              code: ErrorCode.NOT_FOUND,
+              message: 'Invitation not found',
+            });
+          }
+
+          if (invitation.status === 'ACCEPTED') {
+            throw new ConflictException({
+              code: ErrorCode.CONFLICT,
+              message: 'Invitation has already been accepted and cannot be resent',
+            });
+          }
+
+          const rawToken = this.tokenService.generateSecureRandomString(32);
+          const tokenHash = this.tokenService.hashToken(rawToken);
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // fresh 7 days
+
+          const updated = await tx.invitation.update({
+            where: { id: invitation.id },
+            data: {
+              token: tokenHash,
+              status: 'PENDING',
+              expiresAt,
+              invitedByUserId: tenantContext.actorUserId,
+            },
           });
-        }
 
-        const rawToken = this.tokenService.generateSecureRandomString(32);
-        const tokenHash = this.tokenService.hashToken(rawToken);
-        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // fresh 7 days
+          const tenant = await tx.tenant.findUnique({
+            where: { id: tenantContext.tenantId },
+            select: ACADEMY_BRAND_SELECT,
+          });
 
-        const updated = await tx.invitation.update({
-          where: { id: invitation.id },
-          data: {
-            token: tokenHash,
-            status: 'PENDING',
-            expiresAt,
-            invitedByUserId: tenantContext.actorUserId,
-          },
-        });
+          const inviter = await tx.user.findUnique({
+            where: { id: tenantContext.actorUserId },
+            select: { name: true },
+          });
 
-        const tenant = await tx.tenant.findUnique({
-          where: { id: tenantContext.tenantId },
-          select: ACADEMY_BRAND_SELECT,
-        });
+          await this.auditService.logEvent(
+            {
+              tenantId: tenantContext.tenantId,
+              actorUserId: tenantContext.actorUserId,
+              action: 'MEMBERSHIP_INVITATION_RESENT',
+              resourceType: 'Invitation',
+              resourceId: updated.id,
+              metadata: { email: updated.email, role: updated.role },
+            },
+            tx,
+          );
 
-        const inviter = await tx.user.findUnique({
-          where: { id: tenantContext.actorUserId },
-          select: { name: true },
-        });
+          return { updated, tenant, inviter, rawToken, branchName: invitation.branch?.name };
+        },
+      );
 
-        const activationUrl = `${this.appPublicUrl}/auth/accept-invite?token=${rawToken}`;
+    // After commit: an e-mail server that answers slowly must not hold a database connection.
+    const activationUrl = `${this.appPublicUrl}/auth/accept-invite?token=${rawToken}`;
 
-        const emailResult = await this.emailService.sendStaffInvite({
-          to: updated.email,
-          academyName: tenant?.name || 'Academy',
-          brand: tenant,
-          role: updated.role,
-          activationUrl,
-          invitedByName: inviter?.name,
-          branchName: invitation.branch?.name,
-        });
+    const emailResult = await this.emailService.sendStaffInvite({
+      to: updated.email,
+      academyName: tenant?.name || 'Academy',
+      brand: tenant,
+      role: updated.role,
+      activationUrl,
+      invitedByName: inviter?.name,
+      branchName: branchName,
+    });
 
-        await this.auditService.logEvent(
-          {
-            tenantId: tenantContext.tenantId,
-            actorUserId: tenantContext.actorUserId,
-            action: 'MEMBERSHIP_INVITATION_RESENT',
-            resourceType: 'Invitation',
-            resourceId: updated.id,
-            metadata: { email: updated.email, role: updated.role },
-          },
-          tx,
-        );
-
-        return {
-          id: updated.id,
-          email: updated.email,
-          emailDelivered: emailResult.delivered,
-          deliveryStatus: emailResult.status,
-          deliveryMessage:
-            emailResult.status === 'SENT'
-              ? 'تمت إعادة إرسال الدعوة بالبريد الإلكتروني بنجاح'
-              : emailResult.status === 'DEV_LOGGED'
-                ? 'تم تسجيل إعادة إرسال الدعوة محلياً في بيئة التطوير'
-                : `فشل إعادة إرسال البريد: ${emailResult.error || 'خطأ غير معروف'}`,
-        };
-      },
-    );
+    return {
+      id: updated.id,
+      email: updated.email,
+      emailDelivered: emailResult.delivered,
+      deliveryStatus: emailResult.status,
+      deliveryMessage:
+        emailResult.status === 'SENT'
+          ? 'تمت إعادة إرسال الدعوة بالبريد الإلكتروني بنجاح'
+          : emailResult.status === 'DEV_LOGGED'
+            ? 'تم تسجيل إعادة إرسال الدعوة محلياً في بيئة التطوير'
+            : `فشل إعادة إرسال البريد: ${emailResult.error || 'خطأ غير معروف'}`,
+    };
   }
 
   /**

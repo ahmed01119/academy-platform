@@ -78,14 +78,17 @@ export class FinancePlansService {
           include: { branch: { select: { name: true } } },
         });
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: tenantContext.actorUserId,
-          action: 'PLAYER_SUBSCRIPTION_PLAN_CREATED',
-          resourceType: 'PlayerSubscriptionPlan',
-          resourceId: plan.id,
-          metadata: { name: plan.name, feeAmount: money(plan.feeAmount) },
-        });
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'PLAYER_SUBSCRIPTION_PLAN_CREATED',
+            resourceType: 'PlayerSubscriptionPlan',
+            resourceId: plan.id,
+            metadata: { name: plan.name, feeAmount: money(plan.feeAmount) },
+          },
+          tx,
+        );
 
         return {
           id: plan.id,

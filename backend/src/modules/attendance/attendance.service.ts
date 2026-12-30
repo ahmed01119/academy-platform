@@ -1274,14 +1274,31 @@ export class AttendanceService {
 
         const sessions = await tx.attendanceSession.findMany({
           where: sessionWhere,
-          include: {
-            branch: { select: { id: true, name: true } },
-            records: {
-              where: query.playerId ? { playerId: query.playerId } : {},
-              select: { status: true },
-            },
+          select: {
+            id: true,
+            branchId: true,
+            sheetId: true,
+            groupId: true,
+            groupName: true,
+            branch: { select: { name: true } },
           },
         });
+        // Counted by the database: an academy's records run into the hundreds of thousands.
+        const counts = await tx.attendanceRecord.groupBy({
+          by: ['sessionId', 'status'],
+          where: {
+            tenantId: tenantContext.tenantId,
+            ...(query.playerId ? { playerId: query.playerId } : {}),
+            session: sessionWhere,
+          },
+          _count: { _all: true },
+        });
+        const countsBySession = new Map<string, Array<{ status: string; count: number }>>();
+        for (const c of counts) {
+          const own = countsBySession.get(c.sessionId) ?? [];
+          own.push({ status: c.status, count: c._count._all });
+          countsBySession.set(c.sessionId, own);
+        }
 
         let totalRecords = 0;
         let presentCount = 0;
@@ -1327,23 +1344,23 @@ export class AttendanceService {
           };
           gEntry.totalSessions++;
 
-          for (const r of s.records) {
-            totalRecords++;
-            bEntry.totalRecords++;
-            gEntry.totalRecords++;
+          for (const { status, count } of countsBySession.get(s.id) ?? []) {
+            totalRecords += count;
+            bEntry.totalRecords += count;
+            gEntry.totalRecords += count;
 
-            if (r.status === 'PRESENT') {
-              presentCount++;
-              bEntry.presentRecords++;
-              gEntry.presentRecords++;
-            } else if (r.status === 'LATE') {
-              lateCount++;
-              bEntry.presentRecords++;
-              gEntry.presentRecords++;
-            } else if (r.status === 'ABSENT') {
-              absentCount++;
-            } else if (r.status === 'EXCUSED') {
-              excusedCount++;
+            if (status === 'PRESENT') {
+              presentCount += count;
+              bEntry.presentRecords += count;
+              gEntry.presentRecords += count;
+            } else if (status === 'LATE') {
+              lateCount += count;
+              bEntry.presentRecords += count;
+              gEntry.presentRecords += count;
+            } else if (status === 'ABSENT') {
+              absentCount += count;
+            } else if (status === 'EXCUSED') {
+              excusedCount += count;
             }
           }
 

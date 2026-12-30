@@ -1774,6 +1774,30 @@ id>` draws the logo as square PNG icons (180, 192, 512, maskable) with `next/og`
 - **Outlook on Windows:** logos are now saved as PNG (or JPEG for a photo that would be too large), never WebP. A logo already
   saved as WebP must be uploaded once more. Not tested in Outlook itself.
 
+## 9zy. Many users at the same time (2026-12-30)
+
+Request: every part fast and stable under a very large number of users. Measurements, host settings and rules:
+`docs/operations/scaling.md`.
+
+- **Row security** (migration `20261230130000_rls_evaluated_once`): the portal policies scanned the members of every
+  academy on each request, and the platform-admin check ran for each row. Same rules, evaluated once per statement. 52
+  behaviour checks pass identically on the old and the new policies, and the answers of 172 endpoint/role pairs are
+  unchanged (`rls-performance-boundaries.sql`, in CI).
+- **Indexes** (migration `20261230140000_scale_indexes`): attendance by player, sessions by group and date, and by date.
+- **Counted by the database** instead of loading rows: portal attendance, finance dashboard, attendance reports,
+  rankings, platform dashboard; the renewal check reads only players whose period may be over; finishing quick attendance
+  writes players together.
+- **Pool deadlock fixed**: 25 places wrote the audit log through a second connection while holding a transaction, so
+  many payments at once stopped the whole API for 10 seconds. The audit entry is now part of the same transaction (undone
+  with it). Invitation and welcome e-mails are sent after the commit.
+- **Stability**: explicit pool size, heap by container memory, keep-alive longer than the proxies, open requests and live
+  streams finish at a deploy, a forgotten rejection is logged instead of ending the process.
+- No API contract or business rule changed.
+
+Remaining: both migrations are not on any hosted database yet; the regions and the number of instances on Railway are
+set by the owner; the session sheet's bulk mark and the offline sync still write player by player; the platform storage
+page measures table sizes on every visit; the numbers come from one computer, not from the hosted environment.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
@@ -1823,6 +1847,7 @@ with e-mail verification, so invitees can accept invitations.
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Files                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-30 | Many users at the same time (§9zy): row security evaluated once, indexes, database-side totals, pool deadlock, graceful restarts.                                                                                                                                                                                                                                                                                                                                                                          | `packages/database/{prisma,tests}`, `backend/src`, `docker-entrypoint.sh`, `docs/operations/scaling.md`                                                                                                                                                                                                                                                                               |
 | 2026-11-30 | Persistent app frame (menu and top bar no longer rebuilt on each click), progressive platform tabs, skeletons, academy-local dates, Arabic academy links, weekly e-mail numbers and logo, Reports tile (§9zh).                                                                                                                                                                                                                                                                                             | `frontend/src/{components/layout,app,components/platform,lib}`, `packages/shared/src/schemas/academy-slug.ts`, `backend/src/modules/{evaluations,email,auth}`                                                                                                                                                                                                                         |
 | 2026-11-22 | E-mail confirmation by code before a new account is created (§9n): academy registration and join forms; domain check for the guardian e-mail.                                                                                                                                                                                                                                                                                                                                                              |
 | 2026-11-24 | One shared set of player fields for the landing and staff forms; birth year only; no emergency section; guardian name + phone (§9o).                                                                                                                                                                                                                                                                                                                                                                       |

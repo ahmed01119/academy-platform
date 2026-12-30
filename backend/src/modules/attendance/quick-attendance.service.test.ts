@@ -166,13 +166,15 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
           for (const d of data) records.push({ id: `r${++seq}`, checkInTime: null, ...d });
           return Promise.resolve({ count: data.length });
         }),
-        update: vi.fn(({ where, data }) => {
-          const r = records.find((x) => x.id === where.id)!;
-          Object.assign(r, data);
-          return Promise.resolve(r);
+        updateMany: vi.fn(({ where, data: { version, ...data } }) => {
+          const changed = records.filter((x) => where.id.in.includes(x.id));
+          for (const r of changed) {
+            Object.assign(r, data, { version: r.version + version.increment });
+          }
+          return Promise.resolve({ count: changed.length });
         }),
       },
-      attendanceEvent: { create: vi.fn().mockResolvedValue({}) },
+      attendanceEvent: { createMany: vi.fn().mockResolvedValue({}) },
       academyFinancialTransaction: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       sessionCashierClosing: { count: vi.fn().mockResolvedValue(0) },
     };
@@ -221,7 +223,17 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
     // The coach who took it leads the sessions he created.
     expect(tx.attendanceSession.create.mock.calls[0][0].data.coachUserId).toBe(COACH);
     // Every change is in the append-only stream.
-    expect(tx.attendanceEvent.create).toHaveBeenCalledTimes(4);
+    const events = tx.attendanceEvent.createMany.mock.calls.flatMap((c: any[]) => c[0].data);
+    expect(events).toHaveLength(4);
+    expect(events.find((e: any) => e.playerId === P3)).toMatchObject({
+      previousStatus: 'UNMARKED',
+      newStatus: 'ABSENT',
+      reason: 'Quick attendance: not marked, recorded absent',
+    });
+    // Each mark is a new version of its record; who is absent has no arrival time.
+    const recordOf = (playerId: string) => records.find((r) => r.playerId === playerId)!;
+    expect(recordOf(P1)).toMatchObject({ version: 2, checkInTime: expect.any(Date) });
+    expect(recordOf(P3)).toMatchObject({ version: 2, checkInTime: null });
     // Finishing closes each session for good (owner decision 2026-12-28).
     const closes = tx.attendanceSession.update.mock.calls.map((c: any[]) => c[0]);
     expect(closes).toHaveLength(2);

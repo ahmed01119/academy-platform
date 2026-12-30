@@ -522,7 +522,8 @@ model AttendanceSession {
   @@index([tenantId, sessionDate])
   @@index([tenantId, sheetId])
   @@index([branchId])
-  @@index([groupId])
+  @@index([groupId, sessionDate])
+  @@index([sessionDate])
   @@index([coachUserId])
   @@map("attendance_sessions")
 }
@@ -551,6 +552,7 @@ model AttendanceRecord {
   @@unique([sessionId, playerId])
   @@unique([tenantId, id])
   @@index([tenantId])
+  @@index([playerId, status])
   @@map("attendance_records")
 }
 

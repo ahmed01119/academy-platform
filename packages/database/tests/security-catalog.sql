@@ -96,13 +96,15 @@ BEGIN
   IF n <> 7 THEN RAISE EXCEPTION 'FAIL 04 FORCE RLS missing on an M2/M3 table (% of 7)', n; END IF;
   RAISE NOTICE 'PASS 04 RLS enabled/forced as expected';
 
-  -- 5. Policies on the changed tables: exact names, commands and expressions.
+  -- 5. Policies on the changed tables: exact names, commands and expressions. Since 2026-12-30 the context functions
+  -- are written as (SELECT f()), which means the same and runs once; the text is compared without that wrapper.
   SELECT string_agg(policyname || ':' || cmd, ',' ORDER BY policyname) INTO v
   FROM pg_policies WHERE schemaname = 'public' AND tablename = 'academy_applications';
   IF v IS DISTINCT FROM 'academy_applications_applicant:SELECT,academy_applications_insert:INSERT,academy_applications_platform_admin:ALL' THEN
     RAISE EXCEPTION 'FAIL 05 academy_applications policies: %', v;
   END IF;
-  IF (SELECT qual FROM pg_policies WHERE tablename = 'academy_applications' AND policyname = 'academy_applications_applicant')
+  IF (SELECT regexp_replace(qual, '\( SELECT (\w+\(\)) AS \w+\)', '\1', 'g')
+      FROM pg_policies WHERE tablename = 'academy_applications' AND policyname = 'academy_applications_applicant')
      <> '(applicant_user_id = current_app_user_id())' THEN
     RAISE EXCEPTION 'FAIL 05 applicant SELECT policy is not own-rows-only (anonymous clause present?)';
   END IF;
@@ -110,7 +112,9 @@ BEGIN
      !~ 'applicant_user_id = current_app_user_id\(\).*PENDING_REVIEW.*review_notes IS NULL.*reviewed_by_user_id IS NULL.*reviewed_at IS NULL.*provisioned_tenant_id IS NULL' THEN
     RAISE EXCEPTION 'FAIL 05 academy_applications_insert WITH CHECK differs';
   END IF;
-  SELECT string_agg(policyname || ':' || cmd || ':' || coalesce(qual, ''), ' | ' ORDER BY policyname) INTO v
+  SELECT string_agg(policyname || ':' || cmd || ':'
+                    || coalesce(regexp_replace(qual, '\( SELECT (\w+\(\)) AS \w+\)', '\1', 'g'), ''),
+                    ' | ' ORDER BY policyname) INTO v
   FROM pg_policies WHERE schemaname = 'public' AND tablename = 'player_registration_requests';
   -- 2026-11-28: platform staff read every academy's join requests (platform dashboard).
   IF v IS DISTINCT FROM 'player_registration_requests_applicant:SELECT:(applicant_user_id = current_app_user_id()) | player_registration_requests_platform_super_admin:SELECT:is_current_user_super_admin() | player_registration_requests_tenant:ALL:(tenant_id = current_app_tenant_id())' THEN
@@ -118,7 +122,9 @@ BEGIN
   END IF;
   -- No policy anywhere may grant rows to a context WITHOUT an actor (the S4 pattern).
   SELECT string_agg(tablename || '.' || policyname, ',') INTO v FROM pg_policies
-  WHERE schemaname = 'public' AND (qual ~ 'current_app_user_id\(\) IS NULL' OR with_check ~ 'current_app_user_id\(\) IS NULL');
+  WHERE schemaname = 'public'
+    AND regexp_replace(coalesce(qual, '') || ' ' || coalesce(with_check, ''), '\( SELECT (\w+\(\)) AS \w+\)', '\1', 'g')
+        ~ 'current_app_user_id\(\) IS NULL';
   IF v IS NOT NULL THEN RAISE EXCEPTION 'FAIL 05 policies granting access without an actor: %', v; END IF;
   RAISE NOTICE 'PASS 05 policies';
 

@@ -198,27 +198,13 @@ export class PortalService {
       }
 
       // Compute attendance stats
-      const records = await tx.attendanceRecord.findMany({
-        where: { playerId: player.id },
-      });
-
-      let presentCount = 0;
-      let lateCount = 0;
-      let absentCount = 0;
-      let excusedCount = 0;
-
-      for (const r of records) {
-        if (r.status === 'PRESENT') presentCount++;
-        else if (r.status === 'LATE') lateCount++;
-        else if (r.status === 'ABSENT') absentCount++;
-        else if (r.status === 'EXCUSED') excusedCount++;
-      }
-
-      const totalEligible = presentCount + lateCount + absentCount + excusedCount;
-      const attendanceRate =
-        totalEligible > 0
-          ? Number((((presentCount + lateCount) / totalEligible) * 100).toFixed(1))
-          : 0;
+      const {
+        presentCount,
+        lateCount,
+        absentCount,
+        total: totalEligible,
+        attendanceRate,
+      } = attendanceStats(await countAttendance(tx, [player.id]), player.id);
 
       // Group info
       const primaryGroup = player.groupMemberships[0]?.group;
@@ -331,28 +317,15 @@ export class PortalService {
       const primaryGuardian = guardians[0]!;
 
       const children: GuardianChildSummary[] = [];
+      const attendance = await countAttendance(
+        tx,
+        guardians.map((g) => g.player.id),
+      );
 
       for (const g of guardians) {
         const p = g.player;
 
-        const records = await tx.attendanceRecord.findMany({
-          where: { playerId: p.id },
-        });
-
-        let present = 0;
-        let late = 0;
-        let total = 0;
-
-        for (const ar of records) {
-          if (['PRESENT', 'LATE', 'ABSENT', 'EXCUSED'].includes(ar.status)) {
-            total++;
-            if (ar.status === 'PRESENT') present++;
-            else if (ar.status === 'LATE') late++;
-          }
-        }
-
-        const attendanceRate =
-          total > 0 ? Number((((present + late) / total) * 100).toFixed(1)) : 0;
+        const { attendanceRate } = attendanceStats(attendance, p.id);
         const primaryGroup = p.groupMemberships[0]?.group;
         const upcomingSessions = await loadPortalUpcomingSessions(
           tx,
@@ -867,6 +840,40 @@ export class PortalService {
 
 /** Days of timetable shown as "upcoming" in the player portal. */
 const PORTAL_UPCOMING_DAYS = 14;
+
+type AttendanceCount = { playerId: string; status: string; _count: { _all: number } };
+
+/** How many records of each status these players have (counted by the database, never loaded). */
+async function countAttendance(
+  tx: TenantTransactionClient,
+  playerIds: string[],
+): Promise<AttendanceCount[]> {
+  const counts = await tx.attendanceRecord.groupBy({
+    by: ['playerId', 'status'],
+    where: { playerId: { in: playerIds } },
+    _count: { _all: true },
+  });
+  return counts;
+}
+
+/** One player's attendance figures. The rate is over the marked records (present, late, absent, excused). */
+function attendanceStats(counts: AttendanceCount[], playerId: string) {
+  const of = (status: string) =>
+    counts.find((c) => c.playerId === playerId && c.status === status)?._count._all ?? 0;
+  const presentCount = of('PRESENT');
+  const lateCount = of('LATE');
+  const absentCount = of('ABSENT');
+  const excusedCount = of('EXCUSED');
+  const total = presentCount + lateCount + absentCount + excusedCount;
+  return {
+    presentCount,
+    lateCount,
+    absentCount,
+    excusedCount,
+    total,
+    attendanceRate: total > 0 ? Number((((presentCount + lateCount) / total) * 100).toFixed(1)) : 0,
+  };
+}
 
 /**
  * The next sessions of the player's groups: the weekly timetable with its changes (a cancelled or moved session is

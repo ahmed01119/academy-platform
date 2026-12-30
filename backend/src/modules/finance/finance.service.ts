@@ -355,14 +355,17 @@ export class FinanceService {
           },
         });
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: tenantContext.actorUserId,
-          action: 'PLAYER_SUBSCRIPTION_ENROLLED',
-          resourceType: 'PlayerSubscription',
-          resourceId: sub.id,
-          metadata: { playerId: dto.playerId, feeAmount: netFee },
-        });
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'PLAYER_SUBSCRIPTION_ENROLLED',
+            resourceType: 'PlayerSubscription',
+            resourceId: sub.id,
+            metadata: { playerId: dto.playerId, feeAmount: netFee },
+          },
+          tx,
+        );
 
         return {
           id: sub.id,
@@ -487,19 +490,22 @@ export class FinanceService {
     // 2. Synchronize the balances it settles
     await applyParts(tx, subscriptions, parts, now);
 
-    await this.auditService.logEvent({
-      tenantId: tenantContext.tenantId,
-      actorUserId: tenantContext.actorUserId,
-      action: 'FINANCIAL_PAYMENT_COLLECTED',
-      resourceType: 'AcademyFinancialTransaction',
-      resourceId: transaction.id,
-      metadata: {
-        playerId: dto.playerId,
-        amount: money(dto.amount),
-        paymentMethod: dto.paymentMethod,
-        receiptNumber,
+    await this.auditService.logEvent(
+      {
+        tenantId: tenantContext.tenantId,
+        actorUserId: tenantContext.actorUserId,
+        action: 'FINANCIAL_PAYMENT_COLLECTED',
+        resourceType: 'AcademyFinancialTransaction',
+        resourceId: transaction.id,
+        metadata: {
+          playerId: dto.playerId,
+          amount: money(dto.amount),
+          paymentMethod: dto.paymentMethod,
+          receiptNumber,
+        },
       },
-    });
+      tx,
+    );
 
     // Official payment receipt for the guardian (sent after the commit, see pendingReceipt)
     if (this.emailService) {
@@ -681,14 +687,17 @@ export class FinanceService {
           await this.takeBack(tx, transaction.subscriptionId, money(transaction.amount));
         }
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: tenantContext.actorUserId,
-          action: 'FINANCIAL_TRANSACTION_REVERSED',
-          resourceType: 'AcademyFinancialTransaction',
-          resourceId: transactionId,
-          metadata: { reason: dto.reason, amount: money(transaction.amount) },
-        });
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'FINANCIAL_TRANSACTION_REVERSED',
+            resourceType: 'AcademyFinancialTransaction',
+            resourceId: transactionId,
+            metadata: { reason: dto.reason, amount: money(transaction.amount) },
+          },
+          tx,
+        );
 
         return {
           id: updated.id,
@@ -895,20 +904,23 @@ export class FinanceService {
           },
         });
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: tenantContext.actorUserId,
-          action: isAutoApproved ? 'SESSION_EXPENSE_APPROVED' : 'SESSION_EXPENSE_SUBMITTED',
-          resourceType: 'AcademyFinancialTransaction',
-          resourceId: transaction.id,
-          metadata: {
-            sessionId,
-            amount: sanitizedAmount,
-            status: transaction.status,
-            reason: dto.notes,
-            idempotencyKey: dto.idempotencyKey,
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: isAutoApproved ? 'SESSION_EXPENSE_APPROVED' : 'SESSION_EXPENSE_SUBMITTED',
+            resourceType: 'AcademyFinancialTransaction',
+            resourceId: transaction.id,
+            metadata: {
+              sessionId,
+              amount: sanitizedAmount,
+              status: transaction.status,
+              reason: dto.notes,
+              idempotencyKey: dto.idempotencyKey,
+            },
           },
-        });
+          tx,
+        );
 
         return this.mapFinancialTransaction(transaction);
       },
@@ -1020,19 +1032,22 @@ export class FinanceService {
           },
         });
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: tenantContext.actorUserId,
-          action: 'SESSION_EXPENSE_APPROVED',
-          resourceType: 'AcademyFinancialTransaction',
-          resourceId: transactionId,
-          metadata: {
-            amount: money(transaction.amount),
-            sessionId: transaction.sessionId,
-            submitterUserId: transaction.recordedByUserId,
-            approvedByUserId: tenantContext.actorUserId,
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'SESSION_EXPENSE_APPROVED',
+            resourceType: 'AcademyFinancialTransaction',
+            resourceId: transactionId,
+            metadata: {
+              amount: money(transaction.amount),
+              sessionId: transaction.sessionId,
+              submitterUserId: transaction.recordedByUserId,
+              approvedByUserId: tenantContext.actorUserId,
+            },
           },
-        });
+          tx,
+        );
 
         return this.mapFinancialTransaction(updated);
       },
@@ -1112,19 +1127,22 @@ export class FinanceService {
           },
         });
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: tenantContext.actorUserId,
-          action: 'SESSION_EXPENSE_REJECTED',
-          resourceType: 'AcademyFinancialTransaction',
-          resourceId: transactionId,
-          metadata: {
-            amount: money(transaction.amount),
-            sessionId: transaction.sessionId,
-            rejectionReason: dto.reason,
-            rejectedByUserId: tenantContext.actorUserId,
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'SESSION_EXPENSE_REJECTED',
+            resourceType: 'AcademyFinancialTransaction',
+            resourceId: transactionId,
+            metadata: {
+              amount: money(transaction.amount),
+              sessionId: transaction.sessionId,
+              rejectionReason: dto.reason,
+              rejectedByUserId: tenantContext.actorUserId,
+            },
           },
-        });
+          tx,
+        );
 
         return this.mapFinancialTransaction(updated);
       },
@@ -1318,19 +1336,22 @@ export class FinanceService {
           },
         });
 
-        await this.auditService.logEvent({
-          tenantId: tenantContext.tenantId,
-          actorUserId: tenantContext.actorUserId,
-          action: 'SESSION_CASHIER_CLOSED',
-          resourceType: 'SessionCashierClosing',
-          resourceId: sessionId,
-          metadata: {
-            sessionId,
-            netCashMovement: money(summary.netCashMovement),
-            totalExpenses: money(summary.totalExpenses),
-            totalCashCollected: money(summary.totalCashCollected),
+        await this.auditService.logEvent(
+          {
+            tenantId: tenantContext.tenantId,
+            actorUserId: tenantContext.actorUserId,
+            action: 'SESSION_CASHIER_CLOSED',
+            resourceType: 'SessionCashierClosing',
+            resourceId: sessionId,
+            metadata: {
+              sessionId,
+              netCashMovement: money(summary.netCashMovement),
+              totalExpenses: money(summary.totalExpenses),
+              totalCashCollected: money(summary.totalCashCollected),
+            },
           },
-        });
+          tx,
+        );
 
         return this.getSessionCashierSummary(tenantContext, sessionId);
       },
@@ -1357,15 +1378,35 @@ export class FinanceService {
         };
         if (branchId) where.branchId = branchId;
 
-        const transactions = await tx.academyFinancialTransaction.findMany({
+        const latest = await tx.academyFinancialTransaction.findMany({
           where,
           orderBy: { createdAt: 'desc' },
+          take: 15,
           include: {
             branch: { select: { name: true } },
             player: { select: { firstName: true, lastName: true } },
             recordedByUser: { select: { name: true } },
           },
         });
+
+        // Every total in one statement: an academy's transactions only grow, so they are added up by the database.
+        // By branch name, the branch with the latest payment first.
+        const totals = await tx.$queryRaw<FinanceTotalsRow[]>`
+          SELECT b.name AS branch_name,
+                 t.payment_method::text AS payment_method,
+                 (t.type = 'SESSION_EXPENSE') AS is_expense,
+                 SUM(t.amount) AS total,
+                 SUM(t.amount) FILTER (WHERE t.created_at >= ${startOfDay}) AS today,
+                 SUM(t.amount) FILTER (WHERE t.session_id IS NOT NULL) AS at_sessions,
+                 SUM(t.amount) FILTER (WHERE t.created_at >= ${startOfMonth}) AS this_month
+          FROM academy_financial_transactions t
+          JOIN branches b ON b.tenant_id = t.tenant_id AND b.id = t.branch_id
+          WHERE t.tenant_id = ${tenantContext.tenantId}::uuid
+            AND t.status = 'COMPLETED'
+            AND t.type IN ('MEMBERSHIP_FEE', 'REGISTRATION_FEE', 'SESSION_EXPENSE')
+            AND (${branchId ?? null}::uuid IS NULL OR t.branch_id = ${branchId ?? null}::uuid)
+          GROUP BY 1, 2, 3
+          ORDER BY MAX(t.created_at) DESC`;
 
         let todayCollections = 0;
         let sessionCollections = 0;
@@ -1380,48 +1421,38 @@ export class FinanceService {
           POS: 0,
           ONLINE: 0,
         };
-
-        for (const t of transactions) {
-          const isRevenue = t.type === 'MEMBERSHIP_FEE' || t.type === 'REGISTRATION_FEE';
-          const isExpense = t.type === 'SESSION_EXPENSE';
-
-          if (isRevenue) {
-            paymentMethodBreakdown[t.paymentMethod] =
-              (paymentMethodBreakdown[t.paymentMethod] || 0) + money(t.amount);
-
-            const bName = t.branch.name;
-            branchRevenue[bName] = (branchRevenue[bName] || 0) + money(t.amount);
-
-            if (t.createdAt >= startOfDay) {
-              todayCollections += money(t.amount);
-            }
-            if (t.sessionId) {
-              sessionCollections += money(t.amount);
-            }
-            if (t.createdAt >= startOfMonth) {
-              monthlyRevenue += money(t.amount);
-            }
-          } else if (isExpense) {
-            totalExpenses += money(t.amount);
-            const category = 'تشغيل وتدريب';
-            expensesByCategory[category] = (expensesByCategory[category] || 0) + money(t.amount);
+        for (const row of totals) {
+          const total = money(row.total);
+          if (row.is_expense) {
+            totalExpenses = money(totalExpenses + total);
+            expensesByCategory['تشغيل وتدريب'] = totalExpenses;
+            continue;
           }
+          todayCollections = money(todayCollections + money(row.today));
+          sessionCollections = money(sessionCollections + money(row.at_sessions));
+          monthlyRevenue = money(monthlyRevenue + money(row.this_month));
+          branchRevenue[row.branch_name] = money((branchRevenue[row.branch_name] ?? 0) + total);
+          paymentMethodBreakdown[row.payment_method] = money(
+            (paymentMethodBreakdown[row.payment_method] ?? 0) + total,
+          );
         }
 
         await renewSubscriptions(tx, tenantContext.tenantId);
-        const playerSubs = await tx.playerSubscription.findMany({
+        const balances = await tx.playerSubscription.groupBy({
+          by: ['status'],
           where: { tenantId: tenantContext.tenantId },
+          _sum: { outstandingBalance: true },
+          _count: { _all: true },
         });
-
-        const outstandingPlayerBalances = playerSubs.reduce(
-          (acc, s) => acc + money(s.outstandingBalance),
+        const outstandingPlayerBalances = balances.reduce(
+          (acc, b) => money(acc + money(b._sum.outstandingBalance)),
           0,
         );
-        const overdueSubscriptionsCount = playerSubs.filter(
-          (s) => s.status === 'OVERDUE' || s.status === 'PARTIAL',
-        ).length;
+        const overdueSubscriptionsCount = balances
+          .filter((b) => b.status === 'OVERDUE' || b.status === 'PARTIAL')
+          .reduce((n, b) => n + b._count._all, 0);
 
-        const netCashMovement = monthlyRevenue - totalExpenses;
+        const netCashMovement = money(monthlyRevenue - totalExpenses);
 
         return {
           todayCollections,
@@ -1433,7 +1464,7 @@ export class FinanceService {
           branchRevenue,
           expensesByCategory,
           paymentMethodBreakdown,
-          recentTransactions: transactions.slice(0, 15).map((t) => ({
+          recentTransactions: latest.map((t) => ({
             id: t.id,
             tenantId: t.tenantId,
             branchId: t.branchId,
@@ -1460,6 +1491,19 @@ export class FinanceService {
       },
     );
   }
+}
+
+type AmountColumn = { toNumber: () => number } | null;
+
+/** The finance dashboard's totals of one branch name, payment method and kind (income or expense). */
+interface FinanceTotalsRow {
+  branch_name: string;
+  payment_method: string;
+  is_expense: boolean;
+  total: AmountColumn;
+  today: AmountColumn;
+  at_sessions: AmountColumn;
+  this_month: AmountColumn;
 }
 
 /**

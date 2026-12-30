@@ -30,6 +30,8 @@ const CHANNEL = 'sportexus:realtime';
 export class RealtimeService implements OnModuleDestroy {
   private readonly logger = new Logger(RealtimeService.name);
   private readonly events = new Subject<RealtimeMessage>();
+  /** Emits once when this instance is shutting down: open streams end, and the pages reconnect to another one. */
+  readonly closing = new Subject<void>();
   private publisher: Redis | null = null;
   private subscriber: Redis | null = null;
   private redisReady = false;
@@ -97,6 +99,8 @@ export class RealtimeService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    this.closing.next();
+    this.closing.complete();
     this.events.complete();
     await Promise.all(
       [this.publisher, this.subscriber].map((c) => c?.quit().catch(() => undefined)),

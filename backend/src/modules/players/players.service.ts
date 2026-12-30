@@ -574,25 +574,6 @@ export class PlayersService {
           : null;
         academy = tenant;
 
-        // Dispatch welcome & enrollment confirmation email to primary guardian if provided
-        if (this.emailService && dto.primaryGuardian?.email) {
-          try {
-            await this.emailService.sendPlayerEnrollmentWelcome({
-              to: dto.primaryGuardian.email.trim(),
-              guardianName: `${guardian.firstName} ${guardian.lastName}`.trim(),
-              playerName: `${player.firstName} ${player.lastName}`.trim(),
-              academyName: tenant?.name || 'Sportexus Academy',
-              brand: tenant,
-              branchName: branch.name,
-              sport: dto.sport,
-            });
-          } catch (mailErr: unknown) {
-            this.logger.warn(
-              `Failed to dispatch welcome enrollment email: ${(mailErr as Error)?.message}`,
-            );
-          }
-        }
-
         return {
           id: player.id,
           tenantId: player.tenantId,
@@ -655,7 +636,26 @@ export class PlayersService {
       },
     );
 
-    // After commit: the sign-in details of the new accounts. A delivery failure never undoes the registration.
+    // After commit, so an e-mail server that answers slowly holds no database connection: the welcome message, then the
+    // sign-in details of the new accounts. A delivery failure never undoes the registration.
+    const sendWelcome = (email: string) =>
+      this.emailService
+        ?.sendPlayerEnrollmentWelcome({
+          to: email.trim(),
+          guardianName:
+            `${details.primaryGuardian?.firstName ?? ''} ${details.primaryGuardian?.lastName ?? ''}`.trim(),
+          playerName: `${details.firstName} ${details.lastName}`.trim(),
+          academyName: academy?.name || 'Sportexus Academy',
+          brand: academy,
+          branchName: details.currentBranch?.name,
+          sport: dto.sport,
+        })
+        .catch((err: unknown) =>
+          this.logger.warn(
+            `Failed to dispatch welcome enrollment email: ${(err as Error)?.message}`,
+          ),
+        );
+    if (dto.primaryGuardian?.email) await sendWelcome(dto.primaryGuardian.email);
     const sendCredentials = (
       account: { email: string; password: string },
       name: string,

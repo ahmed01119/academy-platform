@@ -20,7 +20,7 @@ export class RealtimeController {
   /** Server-sent events: `notification` and `applications`, plus a `ping` heartbeat. */
   @Sse('stream')
   stream(@CurrentUser('id') userId: string): Observable<MessageEvent> {
-    const end = timer(STREAM_LIFETIME_MS);
+    const end = merge(timer(STREAM_LIFETIME_MS), this.realtime.closing);
     return merge(
       this.realtime.streamFor(userId).pipe(map((type) => ({ type, data: { type } }))),
       interval(HEARTBEAT_MS).pipe(map(() => ({ type: 'ping', data: {} }))),

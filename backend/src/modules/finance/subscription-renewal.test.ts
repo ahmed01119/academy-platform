@@ -49,9 +49,14 @@ const store = (
     $executeRaw: vi.fn(),
     tenant: { findUnique: vi.fn().mockResolvedValue({ timezone: 'Africa/Cairo' }) },
     playerSubscription: {
-      findMany: vi.fn(() =>
-        Promise.resolve([...rows].sort((a, b) => a.startDate.getTime() - b.startDate.getTime())),
-      ),
+      // Like the database, skips a player who has a subscription starting after `none.startDate.gt`.
+      findMany: vi.fn(({ where }) => {
+        const after: Date | undefined = where.player?.subscriptions?.none?.startDate.gt;
+        const running = after !== undefined && rows.some((r) => r.startDate > after);
+        return Promise.resolve(
+          running ? [] : [...rows].sort((a, b) => a.startDate.getTime() - b.startDate.getTime()),
+        );
+      }),
       createMany: vi.fn(({ data }) => {
         for (const d of data) {
           rows.push({ ...d, plan: d.planId === 'unified' ? unified : (rows[0]?.plan ?? null) });
@@ -94,6 +99,20 @@ describe('subscription renewal (owner decision 2026-12-30)', () => {
     expect(await renewSubscriptions(tx, 't', undefined, at('2026-12-30'))).toBe(0);
     expect(summarizeSubscriptions(rows).outstanding).toBe(1200);
     expect(rows.at(-1)).toMatchObject({ status: 'OVERDUE', outstandingBalance: 600 });
+  });
+
+  it('is never due within the 28 days the first check skips, whatever the start day', () => {
+    for (let i = 0; i < 366 * 4; i++) {
+      const start = new Date(d('2027-01-01').getTime() + i * 86_400_000);
+      const next = nextPeriodStart([sub(iso(start)!)])!;
+      expect((next.getTime() - start.getTime()) / 86_400_000).toBeGreaterThanOrEqual(28);
+    }
+  });
+
+  it('renews on the 28th day after the last day of January', async () => {
+    const rows = [sub('2027-01-31')];
+    expect(await renewSubscriptions(store(rows), 't', undefined, at('2027-02-27'))).toBe(0);
+    expect(await renewSubscriptions(store(rows), 't', undefined, at('2027-02-28'))).toBe(1);
   });
 
   it('starts nothing before the day it is due, in the academy time zone', async () => {
