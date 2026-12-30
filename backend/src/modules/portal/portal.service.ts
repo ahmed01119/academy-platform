@@ -13,7 +13,14 @@ import {
 import type { TenantTransactionClient } from '@academy/database';
 import type { GroupOccurrenceStatus } from '@academy/shared';
 import { PrismaService } from '../database/prisma.service';
-import { addDays, buildGroupCalendar, formatDay, todayInCairo } from '../groups/group-calendar';
+import {
+  addDays,
+  buildGroupCalendar,
+  formatDay,
+  TIMETABLE_CHANGE_SELECT,
+  todayInCairo,
+  WEEKLY_SLOT_SELECT,
+} from '../groups/group-calendar';
 import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
 import {
@@ -85,7 +92,53 @@ const PORTAL_EVALUATIONS_QUERY = {
   where: { isPublished: true },
   orderBy: { evaluationDate: 'desc' },
   take: PORTAL_RECENT_EVALUATIONS,
-  include: { evaluatorUser: { select: { name: true } } },
+  select: {
+    id: true,
+    evaluationDate: true,
+    evaluatorUser: { select: { name: true } },
+    overallScore: true,
+    technicalScore: true,
+    tacticalScore: true,
+    physicalScore: true,
+    behavioralScore: true,
+    strengths: true,
+    areasForImprovement: true,
+    guardianFeedback: true,
+    suggestedGoals: true,
+  },
+} as const;
+
+/** What the portals show of a player, with his groups, their head coaches and his branch. */
+const PORTAL_PLAYER_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  gender: true,
+  dateOfBirth: true,
+  photoUrl: true,
+  status: true,
+  groupMemberships: {
+    where: { status: 'ACTIVE' },
+    select: {
+      groupId: true,
+      group: {
+        select: {
+          name: true,
+          branch: { select: { name: true } },
+          coaches: {
+            where: { isHeadCoach: true },
+            select: { coachUser: { select: { name: true } } },
+          },
+        },
+      },
+    },
+  },
+  enrollments: {
+    where: { status: 'ACTIVE' },
+    orderBy: { startDate: 'desc' },
+    take: 1,
+    select: { branch: { select: { name: true } } },
+  },
 } as const;
 
 interface PortalEvaluationRow {
@@ -165,29 +218,7 @@ export class PortalService {
       const player = await tx.player.findFirst({
         // K3: a suspended academy's records are not shown in the portal
         where: { userId: actorUserId, tenant: { status: 'ACTIVE' } },
-        include: {
-          tenant: { select: PORTAL_ACADEMY_SELECT },
-          groupMemberships: {
-            where: { status: 'ACTIVE' },
-            include: {
-              group: {
-                include: {
-                  branch: { select: { name: true } },
-                  coaches: {
-                    where: { isHeadCoach: true },
-                    include: { coachUser: { select: { name: true } } },
-                  },
-                },
-              },
-            },
-          },
-          enrollments: {
-            where: { status: 'ACTIVE' },
-            orderBy: { startDate: 'desc' },
-            take: 1,
-            include: { branch: { select: { name: true } } },
-          },
-        },
+        select: { ...PORTAL_PLAYER_SELECT, tenant: { select: PORTAL_ACADEMY_SELECT } },
       });
 
       if (!player) {
@@ -238,14 +269,11 @@ export class PortalService {
 
       // Upcoming sessions (owner request 2026-11-24): the groups' fixed weekly timetable with its one-off changes
       // (cancelled, moved, extra) for the next two weeks, plus any training session staff opened outside it.
-      const upcomingSessions = await loadPortalUpcomingSessions(
+      const timetable = await loadPortalTimetable(
         tx,
-        player.groupMemberships.map((gm) => ({
-          id: gm.groupId,
-          name: gm.group?.name ?? '',
-          branchName: gm.group?.branch?.name,
-        })),
+        player.groupMemberships.map((gm) => gm.groupId),
       );
+      const upcomingSessions = portalUpcomingSessions(timetable, portalGroups(player));
 
       // Recent evaluations (published only, hide private coach notes)
       const evals = await tx.playerEvaluation.findMany({
@@ -277,33 +305,15 @@ export class PortalService {
       const guardians = await tx.guardian.findMany({
         // K3: children in a suspended academy are not shown in the portal
         where: { userId: actorUserId, tenant: { status: 'ACTIVE' } },
-        include: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          phone: true,
+          email: true,
+          relationship: true,
           tenant: { select: PORTAL_ACADEMY_SELECT },
-          player: {
-            include: {
-              groupMemberships: {
-                where: { status: 'ACTIVE' },
-                include: {
-                  group: {
-                    include: {
-                      branch: { select: { name: true } },
-                      coaches: {
-                        where: { isHeadCoach: true },
-                        include: { coachUser: { select: { name: true } } },
-                      },
-                    },
-                  },
-                },
-              },
-              enrollments: {
-                where: { status: 'ACTIVE' },
-                orderBy: { startDate: 'desc' },
-                take: 1,
-                include: { branch: { select: { name: true } } },
-              },
-              evaluations: PORTAL_EVALUATIONS_QUERY,
-            },
-          },
+          player: { select: { ...PORTAL_PLAYER_SELECT, evaluations: PORTAL_EVALUATIONS_QUERY } },
         },
       });
 
@@ -321,20 +331,17 @@ export class PortalService {
         tx,
         guardians.map((g) => g.player.id),
       );
+      // Read once for all the children, not child by child.
+      const timetable = await loadPortalTimetable(tx, [
+        ...new Set(guardians.flatMap((g) => g.player.groupMemberships.map((gm) => gm.groupId))),
+      ]);
 
       for (const g of guardians) {
         const p = g.player;
 
         const { attendanceRate } = attendanceStats(attendance, p.id);
         const primaryGroup = p.groupMemberships[0]?.group;
-        const upcomingSessions = await loadPortalUpcomingSessions(
-          tx,
-          p.groupMemberships.map((gm) => ({
-            id: gm.groupId,
-            name: gm.group?.name ?? '',
-            branchName: gm.group?.branch?.name,
-          })),
-        );
+        const upcomingSessions = portalUpcomingSessions(timetable, portalGroups(p));
 
         children.push({
           playerId: p.id,
@@ -880,41 +887,64 @@ function attendanceStats(counts: AttendanceCount[], playerId: string) {
  * listed with its status so the player sees it), plus training sessions staff opened outside the timetable. Read under
  * the portal policies (training_schedules / schedule_exceptions of the user's own groups).
  */
-async function loadPortalUpcomingSessions(
-  tx: TenantTransactionClient,
-  groups: Array<{ id: string; name: string; branchName?: string }>,
-): Promise<
-  Array<{
-    id: string;
-    sessionDate: string;
-    startTime: string;
-    endTime: string;
-    groupName: string;
-    branchName?: string;
-    status: GroupOccurrenceStatus;
-    note: string | null;
-  }>
-> {
-  if (groups.length === 0) return [];
-  const groupIds = groups.map((g) => g.id);
+async function loadPortalTimetable(tx: TenantTransactionClient, groupIds: string[]) {
   const from = todayInCairo();
   const to = addDays(from, PORTAL_UPCOMING_DAYS - 1);
+  if (groupIds.length === 0) return { from, to, slots: [], changes: [], opened: [] };
   const range = { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) };
   const [slots, changes, opened] = await Promise.all([
-    tx.trainingSchedule.findMany({ where: { groupId: { in: groupIds } } }),
+    tx.trainingSchedule.findMany({
+      where: { groupId: { in: groupIds } },
+      select: WEEKLY_SLOT_SELECT,
+    }),
     tx.scheduleException.findMany({
       where: { groupId: { in: groupIds }, OR: [{ originalDate: range }, { sessionDate: range }] },
+      select: TIMETABLE_CHANGE_SELECT,
     }),
     tx.attendanceSession.findMany({
       where: {
         groupId: { in: groupIds },
-        sessionDate: { gte: new Date(`${from}T00:00:00Z`) },
+        sessionDate: { gte: range.gte },
         status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
       },
+      select: {
+        id: true,
+        groupId: true,
+        groupName: true,
+        sessionDate: true,
+        startTime: true,
+        endTime: true,
+      },
       orderBy: [{ sessionDate: 'asc' }, { startTime: 'asc' }],
-      take: 20,
+      take: 20 * groupIds.length,
     }),
   ]);
+  return { from, to, slots, changes, opened };
+}
+
+interface PortalGroup {
+  id: string;
+  name: string;
+  branchName?: string;
+}
+
+function portalGroups(player: {
+  groupMemberships: Array<{
+    groupId: string;
+    group: { name: string; branch: { name: string } | null } | null;
+  }>;
+}): PortalGroup[] {
+  return player.groupMemberships.map((gm) => ({
+    id: gm.groupId,
+    name: gm.group?.name ?? '',
+    branchName: gm.group?.branch?.name,
+  }));
+}
+
+function portalUpcomingSessions(
+  { from, to, slots, changes, opened }: Awaited<ReturnType<typeof loadPortalTimetable>>,
+  groups: PortalGroup[],
+) {
   const day = (d: Date | null) => (d ? formatDay(d.getTime()) : null);
 
   const items: Array<{
@@ -964,7 +994,8 @@ async function loadPortalUpcomingSessions(
     }
   }
   // Sessions staff opened that the timetable does not already list.
-  for (const s of opened) {
+  const own = opened.filter((s) => groups.some((g) => g.id === s.groupId)).slice(0, 20);
+  for (const s of own) {
     const date = formatDay(s.sessionDate.getTime());
     const listed = items.some(
       (i) =>

@@ -18,8 +18,14 @@ export function isEventStream(res: Pick<Response, 'ok' | 'headers'>): boolean {
 /** Response headers that describe the upstream body as sent, not the decoded body fetch() hands us. */
 const DECODED_BODY_HEADERS = new Set(['content-encoding', 'content-length']);
 
+const BODILESS_STATUSES = new Set([204, 205, 304]);
+
 export { resolveBackendBaseUrl };
 
+/**
+ * Used by `next dev` and `next start`. The production image answers most `/v1` calls before Next, with the same policy:
+ * see `src/server/api-proxy.ts` and change both together.
+ */
 async function handleProxy(
   req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
@@ -130,7 +136,9 @@ async function handleProxy(
       resHeaders.append('set-cookie', sanitizedCookie);
     }
 
-    return new NextResponse(responseBody, {
+    // An answer that never has a body may not be given one, not even an empty one.
+    const isBodiless = BODILESS_STATUSES.has(upstreamRes.status);
+    return new NextResponse(isBodiless ? null : responseBody, {
       status: upstreamRes.status,
       statusText: upstreamRes.statusText,
       headers: resHeaders,

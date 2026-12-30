@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import type { RequestIdentity } from './request-identity';
 import { EmailCodeService } from './email-code.service';
 import { AppConfigService } from '../../config/app-config.service';
 import { Public } from './guards/public.decorator';
@@ -311,9 +312,9 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @AllowWhilePasswordChangeRequired()
   @Get('me')
-  async getMe(@CurrentUser('id') userId: string, @Req() req: Request) {
+  async getMe(@CurrentUser() identity: RequestIdentity, @Req() req: Request) {
     const activeTenantId = (req.headers['x-tenant-id'] as string) || req.cookies?.tenant_id;
-    return this.authService.getMe(userId, activeTenantId);
+    return this.authService.getMe(identity, activeTenantId);
   }
 
   @UseGuards(JwtAuthGuard, CsrfGuard)

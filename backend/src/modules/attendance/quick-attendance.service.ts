@@ -39,13 +39,18 @@ import {
 } from '../finance/subscription-settings.service';
 import {
   groupByPlayer,
-  RENEWAL_INCLUDE,
+  RENEWAL_SELECT,
   renewSubscriptions,
   SUBSCRIPTION_ORDER,
 } from '../finance/subscription-renewal';
 import { money } from '../../common/money';
 import { isCoachContext } from '../../common/coach-scope';
-import { buildGroupCalendar, formatDay } from '../groups/group-calendar';
+import {
+  buildGroupCalendar,
+  formatDay,
+  TIMETABLE_CHANGE_SELECT,
+  WEEKLY_SLOT_SELECT,
+} from '../groups/group-calendar';
 import {
   attendanceWindow,
   attendanceWindowState,
@@ -205,7 +210,12 @@ export class QuickAttendanceService {
         const [groups, players, enrollments, memberships, sessions] = await Promise.all([
           tx.trainingGroup.findMany({
             where: { tenantId, branchId: { in: branchIds }, status: 'ACTIVE' },
-            select: { id: true, name: true, branchId: true, schedules: true },
+            select: {
+              id: true,
+              name: true,
+              branchId: true,
+              schedules: { select: WEEKLY_SLOT_SELECT },
+            },
             orderBy: { name: 'asc' },
           }),
           tx.player.findMany({
@@ -647,7 +657,7 @@ export class QuickAttendanceService {
     const [subscriptions, payments] = await Promise.all([
       tx.playerSubscription.findMany({
         where: { tenantId, ...(playerId ? { playerId } : {}) },
-        include: RENEWAL_INCLUDE,
+        select: RENEWAL_SELECT,
         orderBy: SUBSCRIPTION_ORDER,
       }),
       tx.academyFinancialTransaction.groupBy({
@@ -1139,6 +1149,7 @@ export class QuickAttendanceService {
             groupId: { in: groups.map((g) => g.id) },
             OR: [{ originalDate: day }, { sessionDate: day }],
           },
+          select: TIMETABLE_CHANGE_SELECT,
         })
       : [];
     const out = new Map<string, GroupOccurrence[]>();

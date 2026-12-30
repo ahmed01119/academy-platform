@@ -9,7 +9,13 @@ import type { TenantTransactionClient } from '@academy/database';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { coachGroupWhere, coachSessionWhere, isCoachContext } from '../../common/coach-scope';
-import { buildGroupCalendar, formatDay, type TimetableChange } from '../groups/group-calendar';
+import {
+  buildGroupCalendar,
+  formatDay,
+  TIMETABLE_CHANGE_SELECT,
+  type TimetableChange,
+  WEEKLY_SLOT_SELECT,
+} from '../groups/group-calendar';
 import {
   assertAttendanceWindowOpen,
   attendanceWindow,
@@ -59,7 +65,7 @@ export class AttendanceTodayService {
               name: true,
               branchId: true,
               branch: { select: { name: true } },
-              schedules: true,
+              schedules: { select: WEEKLY_SLOT_SELECT },
               _count: { select: { members: { where: { status: 'ACTIVE' } } } },
             },
           }),
@@ -70,7 +76,15 @@ export class AttendanceTodayService {
               ...branchFilter,
               ...(coachId ? coachSessionWhere(coachId) : {}),
             },
-            include: {
+            select: {
+              id: true,
+              groupId: true,
+              groupName: true,
+              branchId: true,
+              sessionDate: true,
+              startTime: true,
+              endTime: true,
+              status: true,
               branch: { select: { name: true } },
               records: { select: { status: true } },
             },
@@ -84,6 +98,7 @@ export class AttendanceTodayService {
                 groupId: { in: groups.map((g) => g.id) },
                 OR: [{ originalDate: day }, { sessionDate: day }],
               },
+              select: TIMETABLE_CHANGE_SELECT,
             })
           : [];
 

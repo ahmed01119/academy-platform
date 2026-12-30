@@ -13,7 +13,8 @@ with Row-Level Security; Redis for rate limiting.
 Browser (Next.js client components, PWA service worker, IndexedDB offline queue)
    │  fetch('/v1/...')  same-origin, credentials: 'include', x-tenant-id header
    ▼
-Next.js server  ── app/v1/[...path]/route.ts  (runtime reverse proxy → INTERNAL_API_URL; attests client IP)
+Next.js server  ── src/server/api-proxy.ts  (production) or app/v1/[...path]/route.ts  (development)
+   │                (runtime reverse proxy → INTERNAL_API_URL; attests client IP)
    ▼
 NestJS API  /v1   (Express; cookie-parser; correlation id; security headers; CORS; CSRF guard)
    │  Guards: JwtAuthGuard → TenantGuard → PermissionsGuard (+ Platform guards)
@@ -39,7 +40,8 @@ backend/                 @academy/api   NestJS app
      finance, portal, platform, notifications, email, audit, redis, health
 frontend/                @academy/web   Next.js App Router
   src/app/<route>/page.tsx   ~35 pages, each a client component; loading.tsx skeletons
-  src/app/v1/[...path]/route.ts  API reverse proxy
+  src/app/v1/[...path]/route.ts  API reverse proxy (development, and paths the production proxy leaves to Next)
+  src/server/                    entry point of the web image: several processes, `/v1` proxied in front of Next
   src/api/client.ts      typed API client (single-flight refresh, tenant header)
   src/contexts/          auth, locale (ar/en, RTL/LTR), theme
   src/components/        layout (AppShellFrame in the root layout keeps the menu and top bar mounted across pages;

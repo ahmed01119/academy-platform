@@ -48,6 +48,24 @@ export const RENEWAL_INCLUDE = {
   nextPlan: { select: { billingPeriod: true, isDefault: true, feeAmount: true } },
 } as const;
 
+/** The columns of RenewableSubscription: reading whole academies this way costs half of reading whole rows. */
+export const RENEWAL_SELECT = {
+  id: true,
+  playerId: true,
+  planId: true,
+  status: true,
+  startDate: true,
+  dueDate: true,
+  renewalDate: true,
+  feeAmount: true,
+  discountAmount: true,
+  paidAmount: true,
+  outstandingBalance: true,
+  nextPlanId: true,
+  nextFeeAmount: true,
+  ...RENEWAL_INCLUDE,
+} as const;
+
 /** The plan, fee and discount of the period after `latest`. */
 export function nextTerms(latest: RenewableSubscription): {
   planId: string | null;
@@ -146,7 +164,7 @@ async function activeSubscriptions(
         },
         ...(playerIds ? { playerId: { in: playerIds } } : {}),
       },
-      include: RENEWAL_INCLUDE,
+      select: RENEWAL_SELECT,
       orderBy: SUBSCRIPTION_ORDER,
     }),
   );

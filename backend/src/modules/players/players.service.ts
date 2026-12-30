@@ -128,14 +128,37 @@ export class PlayersService {
           tx.player.count({ where: whereClause }),
           tx.player.findMany({
             where: whereClause,
-            include: {
+            select: {
+              id: true,
+              tenantId: true,
+              firstName: true,
+              lastName: true,
+              gender: true,
+              dateOfBirth: true,
+              nationalId: canViewSensitive,
+              photoUrl: true,
+              emergencyContactName: true,
+              emergencyContactPhone: true,
+              jerseyNumber: true,
+              status: true,
+              createdAt: true,
+              updatedAt: true,
               guardians: {
                 where: { isPrimary: true },
                 take: 1,
+                select: {
+                  id: true,
+                  firstName: true,
+                  lastName: true,
+                  relationship: true,
+                  phone: true,
+                  email: true,
+                  isPrimary: true,
+                },
               },
               enrollments: {
                 where: { status: 'ACTIVE' },
-                include: {
+                select: {
                   branch: {
                     select: {
                       id: true,

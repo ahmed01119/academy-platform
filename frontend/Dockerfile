@@ -57,6 +57,8 @@ RUN addgroup --system --gid 1001 nodejs && \
 COPY --from=builder /app/frontend/public ./frontend/public
 COPY --from=builder --chown=nextjs:nodejs /app/frontend/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/frontend/.next/static ./frontend/.next/static
+# The entry point: several web processes, with the /v1 calls proxied in front of Next (frontend/src/server)
+COPY --from=builder --chown=nextjs:nodejs /app/frontend/.next/web-server ./frontend/.next/web-server
 
 USER nextjs
 
@@ -66,4 +68,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=20s --timeout=5s --retries=5 \
   CMD wget -qO- http://127.0.0.1:${PORT:-8000}/ || exit 1
 
-CMD ["node", "frontend/server.js"]
+CMD ["node", "frontend/.next/web-server/server/web-server.js"]

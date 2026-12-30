@@ -202,3 +202,16 @@ describe('live updates through the proxy (owner decision 2026-11-29)', () => {
     expect(isEventStream(res('text/event-stream', false))).toBe(false);
   });
 });
+
+describe('answers without a body', () => {
+  it.each([204, 304])('passes a %i on as it is, not as a 502', async (status) => {
+    vi.stubEnv('INTERNAL_API_URL', 'http://api.test');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status }));
+    const res = await GET(new NextRequest('http://localhost:3000/v1/x'), {
+      params: Promise.resolve({ path: ['x'] }),
+    });
+    expect(res.status).toBe(status);
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+});

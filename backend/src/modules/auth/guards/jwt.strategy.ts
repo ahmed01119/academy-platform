@@ -4,6 +4,7 @@ import { Strategy, type StrategyOptions } from 'passport-jwt';
 import type { Request } from 'express';
 import { AppConfigService } from '../../../config/app-config.service';
 import { PrismaService } from '../../database/prisma.service';
+import { loadRequestIdentity } from '../request-identity';
 import type { JwtPayload } from '../token.service';
 import { ErrorCode } from '@academy/shared';
 
@@ -33,20 +34,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    // JWT identity is verified by Passport; discover memberships only for this actor.
-    const user = await this.prisma.withAuthLookupTransaction({ actorUserId: payload.sub }, (tx) =>
-      tx.user.findUnique({
-        where: { id: payload.sub },
-        include: {
-          // Only ACTIVE memberships: the academy of any other membership is hidden by RLS (tenants_auth_discovery), so
-          // including it made the whole lookup fail (500) for anyone with a suspended, invited or revoked membership.
-          memberships: {
-            where: { status: 'ACTIVE' },
-            include: { tenant: true, branch: true },
-          },
-        },
-      }),
-    );
+    // JWT identity is verified by Passport; the account itself is read from the database on every request.
+    const user = await loadRequestIdentity(this.prisma, payload.sub);
 
     if (!user) {
       throw new UnauthorizedException({
@@ -65,17 +54,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
     }
 
-    return {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      phone: user.phone,
-      isEmailVerified: user.isEmailVerified,
-      isPlatformSuperAdmin: user.isPlatformSuperAdmin ?? false,
-      isPlatformOwner: user.isPlatformOwner ?? false,
-      mustResetPassword: user.mustResetPassword ?? false,
-      memberships: user.memberships,
-      activeTenantId: payload.tenantId,
-    };
+    return { ...user, activeTenantId: payload.tenantId };
   }
 }

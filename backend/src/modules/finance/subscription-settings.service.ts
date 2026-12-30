@@ -29,6 +29,7 @@ import {
   nextPeriodStart,
   nextTerms,
   RENEWAL_INCLUDE,
+  RENEWAL_SELECT,
   renewSubscriptions,
   SUBSCRIPTION_ORDER,
   takeAdvance,
@@ -406,7 +407,7 @@ export class SubscriptionSettingsService {
       }),
       tx.playerSubscription.findMany({
         where: { tenantId, ...(playerId ? { playerId } : { player: { status: 'ACTIVE' } }) },
-        include: RENEWAL_INCLUDE,
+        select: RENEWAL_SELECT,
         orderBy: SUBSCRIPTION_ORDER,
       }),
     ]);

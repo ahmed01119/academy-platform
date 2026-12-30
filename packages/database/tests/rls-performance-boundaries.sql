@@ -178,4 +178,34 @@ SELECT pg_temp.rp_check('RP-35 the portal helpers run with the caller''s rights'
   (SELECT string_agg(proname || ':' || prosecdef::text || ':' || provolatile::text, ',' ORDER BY proname)
    FROM pg_proc WHERE proname IN ('current_app_player_ids', 'current_app_portal_group_ids')),
   'current_app_player_ids:false:s,current_app_portal_group_ids:false:s');
+
+-- Who is asking, in one call (migration 20261230150000): exactly the user's own row and active memberships.
+SET ROLE :runtime_role;
+SELECT pg_temp.rp_ctx('');
+SELECT pg_temp.rp_check('RP-36 a coach: own account, own academy, guardian of a child elsewhere',
+  (SELECT concat_ws('|', i->>'email', jsonb_array_length(i->'memberships'), i->'memberships'->0->>'role',
+                    right(i->'memberships'->0->>'tenantId', 2), right(i->'memberships'->0->'tenant'->>'id', 2),
+                    i->>'hasPlayerProfile', i->>'hasGuardianProfile')
+   FROM public.request_identity('00000000-0000-4000-8000-000000000903') i),
+  'rp-903@example.test|1|COACH|a1|a1|false|true');
+SELECT pg_temp.rp_check('RP-37 a player: no membership of anyone else',
+  (SELECT concat_ws('|', i->>'email', i->>'memberships', i->>'hasPlayerProfile')
+   FROM public.request_identity('00000000-0000-4000-8000-000000000901') i),
+  'rp-901@example.test|[]|true');
+SELECT pg_temp.rp_check('RP-38 never the password hash',
+  (SELECT (i::text ~* 'argon2|password_?hash')::text FROM public.request_identity('00000000-0000-4000-8000-000000000903') i), 'false');
+SELECT pg_temp.rp_check('RP-39 an unknown or missing user is nobody',
+  coalesce(public.request_identity('00000000-0000-4000-8000-000000000999')::text, '-') || coalesce(public.request_identity(NULL)::text, '-'), '--');
+SELECT pg_temp.rp_check('RP-40 it puts the context back: nothing stays readable',
+  coalesce(current_setting('app.auth_context', true), '') || coalesce(current_setting('app.actor_user_id', true), '')
+    || pg_temp.rp_sees('tenant_memberships'), '-');
+RESET ROLE;
+UPDATE public.tenant_memberships SET status = 'SUSPENDED' WHERE id = '00000000-0000-4000-8000-000000000905';
+SET ROLE :runtime_role;
+SELECT pg_temp.rp_check('RP-41 a suspended membership is gone at the next request',
+  public.request_identity('00000000-0000-4000-8000-000000000903')->>'memberships', '[]');
+RESET ROLE;
+UPDATE public.tenant_memberships SET status = 'ACTIVE' WHERE id = '00000000-0000-4000-8000-000000000905';
+SELECT pg_temp.rp_check('RP-42 it runs with the caller''s rights',
+  (SELECT prosecdef::text FROM pg_proc WHERE proname = 'request_identity'), 'false');
 \set QUIET off

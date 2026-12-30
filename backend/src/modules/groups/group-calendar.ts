@@ -23,6 +23,29 @@ export interface TimetableChange {
   reason: string | null;
 }
 
+/** The columns buildGroupCalendar needs of training_schedules and of schedule_exceptions. */
+export const WEEKLY_SLOT_SELECT = {
+  id: true,
+  groupId: true,
+  dayOfWeek: true,
+  startTime: true,
+  endTime: true,
+  location: true,
+  status: true,
+} as const;
+export const TIMETABLE_CHANGE_SELECT = {
+  id: true,
+  groupId: true,
+  kind: true,
+  scheduleId: true,
+  originalDate: true,
+  sessionDate: true,
+  startTime: true,
+  endTime: true,
+  location: true,
+  reason: true,
+} as const;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** YYYY-MM-DD → UTC midnight (calendar dates carry no time zone). */
@@ -44,9 +67,11 @@ export function dayOfWeek(date: string): number {
   return new Date(parseDay(date)).getUTCDay();
 }
 
+const cairoDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' });
+
 /** Today in Cairo (the academies' time zone) as YYYY-MM-DD. */
 export function todayInCairo(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
+  return cairoDate.format(now);
 }
 
 /**

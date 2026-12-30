@@ -17,6 +17,31 @@ export const WINDOW_EVENT_FOR: Record<string, string> = {
   applications: APPLICATIONS_CHANGED_EVENT,
 };
 
+let liveStreamOpen = false;
+/** Kept by RealtimeUpdates: while the stream is open the server tells this tab about changes. */
+export function setLiveStreamOpen(open: boolean): void {
+  liveStreamOpen = open;
+}
+export function isLiveStreamOpen(): boolean {
+  return liveStreamOpen;
+}
+
+/** How often a page asks for the unread count by itself. */
+export const UNREAD_POLL_MS = 30_000;
+/** With the live stream open the question is only a safety net. */
+export const UNREAD_POLL_LIVE_MS = 5 * 60_000;
+
+/** Whether a page should ask now. A hidden tab never does: it catches up when it is looked at again. */
+export function shouldPollUnread(state: {
+  hidden: boolean;
+  live: boolean;
+  sinceLastMs: number;
+}): boolean {
+  if (state.hidden) return false;
+  // Timers fire a little early or late; the margin keeps the ordinary rhythm.
+  return state.sinceLastMs >= (state.live ? UNREAD_POLL_LIVE_MS : UNREAD_POLL_MS) - 1_000;
+}
+
 /** Wait before re-opening a stream that was refused or dropped: 2 s growing to 30 s. */
 export function reconnectDelay(attempt: number): number {
   return Math.min(30_000, 2_000 * Math.max(1, attempt));

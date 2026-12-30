@@ -5,11 +5,7 @@ import type { PrismaService } from '../../database/prisma.service';
 import { JwtStrategy } from './jwt.strategy';
 
 function strategyFor(user: Record<string, unknown> | null) {
-  const prisma = {
-    withAuthLookupTransaction: vi.fn(async (_opts: unknown, fn: (tx: unknown) => unknown) =>
-      fn({ user: { findUnique: vi.fn().mockResolvedValue(user) } }),
-    ),
-  };
+  const prisma = { $queryRaw: vi.fn().mockResolvedValue([{ identity: user }]) };
   const config = { jwtSecret: 'test-secret-at-least-32-chars-long-12345' } as AppConfigService;
   return new JwtStrategy(config, prisma as unknown as PrismaService);
 }

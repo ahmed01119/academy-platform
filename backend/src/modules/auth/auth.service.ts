@@ -11,6 +11,7 @@ import {
 import type { User } from '@academy/database';
 import { PrismaService } from '../database/prisma.service';
 import { platformViewMembership } from '../tenancy/platform-view';
+import { membershipSummaries, userSummary, type RequestIdentity } from './request-identity';
 import { PasswordService } from './password.service';
 import { TokenService, type GeneratedTokens } from './token.service';
 import { rateLimitIpKey } from '../../common/client-ip';
@@ -998,91 +999,24 @@ export class AuthService {
     };
   }
 
-  /**
-   * Retrieves profile and memberships for current user under authenticated discovery path.
-   */
+  /** Profile and academies of the signed-in user, from what the guard has just read for this request. */
   async getMe(
-    userId: string,
+    identity: RequestIdentity,
     activeTenantId?: string,
   ): Promise<{
     user: UserSummary;
     activeTenant: TenantMembershipSummary | null;
     memberships: TenantMembershipSummary[];
   }> {
-    const result = await this.loadMe(userId, activeTenantId);
+    const memberships = membershipSummaries(identity.memberships);
     // Platform staff keep the academy they opened from the platform (owner decision 2026-11-28).
-    const view = await this.platformViewFor(result.user, result.memberships, activeTenantId);
-    return view ? { ...result, activeTenant: view } : result;
-  }
-
-  private async loadMe(
-    userId: string,
-    activeTenantId?: string,
-  ): Promise<{
-    user: UserSummary;
-    activeTenant: TenantMembershipSummary | null;
-    memberships: TenantMembershipSummary[];
-  }> {
-    return this.prisma.withAuthLookupTransaction({ actorUserId: userId }, async (tx) => {
-      const user = await tx.user.findUniqueOrThrow({
-        where: { id: userId },
-        include: {
-          // ACTIVE only: RLS hides the academy of other memberships (see JwtStrategy).
-          memberships: {
-            where: { status: 'ACTIVE' },
-            include: {
-              tenant: true,
-              branch: true,
-            },
-          },
-          playerProfile: { select: { id: true } },
-          guardianProfiles: { select: { id: true } },
-        },
-      });
-
-      const memberships: TenantMembershipSummary[] = user.memberships
-        // K3: memberships of suspended academies give no access
-        .filter((m) => m.status === 'ACTIVE' && m.tenant.status === 'ACTIVE')
-        .map((m) => ({
-          id: m.id,
-          tenantId: m.tenantId,
-          tenantName: m.tenant.name,
-          tenantSlug: m.tenant.slug,
-          tenantCurrency: m.tenant.currency,
-          tenantLogoUrl: m.tenant.logoUrl,
-          tenantBrandColor: m.tenant.brandColor,
-          role: m.role as TenantRole,
-          status: m.status,
-          branchId: m.branchId,
-          branchName: m.branch?.name,
-          canReviewApplications: Boolean((m as any).canReviewApplications),
-          canCorrectAttendance: Boolean((m as any).canCorrectAttendance),
-        }));
-
-      const activeTenant = activeTenantId
-        ? (memberships.find((m) => m.tenantId === activeTenantId) ?? memberships[0] ?? null)
-        : (memberships[0] ?? null);
-
-      const userSummary: UserSummary = {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        phone: user.phone,
-        isEmailVerified: user.isEmailVerified,
-        isPlatformSuperAdmin: user.isPlatformSuperAdmin,
-        isPlatformOwner: user.isPlatformOwner,
-        mustResetPassword: user.mustResetPassword,
-        hasPlayerProfile: Boolean(user.playerProfile),
-        hasGuardianProfile: (user.guardianProfiles?.length ?? 0) > 0,
-        createdAt: user.createdAt.toISOString(),
-      };
-
-      return {
-        user: userSummary,
-        activeTenant,
-        memberships,
-      };
-    });
+    const view = await this.platformViewFor(identity, memberships, activeTenantId);
+    return {
+      user: userSummary(identity),
+      activeTenant:
+        view ?? memberships.find((m) => m.tenantId === activeTenantId) ?? memberships[0] ?? null,
+      memberships,
+    };
   }
 
   /**

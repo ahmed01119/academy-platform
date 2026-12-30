@@ -9,6 +9,7 @@ import {
   REALTIME_STREAM_URL,
   WINDOW_EVENT_FOR,
   reconnectDelay,
+  setLiveStreamOpen,
 } from './realtime-events';
 
 const fire = (name: string) => window.dispatchEvent(new Event(name));
@@ -44,11 +45,13 @@ export function RealtimeUpdates() {
       }
       source.onopen = () => {
         attempt = 0;
+        setLiveStreamOpen(true);
         if (missedSome) catchUp();
         missedSome = false;
       };
       source.onerror = () => {
         missedSome = true;
+        setLiveStreamOpen(false);
         if (source?.readyState !== EventSource.CLOSED || stopped) return;
         source.close();
         attempt += 1;
@@ -73,6 +76,7 @@ export function RealtimeUpdates() {
 
     return () => {
       stopped = true;
+      setLiveStreamOpen(false);
       window.clearTimeout(timer);
       source?.close();
       document.removeEventListener('visibilitychange', onVisible);

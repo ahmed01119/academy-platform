@@ -1068,13 +1068,16 @@ describe('AuthService', () => {
 
   describe('getMe', () => {
     it('retrieves user profile and active tenant when matching activeTenantId is requested', async () => {
-      mockPrisma.user.findUniqueOrThrow.mockResolvedValue({
+      const identity = {
         id: 'user-1',
         email: 'coach@example.com',
         name: 'Coach',
         phone: '+201000000001',
         isEmailVerified: true,
-        createdAt: new Date(),
+        createdAt: '2026-12-01T10:00:00+00:00',
+        hasPlayerProfile: true,
+        hasGuardianProfile: false,
+        sessionVersion: 3,
         memberships: [
           {
             id: 'mem-1',
@@ -1100,22 +1103,29 @@ describe('AuthService', () => {
             branch: null,
           },
         ],
-      });
+      };
 
-      const result = await authService.getMe('user-1', 'tenant-2');
+      const result = await authService.getMe(identity as any, 'tenant-2');
       expect(result.user.email).toBe('coach@example.com');
       expect(result.activeTenant?.tenantId).toBe('tenant-2');
       expect(result.memberships).toHaveLength(2);
+      expect(result.user.createdAt).toBe('2026-12-01T10:00:00.000Z');
+      expect(result.user).not.toHaveProperty('sessionVersion');
+      // Everything comes from what the guard read for this request.
+      expect(mockPrisma.user.findUniqueOrThrow).not.toHaveBeenCalled();
     });
 
     it('falls back to first active membership when requested tenant is not an active membership', async () => {
-      mockPrisma.user.findUniqueOrThrow.mockResolvedValue({
+      const identity = {
         id: 'user-1',
         email: 'coach@example.com',
         name: 'Coach',
         phone: null,
         isEmailVerified: true,
-        createdAt: new Date(),
+        createdAt: '2026-12-01T10:00:00+00:00',
+        hasPlayerProfile: true,
+        hasGuardianProfile: false,
+        sessionVersion: 3,
         memberships: [
           {
             id: 'mem-1',
@@ -1141,10 +1151,10 @@ describe('AuthService', () => {
             branch: null,
           },
         ],
-      });
+      };
 
       // Requesting the revoked tenant must fall back to the first active membership
-      const result = await authService.getMe('user-1', 'tenant-revoked');
+      const result = await authService.getMe(identity as any, 'tenant-revoked');
       expect(result.activeTenant?.tenantId).toBe('tenant-1');
       expect(result.memberships).toHaveLength(1);
     });

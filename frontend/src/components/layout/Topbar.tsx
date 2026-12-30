@@ -1,7 +1,12 @@
 'use client';
 
 import { NotificationListSkeleton } from '@/components/ui/skeleton';
-import { NOTIFICATIONS_CHANGED_EVENT } from '@/features/realtime/realtime-events';
+import {
+  NOTIFICATIONS_CHANGED_EVENT,
+  UNREAD_POLL_MS,
+  isLiveStreamOpen,
+  shouldPollUnread,
+} from '@/features/realtime/realtime-events';
 import { localizeNotification } from '@/features/notifications/localize-notification';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -87,7 +92,9 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
   useEffect(() => {
     if (!user) return;
     let mounted = true;
+    let askedAt = 0;
     const fetchCount = async () => {
+      askedAt = Date.now();
       try {
         const res = await api.notifications.getUnreadCount();
         if (mounted) setUnreadCount(res.unreadCount);
@@ -96,7 +103,11 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
       }
     };
     fetchCount();
-    const interval = setInterval(fetchCount, 30000);
+    const interval = setInterval(() => {
+      const hidden = document.visibilityState === 'hidden';
+      const sinceLastMs = Date.now() - askedAt;
+      if (shouldPollUnread({ hidden, live: isLiveStreamOpen(), sinceLastMs })) void fetchCount();
+    }, UNREAD_POLL_MS);
     const handleRefresh = () => fetchCount();
     window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, handleRefresh);
     return () => {

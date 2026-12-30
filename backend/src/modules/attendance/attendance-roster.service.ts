@@ -123,9 +123,25 @@ export class AttendanceRosterService {
 
         const sessions = await tx.attendanceSession.findMany({
           where: { ...whereClause, sheetId: { in: sheets.map((s) => s.sheetId) } },
-          include: {
-            branch: { select: { id: true, name: true, code: true } },
-            coachUser: { select: { id: true, name: true } },
+          select: {
+            id: true,
+            tenantId: true,
+            sheetId: true,
+            branchId: true,
+            groupId: true,
+            groupName: true,
+            coachUserId: true,
+            sport: true,
+            sessionDate: true,
+            startTime: true,
+            endTime: true,
+            status: true,
+            qrCodeSecret: true,
+            qrCodeExpiresAt: true,
+            closedAt: true,
+            createdAt: true,
+            branch: { select: { name: true } },
+            coachUser: { select: { name: true } },
             records: {
               select: { status: true },
             },
