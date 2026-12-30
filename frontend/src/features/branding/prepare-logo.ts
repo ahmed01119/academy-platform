@@ -11,7 +11,7 @@ export class LogoError extends Error {
 /** Largest picture accepted from the device; it is shrunk before it is sent. */
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 /** Longest side of the stored logo, tried in order until the file is small enough. */
-const TARGET_SIDES = [512, 384, 256];
+const TARGET_SIDES = [512, 384, 256, 192];
 
 /** Bytes of a base64 data URL. */
 export function dataUrlBytes(dataUrl: string): number {
@@ -22,6 +22,12 @@ export function dataUrlBytes(dataUrl: string): number {
 export function checkLogoFile(file: Pick<File, 'type' | 'size'>): void {
   if (!(ACADEMY_LOGO_TYPES as readonly string[]).includes(file.type)) throw new LogoError('type');
   if (file.size > MAX_SOURCE_BYTES) throw new LogoError('size');
+}
+
+/** Whether no pixel (RGBA bytes) lets the background through. */
+export function isOpaque(pixels: ArrayLike<number>): boolean {
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i]! < 255) return false;
+  return true;
 }
 
 /** Shrinks the chosen picture in the browser (shape and transparency kept) and returns it as a data URL to send. */
@@ -40,9 +46,14 @@ export async function prepareLogo(file: File): Promise<string> {
       if (!context) throw new LogoError('unreadable');
       context.imageSmoothingQuality = 'high';
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      // Browsers that cannot write WebP (Safari) return a PNG instead.
-      const dataUrl = canvas.toDataURL('image/webp', 0.9);
-      if (dataUrlBytes(dataUrl) <= ACADEMY_LOGO_MAX_BYTES) return dataUrl;
+      // Never WebP: Outlook on Windows does not show it in the academy's e-mails.
+      const png = canvas.toDataURL('image/png');
+      if (dataUrlBytes(png) <= ACADEMY_LOGO_MAX_BYTES) return png;
+      // A photo is much smaller as a JPEG, which has no transparency.
+      if (isOpaque(context.getImageData(0, 0, canvas.width, canvas.height).data)) {
+        const jpeg = canvas.toDataURL('image/jpeg', 0.9);
+        if (dataUrlBytes(jpeg) <= ACADEMY_LOGO_MAX_BYTES) return jpeg;
+      }
     }
   } finally {
     bitmap.close();

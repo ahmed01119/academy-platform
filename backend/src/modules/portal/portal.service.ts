@@ -14,6 +14,7 @@ import type { TenantTransactionClient } from '@academy/database';
 import type { GroupOccurrenceStatus } from '@academy/shared';
 import { PrismaService } from '../database/prisma.service';
 import { addDays, buildGroupCalendar, formatDay, todayInCairo } from '../groups/group-calendar';
+import { AuditService } from '../audit/audit.service';
 import { EmailService } from '../email/email.service';
 import {
   ErrorCode,
@@ -131,6 +132,7 @@ export class PortalService {
     @Inject(PasswordService) private readonly passwordService: PasswordService,
     @Inject(EmailCodeService) private readonly emailCodeService: EmailCodeService,
     @Optional() @Inject(EmailService) private readonly emailService?: EmailService,
+    @Optional() @Inject(AuditService) private readonly auditService?: AuditService,
   ) {}
 
   /**
@@ -530,74 +532,87 @@ export class PortalService {
     }
   }
 
-  /**
-   * Retrieves player QR membership card data for the authenticated player.
-   */
+  /** The signed-in player's QR membership card; the first visit issues it when the staff have not yet. */
   async getMyPlayerQrCard(actorUserId: string): Promise<PlayerQrCardResponse> {
-    return this.prisma.withPortalUserTransaction({ actorUserId }, async (tx) => {
-      const player = await tx.player.findFirst({
-        // K3: no QR card for a suspended academy
-        where: { userId: actorUserId, tenant: { status: 'ACTIVE' } },
-        include: { tenant: { select: PORTAL_ACADEMY_SELECT } },
+    const load = () =>
+      this.prisma.withPortalUserTransaction({ actorUserId }, (tx) =>
+        tx.player.findFirst({
+          // K3: no QR card for a suspended academy
+          where: { userId: actorUserId, tenant: { status: 'ACTIVE' } },
+          include: { tenant: { select: PORTAL_ACADEMY_SELECT } },
+        }),
+      );
+    let player = await load();
+    if (player && !player.qrCardCode) {
+      await this.issueOwnQrCard(actorUserId, player);
+      player = await load();
+    }
+    if (!player?.qrCardCode) {
+      throw new NotFoundException({
+        code: ErrorCode.NOT_FOUND,
+        message: 'No player profile linked to your account',
       });
+    }
 
-      if (!player) {
-        throw new NotFoundException({
-          code: ErrorCode.NOT_FOUND,
-          message: 'No player profile linked to your account',
-        });
-      }
+    return {
+      playerId: player.id,
+      playerName: `${player.firstName} ${player.lastName}`,
+      academyName: player.tenant.name,
+      academyLogoUrl: player.tenant.logoUrl,
+      academyBrandColor: player.tenant.brandColor,
+      membershipNumber:
+        player.membershipNumber ||
+        `MEM-${new Date().getFullYear()}-${player.id.slice(0, 6).toUpperCase()}`,
+      photoUrl: player.photoUrl,
+      qrCardCode: player.qrCardCode,
+      issuedAt: (player.qrCardIssuedAt ?? player.createdAt).toISOString(),
+      isRevoked: Boolean(player.qrCardRevokedAt),
+      revokedAt: player.qrCardRevokedAt?.toISOString() ?? null,
+    };
+  }
 
-      if (!player.qrCardCode) {
-        const prefix = (player.tenant.slug || 'ACAD').toUpperCase().slice(0, 4);
-        const membershipNumber =
-          player.membershipNumber ||
-          `${prefix}-${new Date().getFullYear()}-${player.id.slice(0, 6).toUpperCase()}`;
-        const qrCardCode = crypto.randomBytes(16).toString('hex');
-        const issuedAt = new Date();
+  /**
+   * Issues the first card of a player who opened their portal before any staff member opened the card. Portal accounts
+   * only read players (RLS), so it is written in the academy's own context, and only on the record just found to be
+   * this account's. A card issued at the same moment by someone else is kept.
+   */
+  private async issueOwnQrCard(
+    actorUserId: string,
+    player: {
+      id: string;
+      membershipNumber: string | null;
+      tenant: { id: string; slug: string };
+    },
+  ): Promise<void> {
+    const tenantId = player.tenant.id;
+    const prefix = (player.tenant.slug || 'ACAD').toUpperCase().slice(0, 4);
+    const issuedAt = new Date();
+    const membershipNumber =
+      player.membershipNumber ||
+      `${prefix}-${issuedAt.getFullYear()}-${player.id.slice(0, 6).toUpperCase()}`;
 
-        const updated = await tx.player.update({
-          where: { id: player.id },
-          data: {
-            membershipNumber,
-            qrCardCode,
-            qrCardIssuedAt: issuedAt,
-            qrCardRevokedAt: null,
-          },
-        });
-
-        return {
-          playerId: updated.id,
-          playerName: `${updated.firstName} ${updated.lastName}`,
-          academyName: player.tenant.name,
-          academyLogoUrl: player.tenant.logoUrl,
-          academyBrandColor: player.tenant.brandColor,
-          membershipNumber: updated.membershipNumber!,
-          photoUrl: updated.photoUrl,
-          qrCardCode: updated.qrCardCode!,
-          issuedAt: updated.qrCardIssuedAt!.toISOString(),
-          isRevoked: false,
-          revokedAt: null,
-        };
-      }
-
-      return {
-        playerId: player.id,
-        playerName: `${player.firstName} ${player.lastName}`,
-        academyName: player.tenant.name,
-        academyLogoUrl: player.tenant.logoUrl,
-        academyBrandColor: player.tenant.brandColor,
-        membershipNumber:
-          player.membershipNumber ||
-          `MEM-${new Date().getFullYear()}-${player.id.slice(0, 6).toUpperCase()}`,
-        photoUrl: player.photoUrl,
-        qrCardCode: player.qrCardCode,
-        issuedAt: player.qrCardIssuedAt
-          ? player.qrCardIssuedAt.toISOString()
-          : player.createdAt.toISOString(),
-        isRevoked: Boolean(player.qrCardRevokedAt),
-        revokedAt: player.qrCardRevokedAt ? player.qrCardRevokedAt.toISOString() : null,
-      };
+    await this.prisma.withTenantTransaction({ tenantId, actorUserId }, async (tx) => {
+      const { count } = await tx.player.updateMany({
+        where: { id: player.id, tenantId, userId: actorUserId, qrCardCode: null },
+        data: {
+          membershipNumber,
+          qrCardCode: crypto.randomBytes(16).toString('hex'),
+          qrCardIssuedAt: issuedAt,
+          qrCardRevokedAt: null,
+        },
+      });
+      if (count === 0) return;
+      await this.auditService?.logEvent(
+        {
+          tenantId,
+          actorUserId,
+          action: 'PLAYER_QR_CARD_ISSUED',
+          resourceType: 'Player',
+          resourceId: player.id,
+          metadata: { membershipNumber, issuedAt: issuedAt.toISOString() },
+        },
+        tx,
+      );
     });
   }
 

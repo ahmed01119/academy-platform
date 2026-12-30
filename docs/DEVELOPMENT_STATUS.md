@@ -1757,10 +1757,22 @@ reports each deployment on the commit, so that job was removed and the workflow 
   definer function `academy_brand(uuid)` for e-mails sent without an academy context.
 - **Fixed on the way:** `a { color: inherit }` sat outside the CSS layers and beat every text colour class on links (dark text on
   blue link buttons); it is now in the base layer. The browser tab went back to "SPORTEXUS" after a reload.
-- **Known limits:** Outlook on Windows does not show WebP logos (the name is always written under it); the installed app's icon
-  and name on the phone stay Sportexus.
-- **Found, not changed:** a player whose QR card staff never opened does not see it in the portal: `GET /portal/player/qr-card`
-  tries to create it, but RLS lets a portal user only read `players` (404). It appears once staff open the card.
+- **Known limits then** (WebP logos in Outlook, the installed app's icon, the QR card in the portal): solved in §9zx.
+
+## 9zx. Installed app, QR card in the portal, logos in Outlook (2026-12-30)
+
+- **Installed app (owner):** it carries the academy's name and logo; without a logo the Sportexus icon stays under the
+  academy's name. `/manifest.webmanifest` is now a route (`lib/pwa/app-manifest.ts`): without a query it answers the same platform
+  manifest as the file it replaces; inside an academy the page links to it with the name, logo id and colour. `/academy-icon/<logo
+id>` draws the logo as square PNG icons (180, 192, 512, maskable) with `next/og`; a missing or broken logo falls back to the
+  Sportexus icon. Platform staff visiting an academy keep the platform's app.
+- **Already installed apps:** Android (Chrome) updates name and icon by itself, usually within days and after asking; an
+  iPhone keeps the old ones until the app is removed and added again. Not tested on real phones.
+- **QR card in the portal:** the portal context may only read `players`, so issuing a first card failed with 404 and the
+  button stayed hidden. It is now issued in the academy's context, limited to the signed-in player's own record without a card,
+  with the same audit entry (`PLAYER_QR_CARD_ISSUED`). No RLS or schema change.
+- **Outlook on Windows:** logos are now saved as PNG (or JPEG for a photo that would be too large), never WebP. A logo already
+  saved as WebP must be uploaded once more. Not tested in Outlook itself.
 
 ## 10. Backend requirements (recorded by owner decisions)
 

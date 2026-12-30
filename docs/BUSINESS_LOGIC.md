@@ -508,6 +508,9 @@ Whoever creates an account for someone else types (or generates) its first passw
 - **Colour** (owner request 2026-12-30): optional, chosen by the owner at registration or in the settings (`tenant.update`). It
   replaces the platform's accents for the academy's staff, players and guardians; colours with a meaning (green for present and
   paid, red for errors) never change. Shades that would be hard to read are adjusted automatically. No colour: Sportexus colours.
+- **Installed app** (owner request 2026-12-30): the phone app carries the academy's name and logo; without a logo it keeps the
+  Sportexus icon.
+- **QR card**: a player's first card is issued when staff open it or when the player opens their portal, whichever is first.
 - **E-mails about an academy** (invitations, accounts, enrolment, receipts, weekly report, join requests) carry its logo, name
   and colour and are signed "<academy> via Sportexus". Platform and account-security e-mails stay Sportexus.
 
