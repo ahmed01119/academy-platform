@@ -22,11 +22,7 @@ fi
 if [ -n "$DATABASE_ADMIN_URL" ]; then
   echo "[entrypoint] Running database migrations using administrative role..."
   DATABASE_URL="$DATABASE_ADMIN_URL" /app/packages/database/node_modules/.bin/prisma migrate deploy \
-    --schema=/app/packages/database/prisma/schema.prisma || {
-      echo "[entrypoint] Fallback to npx prisma migrate deploy..."
-      DATABASE_URL="$DATABASE_ADMIN_URL" npx prisma migrate deploy \
-        --schema=/app/packages/database/prisma/schema.prisma
-    }
+    --schema=/app/packages/database/prisma/schema.prisma
   echo "[entrypoint] Database migrations applied successfully."
 else
   echo "[entrypoint] DATABASE_ADMIN_URL not provided. Skipping automatic migrations."
