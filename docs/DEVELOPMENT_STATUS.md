@@ -1691,6 +1691,31 @@ reports each deployment on the commit, so that job was removed and the workflow 
   stopped before the unified fee was set and activated after it is counted from his first attended session, the time away
   included.
 
+## 9zu. Slow pages and clicks (2026-12-30)
+
+- **Owner:** the site is very slow and loads on every page change and every click.
+- **Cause 1, database round trips.** Queries are fast; the distance is not. A signed-in request made 10 to 32 sequential
+  trips to the database (session, membership, then one query per relation). Fixed: `relationJoins` in `schema.prisma` (one
+  statement per read with its relations) and `TenantGuard` uses the ACTIVE membership `JwtStrategy` read for the same
+  request. Nothing is kept between requests: revoked sessions and suspended academies are still refused immediately.
+- **Cause 2, pages always waited.** Every full load waited for `/auth/me` before asking for its data, and every page asked
+  again after 25 s. Fixed: `contexts/auth-cache.ts` (last confirmed academy and role, display only; no redirect for a
+  missing permission until the server confirms), `staleWhileRevalidate` + `useApiUpdates` (the last answer, up to 10
+  minutes old, shows at once and is replaced when a newer one arrives), router `staleTimes` of 5 minutes. Taking attendance,
+  quick attendance and reports still wait for the server. Any saved change clears the cache, and an answer asked for before
+  the change is no longer kept.
+- **Also fixed:** a member whose membership was revoked or suspended got a 500 instead of the reason (403); on Groups and Sessions, page 2 went back to page 1 with a second request; the groups search sent one
+  request per letter.
+- **Measured** (production web build, 100 ms per database trip, 200 ms browser latency; owner account): 407 to 229 trips for
+  the same 20 requests; page seen before 2.4-5.3 s to under 0.1 s; first visit 2.6-3.9 s to 1.4-2.3 s; full reload of
+  Players 5.3 s to 1.9-2.6 s. 324 responses of six roles compared before and after: identical except the audit log.
+- **Cause 3, regions: open (owner).** The live web answers through Railway's US East edge (`x-hikari-trace: ...,iad1`) and
+  `/v1/health/ready` (one database and one Redis call) costs about 190 ms more than `/v1/health`. The API, the database and
+  Redis must be in one region (Frankfurt / Amsterdam for users in Egypt); it is the largest remaining gain.
+- **Note:** the database in `backend/.env` is not the live one (no sign-in since 2026-11-27). Migrations reach the live
+  database when the API starts (`docker-entrypoint.sh`); the backups in `backups/` are of the `.env` database.
+- **Known:** `relationJoins` is a Prisma 6 preview feature; removing the line returns to one query per relation.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

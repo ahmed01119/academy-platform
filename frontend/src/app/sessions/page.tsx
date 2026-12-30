@@ -1,12 +1,13 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { SportCode } from '@academy/shared';
 import { useAcademySports } from '@/hooks/useAcademySports';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { Permission } from '@academy/shared';
 import { can } from '@/lib/auth/permissions';
 import type { AccessRule } from '@/lib/auth/access-rules';
@@ -102,9 +103,11 @@ function SessionsContent() {
 
   useAccessGuard(PAGE_ACCESS);
 
+  const requestSeq = useRef(0);
   const loadSessions = useCallback(
-    async (currentPage = page) => {
+    async (currentPage: number) => {
       if (!user || !activeTenant) return;
+      const seq = ++requestSeq.current;
       setIsFetching(true);
       try {
         const res = await api.attendance.listSessions({
@@ -116,6 +119,7 @@ function SessionsContent() {
           dateFrom: dateFrom || undefined,
           dateTo: dateTo || undefined,
         });
+        if (seq !== requestSeq.current) return; // a newer request superseded this one
         setSessions(res.items);
         setTotal(res.total);
         setPage(res.page);
@@ -123,20 +127,20 @@ function SessionsContent() {
       } catch (err) {
         console.error('Failed to load sessions:', err);
       } finally {
-        setIsFetching(false);
+        if (seq === requestSeq.current) setIsFetching(false);
       }
     },
-    [user, activeTenant, page, selectedBranchId, selectedGroupId, selectedStatus, dateFrom, dateTo],
+    [user, activeTenant, selectedBranchId, selectedGroupId, selectedStatus, dateFrom, dateTo],
   );
 
-  useEffect(() => {
+  const loadChoices = useCallback(() => {
     if (user && activeTenant) {
       void Promise.all([
         api.branches.list().then((bList) => {
           setBranches(bList);
           const firstBranch = bList[0];
-          if (firstBranch && !createForm.branchId) {
-            setCreateForm((prev) => ({ ...prev, branchId: firstBranch.id }));
+          if (firstBranch) {
+            setCreateForm((prev) => (prev.branchId ? prev : { ...prev, branchId: firstBranch.id }));
           }
         }),
         api.groups.list({ limit: 100 }).then((gList) => setGroups(gList.items)),
@@ -145,17 +149,20 @@ function SessionsContent() {
           setAvailableStaff(coaches);
         }),
       ]).catch(() => []);
-      void loadSessions(1);
     }
-  }, [
-    user,
-    activeTenant,
-    selectedBranchId,
-    selectedGroupId,
-    selectedStatus,
-    loadSessions,
-    createForm.branchId,
-  ]);
+  }, [user, activeTenant]);
+
+  useEffect(() => loadChoices(), [loadChoices]);
+
+  // First load, and page 1 again after any filter change (going to another page loads only that page).
+  useEffect(() => {
+    void loadSessions(1);
+  }, [loadSessions]);
+
+  useApiUpdates(['/attendance/sessions', '/branches', '/groups', '/tenants/staff'], () => {
+    loadChoices();
+    void loadSessions(page);
+  });
 
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,7 +234,7 @@ function SessionsContent() {
           ? 'تم إغلاق الحصة التدريبية وتثبيت سجل الحضور بنجاح'
           : 'Session closed and attendance locked successfully',
       );
-      await loadSessions();
+      await loadSessions(page);
     } catch (err) {
       toast.error(
         err instanceof Error

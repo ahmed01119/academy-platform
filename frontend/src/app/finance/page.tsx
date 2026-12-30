@@ -5,6 +5,7 @@ import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { Permission } from '@academy/shared';
 import type { AccessRule } from '@/lib/auth/access-rules';
 import { canAny } from '@/lib/auth/permissions';
@@ -161,6 +162,15 @@ function FinanceDashboard() {
       }
     }
   }, [user, activeTenant, authLoading, loadFinancialData]);
+  useApiUpdates(
+    [
+      '/finance/dashboard',
+      '/finance/subscription',
+      '/finance/player-subscriptions',
+      '/finance/player-plans',
+    ],
+    () => void loadFinancialData(true),
+  );
 
   const handleOpenPaymentModal = (sub: PlayerSubscriptionItem) => {
     setSelectedSubForPayment(sub);

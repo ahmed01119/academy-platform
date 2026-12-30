@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { Permission } from '@academy/shared';
 import type { AccessRule } from '@/lib/auth/access-rules';
 import { useLocale } from '@/contexts/locale-context';
@@ -80,6 +81,7 @@ export default function BranchesPage() {
   useEffect(() => {
     void loadBranches();
   }, [loadBranches]);
+  useApiUpdates(['/branches'], () => void loadBranches());
 
   const openCreateModal = () => {
     setName('');

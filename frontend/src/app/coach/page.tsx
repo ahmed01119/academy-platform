@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { useLocale } from '@/contexts/locale-context';
 import { apiClient } from '@/api/client';
 import { AppShell } from '../../components/layout/AppShell';
@@ -112,6 +113,7 @@ export default function CoachWorkspacePage() {
       void loadCoachData();
     }
   }, [user, authLoading, loadCoachData]);
+  useApiUpdates(['/groups'], () => void loadCoachData());
 
   const ChevronIcon = isRtl ? ChevronLeft : ChevronRight;
 

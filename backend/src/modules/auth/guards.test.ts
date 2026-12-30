@@ -74,6 +74,18 @@ describe('TenantGuard & PermissionsGuard', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
 
+    it('looks up a former member without the academy, which RLS hides from them (was a 500)', async () => {
+      findUnique.mockClear();
+      const ctx = createMockContext({
+        user: { id: 'u1', memberships: [{ tenantId: TENANT_A, status: 'REVOKED' }] },
+        headers: { 'x-tenant-id': TENANT_A },
+        query: {},
+        params: {},
+      });
+      await expect(guard.canActivate(ctx)).rejects.toThrow('has been revoked');
+      expect(findUnique.mock.calls[0]![0]).not.toHaveProperty('include');
+    });
+
     it('throws ForbiddenException if membership is SUSPENDED', async () => {
       const ctx = createMockContext({
         user: {
@@ -105,6 +117,28 @@ describe('TenantGuard & PermissionsGuard', () => {
         params: {},
       });
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('uses the membership read for this request (JwtStrategy) without a second lookup', async () => {
+      const memberOf = (status: string) => ({
+        user: {
+          id: 'u1',
+          memberships: [
+            { tenantId: TENANT_A, status: 'ACTIVE', role: TenantRole.OWNER, tenant: { status } },
+          ],
+        },
+        headers: { 'x-tenant-id': TENANT_A },
+        query: {},
+        params: {},
+      });
+      withAuthLookupTransaction.mockClear();
+      const open: Record<string, unknown> = memberOf('ACTIVE');
+      await expect(guard.canActivate(createMockContext(open))).resolves.toBe(true);
+      expect(open.tenantContext).toMatchObject({ tenantId: TENANT_A, role: TenantRole.OWNER });
+      await expect(guard.canActivate(createMockContext(memberOf('SUSPENDED')))).rejects.toThrow(
+        'currently suspended',
+      );
+      expect(withAuthLookupTransaction).not.toHaveBeenCalled();
     });
 
     it('K3: refuses every member of a suspended academy, on every request', async () => {
@@ -233,7 +267,6 @@ describe('TenantGuard & PermissionsGuard', () => {
       await expect(dbGuard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
       expect(findUnique).toHaveBeenCalledWith({
         where: { tenantId_userId: { tenantId: TENANT_A, userId: 'u1' } },
-        include: { tenant: { select: { status: true } } },
       });
     });
 
@@ -270,7 +303,6 @@ describe('TenantGuard & PermissionsGuard', () => {
       );
       expect(findUnique).toHaveBeenCalledWith({
         where: { tenantId_userId: { tenantId: TENANT_A, userId: 'u1' } },
-        include: { tenant: { select: { status: true } } },
       });
     });
   });

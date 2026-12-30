@@ -42,7 +42,11 @@ import type {
 import { request } from '@/lib/http/request';
 
 export const attendanceApi = {
-  async listSessions(params?: Partial<SessionQuery>): Promise<{
+  /** `fresh` waits for the server (taking attendance needs the sessions as they are now). */
+  async listSessions(
+    params?: Partial<SessionQuery>,
+    opts: { fresh?: boolean } = {},
+  ): Promise<{
     items: SessionSummary[];
     total: number;
     page: number;
@@ -61,6 +65,7 @@ export const attendanceApi = {
     const qs = query.toString() ? `?${query.toString()}` : '';
     return request(`/attendance/sessions${qs}`, {
       method: 'GET',
+      staleWhileRevalidate: !opts.fresh,
     });
   },
 

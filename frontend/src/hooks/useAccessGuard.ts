@@ -44,6 +44,14 @@ export interface AccessGuardResult {
 }
 
 /**
+ * While the session is being confirmed, the role on screen is the last one this device knew: it may show a page, but
+ * never send the user away from one (their role may have just changed).
+ */
+export function confirmedDecision(decision: AccessDecision, isConfirming: boolean): AccessDecision {
+  return isConfirming && decision.status === 'redirect' ? { status: 'pending' } : decision;
+}
+
+/**
  * Applies a page access rule after authentication has resolved.
  *
  * Guarantees:
@@ -62,9 +70,12 @@ export function useAccessGuard(
 ): AccessGuardResult {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, activeTenant, isLoading } = useAuth();
+  const { user, activeTenant, isLoading, authState } = useAuth();
 
-  const decision = resolveAccess(rule, { user, activeTenant, isLoading });
+  const decision = confirmedDecision(
+    resolveAccess(rule, { user, activeTenant, isLoading }),
+    authState === 'REFRESHING',
+  );
   // Item 6: a user who must change their password (set by a platform administrator) is kept on the account page,
   // where the change-password form is, until they do; the API refuses their other requests meanwhile.
   const mustChangePassword = !isLoading && Boolean(user?.mustResetPassword);

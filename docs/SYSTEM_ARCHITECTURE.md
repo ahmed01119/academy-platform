@@ -66,7 +66,7 @@ docs/                    this documentation set + ADRs, audits, QA reports
    - `JwtAuthGuard` — Passport JWT from `access_token` cookie or `Authorization: Bearer`; honors `@Public()`.
      `JwtStrategy.validate` reloads the user + memberships from DB on every request.
    - `TenantGuard` — tenant id from `x-tenant-id` header → `tenant_id` cookie → `?tenantId` → route param → JWT `tenantId`;
-     requires an ACTIVE membership; the branch-scoped role (COACH) is pinned to their
+     requires an ACTIVE membership (the one `JwtStrategy` read for the same request; anyone else is looked up); the branch-scoped role (COACH) is pinned to their
      `membership.branchId`; builds `request.tenantContext` `{tenantId, branchId, actorUserId, locale, role, permissions}`.
    - `PermissionsGuard` — checks `@RequirePermissions(...)` against `ROLE_PERMISSIONS` (shared package);
      special case: COACH with `canReviewApplications` passes `player.application.review`.
@@ -98,6 +98,10 @@ Some code paths use the raw `PrismaService` without a helper (e.g. login user lo
 tokens, registration) — these touch the non-RLS tables `users`/`refresh_tokens` or rely on
 `SECURITY DEFINER` functions.
 
+Each statement waits for the network between the API and the database, one after the other, so what a request costs is its
+number of statements: reads load their relations in one statement (Prisma `relationJoins`), and the API, the database and
+Redis belong in the same region.
+
 ## 4. Frontend architecture
 
 - **Routing**: App Router; `/` redirects to `/dashboard` (both `next.config.ts` and `app/page.tsx`);
@@ -105,9 +109,11 @@ tokens, registration) — these touch the non-RLS tables `users`/`refresh_tokens
   `/auth-test` is a dev-only test harness (`notFound()` in production); `/landing` is the marketing page.
 - **Auth state**: `contexts/auth-context.tsx` — state machine, cross-tab sync
   (`BroadcastChannel('sportexus_auth_sync')` + storage events). Tokens live in httpOnly cookies;
-  only the active tenant id is kept in `localStorage` (`academy_active_tenant_id`).
+  the active tenant id (`academy_active_tenant_id`) and the last confirmed user, academy and role (`auth-cache.ts`, display
+  only) are kept in `localStorage`, so pages show while `/auth/me` confirms the session.
 - **API client**: transport in `lib/http/` (`request.ts` — browser always calls relative `/v1`,
-  adds `x-tenant-id`, 25 s GET cache + in-flight de-dup cleared by any mutation, on 401 runs a
+  adds `x-tenant-id`, 25 s GET cache + in-flight de-dup cleared by any mutation (lists marked `staleWhileRevalidate` show an answer up to
+  10 minutes old at once and reload behind it; pages listen with `hooks/useApiUpdates.ts`), on 401 runs a
   **single-flight** `/auth/refresh` and retries once; `api-error.ts`; `active-tenant.ts`; `auth-events.ts`).
   Endpoints live per domain in `features/<domain>/api.ts`; `api/client.ts` composes them into the
   `api` object (shape pinned by `api/client.contract.test.ts`). Config in `config/env.ts` and `config/constants.ts`.

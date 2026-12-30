@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BranchSummary, PlayerStatus, PlayerSummary } from '@academy/shared';
 import { useAuth } from '@/contexts/auth-context';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { getErrorMessage } from '@/lib/http/api-error';
 import { playersApi } from '@/features/players/api';
@@ -85,19 +86,26 @@ export function usePlayersList(errorFallback: string) {
     [ready],
   );
 
-  // Branch filter options: once per tenant.
-  useEffect(() => {
+  const loadBranches = useCallback(() => {
     if (!ready) return;
     void branchesApi
       .list()
       .then(setBranches)
       .catch(() => []);
-  }, [ready, activeTenant?.tenantId]);
+  }, [ready]);
+
+  // Branch filter options: once per tenant.
+  useEffect(() => loadBranches(), [loadBranches, activeTenant?.tenantId]);
 
   // Any filter change → back to page 1.
   useEffect(() => {
     void loadPage(1);
   }, [loadPage, activeTenant?.tenantId, filters.branchId, filters.status, debouncedSearch]);
+
+  useApiUpdates(['/players', '/branches'], () => {
+    loadBranches();
+    void loadPage(page);
+  });
 
   const setFilter = <K extends keyof PlayersListFilters>(key: K, value: PlayersListFilters[K]) =>
     setFilters((prev) => ({ ...prev, [key]: value }));

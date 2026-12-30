@@ -37,9 +37,9 @@ import { PlayerJoinRequestModal } from '@/features/landing/components/PlayerJoin
  * landing page; a second tab opens their app exactly like the first). `deciding` while the session is being confirmed.
  */
 function useSignedInHome(): { home: string | null; deciding: boolean } {
-  const { user, activeTenant, memberships, isLoading, isSessionVerified } = useAuth();
+  const { user, activeTenant, memberships, authState, isLoading, isSessionVerified } = useAuth();
   if (!user) return { home: null, deciding: false };
-  if (isLoading) return { home: null, deciding: true };
+  if (isLoading || authState === 'REFRESHING') return { home: null, deciding: true };
   // Confirmed by the server, or (after a temporary failure) judged from the cached profile flags alone.
   const hasHome = hasSignedInHome(user, isSessionVerified ? memberships : []);
   return { home: hasHome ? getRoleHomeRoute(user, activeTenant) : null, deciding: false };

@@ -18,6 +18,11 @@ try {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    // Pages are client components without server data, so a page already visited (or prefetched) opens again without
+    // asking the server for its shell. Next's default is to ask on every click.
+    staleTimes: { dynamic: 300, static: 300 },
+  },
   transpilePackages: ['@academy/shared'],
   // `next build` type-checks app code only; test files are type-checked by `pnpm typecheck`
   // (tsconfig.json includes them, tsconfig.build.json excludes them).

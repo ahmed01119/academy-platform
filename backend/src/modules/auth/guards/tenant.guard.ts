@@ -58,18 +58,25 @@ export class TenantGuard implements CanActivate {
       });
     }
 
-    // Verify user belongs to this tenant and membership is ACTIVE from a trusted source
-    const membership = await this.prisma.withAuthLookupTransaction({ actorUserId: user.id }, (tx) =>
-      tx.tenantMembership.findUnique({
-        where: {
-          tenantId_userId: {
-            tenantId,
-            userId: user.id,
+    // The user's ACTIVE memberships were read from the database a moment ago, for this same request (JwtStrategy), so
+    // a member needs no second lookup: it cost every academy request another transaction (four database round trips).
+    // Anyone else is looked up, to tell a revoked or suspended membership from no membership; without the academy,
+    // which RLS hides from them (including it failed the lookup with a 500).
+    const membership =
+      user.memberships?.find(
+        (m: { tenantId: string; status: string; tenant?: unknown }) =>
+          m.tenantId === tenantId && m.status === 'ACTIVE' && m.tenant,
+      ) ??
+      (await this.prisma.withAuthLookupTransaction({ actorUserId: user.id }, (tx) =>
+        tx.tenantMembership.findUnique({
+          where: {
+            tenantId_userId: {
+              tenantId,
+              userId: user.id,
+            },
           },
-        },
-        include: { tenant: { select: { status: true } } },
-      }),
-    );
+        }),
+      ));
 
     // Platform owner / admins open any academy from the platform (owner decision 2026-11-28). A real membership in
     // that academy keeps its own role; otherwise they act with the platform-staff permissions (never attendance).

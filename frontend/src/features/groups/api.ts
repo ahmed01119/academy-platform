@@ -42,12 +42,14 @@ export const groupsApi = {
     const qs = query.toString() ? `?${query.toString()}` : '';
     return request(`/groups${qs}`, {
       method: 'GET',
+      staleWhileRevalidate: true,
     });
   },
 
   async get(id: string): Promise<TrainingGroupDetails> {
     return request(`/groups/${id}`, {
       method: 'GET',
+      staleWhileRevalidate: true,
     });
   },
 

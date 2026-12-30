@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { useLocale } from '@/contexts/locale-context';
 import { AppShell } from '../../../components/layout/AppShell';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -114,6 +115,7 @@ export default function GroupDetailsPage() {
       void loadGroupDetails();
     }
   }, [user, activeTenant, groupId, loadGroupDetails]);
+  useApiUpdates([`/groups/${groupId}`], () => void loadGroupDetails());
 
   // Load available coaches when opening coach modal
   const handleOpenAddCoachModal = async () => {

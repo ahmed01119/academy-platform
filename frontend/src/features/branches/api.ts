@@ -21,6 +21,7 @@ export const branchesApi = {
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request(`/branches${qs}`, {
       method: 'GET',
+      staleWhileRevalidate: true,
       tenantId: academyId,
     });
   },

@@ -40,6 +40,7 @@ export const playersApi = {
     const qs = query.toString() ? `?${query.toString()}` : '';
     return request(`/players${qs}`, {
       method: 'GET',
+      staleWhileRevalidate: true,
     });
   },
 
@@ -87,7 +88,10 @@ export const playersApi = {
 
   async listJoinRequests(status?: string): Promise<PlayerJoinRequestItem[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-    return request(`/players/registration-requests${qs}`, { method: 'GET' });
+    return request(`/players/registration-requests${qs}`, {
+      method: 'GET',
+      staleWhileRevalidate: true,
+    });
   },
 
   async reviewJoinRequest(

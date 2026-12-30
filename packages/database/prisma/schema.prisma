@@ -2,7 +2,10 @@
 // Multi-Tenant SaaS with Identity, Membership, RBAC, Auditing, and Attendance Foundation
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // One SQL statement per read, however many relations it includes (default "join" strategy). Without it every relation
+  // is a query of its own, one after the other, and each one waits for the network between the API and the database.
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { SportCode } from '@academy/shared';
 import { useAcademySports } from '@/hooks/useAcademySports';
 import { SPORT_ICONS, translateSport } from '@/utils/data-translator';
@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Permission } from '@academy/shared';
 import type { AccessRule } from '@/lib/auth/access-rules';
 import { useLocale } from '@/contexts/locale-context';
@@ -68,18 +70,24 @@ export default function GroupsPage() {
 
   useAccessGuard(PAGE_ACCESS);
 
+  // One request per pause in typing, not per letter.
+  const debouncedSearch = useDebouncedValue(searchTerm, 300);
+  const requestSeq = useRef(0);
+
   const loadGroups = useCallback(
-    async (currentPage = page) => {
+    async (currentPage: number) => {
       if (!user || !activeTenant) return;
+      const seq = ++requestSeq.current;
       setIsFetching(true);
       try {
         const res = await api.groups.list({
           page: currentPage,
           limit: 12,
-          search: searchTerm.trim() || undefined,
+          search: debouncedSearch.trim() || undefined,
           branchId: selectedBranchId || undefined,
           status: (selectedStatus as GroupStatus) || undefined,
         });
+        if (seq !== requestSeq.current) return; // a newer request superseded this one
         setGroups(res.items);
         setTotal(res.total);
         setPage(res.page);
@@ -87,27 +95,38 @@ export default function GroupsPage() {
       } catch (err) {
         console.error('Failed to load training groups:', err);
       } finally {
-        setIsFetching(false);
+        if (seq === requestSeq.current) setIsFetching(false);
       }
     },
-    [user, activeTenant, page, searchTerm, selectedBranchId, selectedStatus],
+    [user, activeTenant, debouncedSearch, selectedBranchId, selectedStatus],
   );
 
-  useEffect(() => {
+  const loadBranches = useCallback(() => {
     if (user && activeTenant) {
       void api.branches
         .list()
         .then((bList) => {
           setBranches(bList);
           const firstBranch = bList[0];
-          if (firstBranch && !createForm.branchId) {
-            setCreateForm((prev) => ({ ...prev, branchId: firstBranch.id }));
+          if (firstBranch) {
+            setCreateForm((prev) => (prev.branchId ? prev : { ...prev, branchId: firstBranch.id }));
           }
         })
         .catch(() => []);
-      void loadGroups(1);
     }
-  }, [user, activeTenant, selectedBranchId, selectedStatus, loadGroups, createForm.branchId]);
+  }, [user, activeTenant]);
+
+  useEffect(() => loadBranches(), [loadBranches]);
+
+  // First load, and page 1 again after any filter change (going to another page loads only that page).
+  useEffect(() => {
+    void loadGroups(1);
+  }, [loadGroups]);
+
+  useApiUpdates(['/groups', '/branches'], () => {
+    loadBranches();
+    void loadGroups(page);
+  });
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

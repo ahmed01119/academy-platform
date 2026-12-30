@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { planRedirect } from './useAccessGuard';
+import { confirmedDecision, planRedirect } from './useAccessGuard';
+
+describe('confirmedDecision (role known from the last visit)', () => {
+  const refused = { status: 'redirect', to: '/coach', reason: 'forbidden' } as const;
+
+  it('shows an allowed page at once but never redirects before the server confirms the role', () => {
+    expect(confirmedDecision({ status: 'allowed' }, true)).toEqual({ status: 'allowed' });
+    expect(confirmedDecision(refused, true)).toEqual({ status: 'pending' });
+    expect(confirmedDecision(refused, false)).toEqual(refused);
+  });
+});
 
 describe('planRedirect (useAccessGuard navigation planner)', () => {
   it('does nothing and clears memory when no redirect is needed (pending or allowed)', () => {

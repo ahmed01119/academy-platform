@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { useLocale } from '@/contexts/locale-context';
 import { PlatformDashboardView } from '@/features/platform/components/PlatformDashboardView';
 import { AppShell } from '../../components/layout/AppShell';
@@ -66,6 +67,12 @@ export default function DashboardPage() {
   const [groupCount, setGroupCount] = useState<number>(0);
   const [sessionCount, setSessionCount] = useState<number>(0);
   const [isFetchingData, setIsFetchingData] = useState(false);
+  /** Grows when one of the lists behind the cards has a newer answer. */
+  const [dataVersion, setDataVersion] = useState(0);
+  useApiUpdates(
+    ['/players', '/branches', '/tenants/staff', '/groups', '/attendance/sessions'],
+    () => setDataVersion((v) => v + 1),
+  );
   // This week's attendance rate for the Reports tile (null: no attendance taken yet this week).
   const [weekAttendanceRate, setWeekAttendanceRate] = useState<number | null>(null);
   // Cards show their skeleton from the first frame until the first data arrives (no "0" that later jumps), but only
@@ -149,7 +156,7 @@ export default function DashboardPage() {
       };
       void loadDashboardData();
     }
-  }, [user, activeTenant, cacheKey, canReadGroups, canReadSessions]);
+  }, [user, activeTenant, cacheKey, canReadGroups, canReadSessions, dataVersion]);
 
   useEffect(() => {
     if (!user || !activeTenant || !canReadAttendanceReports) return;

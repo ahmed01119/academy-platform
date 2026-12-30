@@ -25,12 +25,12 @@ import { request } from '@/lib/http/request';
 
 export const financeApi = {
   async getTenantSubscription(): Promise<TenantSubscriptionItem> {
-    return request('/finance/subscription', { method: 'GET' });
+    return request('/finance/subscription', { method: 'GET', staleWhileRevalidate: true });
   },
 
   async listPlayerPlans(branchId?: string): Promise<PlayerSubscriptionPlanItem[]> {
     const qs = branchId ? `?branchId=${branchId}` : '';
-    return request(`/finance/player-plans${qs}`, { method: 'GET' });
+    return request(`/finance/player-plans${qs}`, { method: 'GET', staleWhileRevalidate: true });
   },
 
   async createPlayerPlan(
@@ -59,7 +59,10 @@ export const financeApi = {
     if (params?.limit) query.set('limit', String(params.limit));
     if (params?.offset) query.set('offset', String(params.offset));
     const qs = query.toString() ? `?${query.toString()}` : '';
-    return request(`/finance/player-subscriptions${qs}`, { method: 'GET' });
+    return request(`/finance/player-subscriptions${qs}`, {
+      method: 'GET',
+      staleWhileRevalidate: true,
+    });
   },
 
   async getPlayerSubscription(playerId: string): Promise<PlayerSubscriptionItem | null> {
@@ -160,6 +163,6 @@ export const financeApi = {
 
   async getDashboardMetrics(branchId?: string): Promise<AcademyFinancialDashboardMetrics> {
     const qs = branchId ? `?branchId=${branchId}` : '';
-    return request(`/finance/dashboard${qs}`, { method: 'GET' });
+    return request(`/finance/dashboard${qs}`, { method: 'GET', staleWhileRevalidate: true });
   },
 };

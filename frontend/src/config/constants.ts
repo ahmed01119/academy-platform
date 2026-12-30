@@ -18,3 +18,8 @@ export const TENANT_COOKIE_MAX_AGE_SECONDS = 2_592_000;
 
 /** In-memory GET response cache lifetime used by the HTTP client. */
 export const API_CACHE_TTL_MS = 25_000;
+
+/**
+ * How long an older answer may still be shown (requests with `staleWhileRevalidate`) while a new one is loading.
+ */
+export const API_CACHE_STALE_MS = 10 * 60_000;

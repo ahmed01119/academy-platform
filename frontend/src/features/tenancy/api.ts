@@ -43,6 +43,7 @@ export const tenancyApi = {
   > {
     return request('/tenants/staff', {
       method: 'GET',
+      staleWhileRevalidate: true,
     });
   },
 

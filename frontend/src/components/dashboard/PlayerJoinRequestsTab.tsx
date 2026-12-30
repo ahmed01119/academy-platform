@@ -4,6 +4,7 @@ import { CardGridSkeleton } from '@/components/ui/skeleton';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLocale } from '@/contexts/locale-context';
 import { useAuth } from '@/contexts/auth-context';
+import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { apiClient } from '@/api/client';
 import { useToast } from '../ui/Toast';
 import { translateDataString, translateSport } from '@/utils/data-translator';
@@ -116,6 +117,7 @@ export function PlayerJoinRequestsTab() {
   useEffect(() => {
     void load();
   }, [load]);
+  useApiUpdates(['/players/registration-requests', '/branches', '/groups'], () => void load());
 
   const handleReview = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '@/config/env';
 import { localizeApiMessage } from './api-messages';
-import { API_CACHE_TTL_MS } from '@/config/constants';
+import { API_CACHE_STALE_MS, API_CACHE_TTL_MS } from '@/config/constants';
 import { ApiError } from './api-error';
 import { getActiveTenantIdHeader } from './active-tenant';
 import {
@@ -36,6 +36,11 @@ const NO_AUTO_REFRESH_PATHS = [
 export interface RequestOptions extends RequestInit {
   _retry?: boolean;
   skipCache?: boolean;
+  /**
+   * Lists shown again and again (players, groups, sessions...): an answer older than the short cache is returned at
+   * once and a new one is loaded behind it; pages listen with `useApiUpdates` and reload when it differs.
+   */
+  staleWhileRevalidate?: boolean;
   /** A successful answer replaces this device's session cookies (password change); see runSessionReplacement. */
   replacesSession?: boolean;
   /**
@@ -56,10 +61,37 @@ interface CacheItem {
  */
 const memoryCache = new Map<string, CacheItem>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
+/** Grows whenever the cache is cleared: an answer asked for before that may be out of date and is not kept. */
+let cacheGeneration = 0;
 
 export function clearApiCache(): void {
+  cacheGeneration += 1;
   memoryCache.clear();
   inFlightRequests.clear();
+}
+
+type ApiUpdateListener = (endpoint: string) => void;
+const updateListeners = new Set<ApiUpdateListener>();
+
+/** Tells when a background reload brought a different answer than the one already shown. */
+export function onApiUpdate(listener: ApiUpdateListener): () => void {
+  updateListeners.add(listener);
+  return () => void updateListeners.delete(listener);
+}
+
+/** Loads a newer answer behind a stale one that is already on screen. */
+async function revalidate(endpoint: string, options: RequestOptions, key: string): Promise<void> {
+  const shown = memoryCache.get(key);
+  const generation = cacheGeneration;
+  try {
+    const data = await request(endpoint, { ...options, staleWhileRevalidate: false });
+    if (JSON.stringify(data) === JSON.stringify(shown?.data)) return;
+  } catch (err) {
+    // Offline or a server problem: keep what is shown. A refusal (removed, no longer allowed) must reach the page.
+    if (!(err instanceof ApiError) || err.statusCode >= 500) return;
+    if (generation === cacheGeneration) memoryCache.delete(key);
+  }
+  if (generation === cacheGeneration) updateListeners.forEach((listener) => listener(endpoint));
 }
 
 /**
@@ -82,12 +114,21 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     if (cached && Date.now() - cached.timestamp < API_CACHE_TTL_MS) {
       return cached.data as T;
     }
+    if (
+      options.staleWhileRevalidate &&
+      cached &&
+      Date.now() - cached.timestamp < API_CACHE_STALE_MS
+    ) {
+      if (!inFlightRequests.has(cacheKey)) void revalidate(endpoint, options, cacheKey);
+      return cached.data as T;
+    }
     const inFlight = inFlightRequests.get(cacheKey);
     if (inFlight) {
       return inFlight as Promise<T>;
     }
   }
 
+  const generation = cacheGeneration;
   const fetchPromise = (async () => {
     const isAuthEndpoint = AUTH_ENDPOINTS_WITHOUT_TENANT_HEADER.some((path) =>
       endpoint.startsWith(path),
@@ -96,9 +137,11 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
       headers.set('x-tenant-id', activeTenantId);
     }
 
-    const { _retry, skipCache, replacesSession, tenantId, ...fetchOptions } = options;
+    const { _retry, skipCache, staleWhileRevalidate, replacesSession, tenantId, ...fetchOptions } =
+      options;
     void _retry;
     void skipCache;
+    void staleWhileRevalidate;
     void tenantId;
     const send = () =>
       fetch(`${API_BASE_URL}${endpoint}`, {
@@ -154,9 +197,10 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     }
 
     if (isGet) {
-      memoryCache.set(cacheKey, { data, timestamp: Date.now() });
+      if (generation === cacheGeneration)
+        memoryCache.set(cacheKey, { data, timestamp: Date.now() });
     } else {
-      memoryCache.clear();
+      clearApiCache();
     }
 
     return data as T;
@@ -167,7 +211,7 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     try {
       return (await fetchPromise) as T;
     } finally {
-      inFlightRequests.delete(cacheKey);
+      if (inFlightRequests.get(cacheKey) === fetchPromise) inFlightRequests.delete(cacheKey);
     }
   }
 

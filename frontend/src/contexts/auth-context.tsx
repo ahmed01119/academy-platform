@@ -24,12 +24,14 @@ import {
   ApiError,
 } from '../api/client';
 import { offlineEngine } from '../utils/offline-engine';
+import { clearAuthContext, keepIfSame, readAuthContext, saveAuthContext } from './auth-cache';
 
 export type AuthState =
   'INITIALIZING' | 'AUTHENTICATED' | 'UNAUTHENTICATED' | 'REFRESHING' | 'SIGNING_OUT' | 'ERROR';
 
 export interface AuthContextValue {
   authState: AuthState;
+  /** Nothing to show yet. False while a known session is only being confirmed again (`authState` REFRESHING). */
   isLoading: boolean;
   /** Signed in, and the server has confirmed the session with its memberships (not only the cached user). */
   isSessionVerified: boolean;
@@ -124,6 +126,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   /** The server has answered for this session at least once (the cached user alone carries no memberships). */
   const [serverConfirmed, setServerConfirmed] = useState(false);
+  /** The user's academy and memberships are known: from the server, or from its last answer on this device. */
+  const [contextKnown, setContextKnown] = useState(false);
 
   const isRefreshingRef = useRef(false);
 
@@ -157,11 +161,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         activeMemberships[0] ??
         null;
 
-      setUser(data.user);
-      setActiveTenant(resolvedActive);
-      setMemberships(activeMemberships);
+      setUser(keepIfSame<UserSummary | null>(data.user));
+      setActiveTenant(keepIfSame<TenantMembershipSummary | null>(resolvedActive));
+      setMemberships(keepIfSame(activeMemberships));
       setAuthState('AUTHENTICATED');
       setServerConfirmed(true);
+      setContextKnown(true);
       setError(null);
 
       if (typeof window !== 'undefined') {
@@ -171,6 +176,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // Ignore
         }
+        saveAuthContext(data.user.id, {
+          activeTenant: resolvedActive,
+          memberships: activeMemberships,
+        });
       }
 
       if (resolvedActive?.tenantId) {
@@ -211,6 +220,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // Ignore
         }
+        clearAuthContext();
       }
       if (err instanceof ApiError && err.statusCode !== 401) {
         setError(err.message);
@@ -224,6 +234,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const session = getInitialStoredSession();
     if (session.hasSession && session.cachedUser) {
       setUser(session.cachedUser);
+      const known = readAuthContext(session.cachedUser, getActiveTenantIdHeader());
+      if (known) {
+        setActiveTenant(known.activeTenant);
+        setMemberships(known.memberships);
+        setContextKnown(true);
+      }
       setAuthState('AUTHENTICATED');
       void refreshUser();
     } else {
@@ -254,6 +270,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           } catch {
             // Ignore
           }
+          clearAuthContext();
         }
         void offlineEngine.purgeAll().catch(() => undefined);
       } else if (payload.type === 'LOGIN' || payload.type === 'TENANT_SWITCH') {
@@ -296,6 +313,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMemberships([]);
         setActiveTenantIdHeader(null);
         setAuthState('UNAUTHENTICATED');
+        clearAuthContext();
       }
     });
 
@@ -372,6 +390,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore storage access errors
       }
+      clearAuthContext();
     }
     offlineEngine.purgeAll().catch(() => undefined);
     broadcastAuthSync({ type: 'LOGOUT', timestamp: Date.now() });
@@ -412,8 +431,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshUser();
   };
 
-  const isLoading = authState === 'INITIALIZING' || authState === 'REFRESHING';
-  const isSessionVerified = serverConfirmed && user !== null && !isLoading;
+  const isConfirming = authState === 'INITIALIZING' || authState === 'REFRESHING';
+  const isLoading = isConfirming && !(user && contextKnown);
+  const isSessionVerified = serverConfirmed && user !== null && !isConfirming;
 
   const value = useMemo(
     () => ({
