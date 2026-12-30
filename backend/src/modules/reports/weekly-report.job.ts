@@ -53,6 +53,20 @@ export function localClock(
   };
 }
 
+const WEEK_HOURS = 7 * 24;
+
+/**
+ * Whether it is the report's hour in any time zone (UTC-12 to UTC+14). Outside those hours the database is not asked:
+ * a question every 10 minutes kept a database that sleeps when idle awake all month (outage of 2026-12-30).
+ */
+export function isReportHourSomewhere(now: Date): boolean {
+  const hourOfWeek = now.getUTCDay() * 24 + now.getUTCHours();
+  const reportHour = WEEKLY_REPORT_WEEKDAY * 24 + WEEKLY_REPORT_HOUR;
+  const sinceEarliest = (hourOfWeek - (reportHour - 14) + WEEK_HOURS) % WEEK_HOURS;
+  // 26 hours between the first and the last zone, and the hour itself; half-hour zones fall inside.
+  return sinceEarliest <= 26;
+}
+
 /**
  * Sends each active academy's weekly report to its owners on Friday at 22:00 academy time (owner decision
  * 2026-11-28). Checks every 10 minutes; `claim_weekly_report` makes the send happen once per academy and week even
@@ -88,7 +102,7 @@ export class WeeklyReportJob implements OnModuleInit, OnModuleDestroy {
 
   /** One pass: sends the reports that are due now. Returns how many academies were sent. */
   async tick(now: Date = new Date()): Promise<number> {
-    if (this.running) return 0;
+    if (this.running || !isReportHourSomewhere(now)) return 0;
     this.running = true;
     try {
       const recipients = await this.prisma.$queryRaw<

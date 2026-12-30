@@ -38,18 +38,18 @@ docker run -d --name "$NAME" --network host -e PORT=8099 -e WEB_WORKERS=2 \
   -e INTERNAL_PROXY_SECRET=smoke-test-secret-0123456789-abcdefghij "$IMAGE" >/dev/null
 
 for _ in $(seq 1 60); do
-  curl -fsS -o /dev/null "$WEB/login" 2>/dev/null && break
+  curl -fsS --max-time 10 -o /dev/null "$WEB/login" 2>/dev/null && break
   sleep 0.5
 done
 
-page="$(curl -fsS "$WEB/login")" || fail "the login page opens"
+page="$(curl -fsS --max-time 10 "$WEB/login")" || fail "the login page opens"
 asset="$(grep -oE '/_next/static/[^"\\]+\.js' <<<"$page" | head -1)"
 [ -n "$asset" ] || fail "the login page names its scripts"
-curl -fsS -o /dev/null "$WEB$asset" || fail "static files are served"
-curl -fsS -o /dev/null "$WEB/sw.js" || fail "public files are served"
+curl -fsS --max-time 10 -o /dev/null "$WEB$asset" || fail "static files are served"
+curl -fsS --max-time 10 -o /dev/null "$WEB/sw.js" || fail "public files are served"
 echo "PASS pages and files"
 
-answer="$(curl -fsS -H 'X-Forwarded-For: 6.6.6.6, 41.33.10.20' "$WEB/v1/players?limit=1")" || fail "/v1 is proxied"
+answer="$(curl -fsS --max-time 10 -H 'X-Forwarded-For: 6.6.6.6, 41.33.10.20' "$WEB/v1/players?limit=1")" || fail "/v1 is proxied"
 [ "$answer" = '{"url":"/v1/players?limit=1","ip":"41.33.10.20"}' ] || fail "/v1 answer: $answer"
 echo "PASS /v1 proxy"
 
@@ -59,7 +59,9 @@ workers() { processes | wc -l; }
 [ "$(workers)" = 3 ] || fail "one supervisor and two web processes run"
 victim="$(processes | grep '[n]ext-server' | awk '{print $1}' | tail -1)"
 sudo kill -9 "$victim"
-curl -fsS -o /dev/null "$WEB/v1/x" || curl -fsS -o /dev/null "$WEB/v1/x" || fail "it answers after one process died"
+# A connection handed to the process at the moment it died gets no answer, so each try has its own time limit.
+sleep 0.5
+curl -fsS -o /dev/null --max-time 5 --retry 3 --retry-all-errors "$WEB/v1/x" || fail "it answers after one process died"
 sleep 4
 [ "$(workers)" = 3 ] || fail "the dead process is replaced"
 echo "PASS recovery"

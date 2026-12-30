@@ -176,6 +176,7 @@ jobs:
         run: docker build -f Dockerfile.web -t sportexus-web:ci .
 
       - name: Start the web image and check it
+        timeout-minutes: 3
         run: bash scripts/smoke-web-image.sh sportexus-web:ci
 
   # Cross-platform check: the team develops on Windows, so formatting, lint, typecheck, unit tests

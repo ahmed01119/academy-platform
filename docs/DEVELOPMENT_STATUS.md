@@ -1830,6 +1830,15 @@ page measures table sizes on every visit; the numbers come from one computer, no
   real Linux image in CI, which now also runs on `develop-2`. Figures and settings: `docs/operations/scaling.md`.
 - **Deploy order:** the migration must be in the database before the new API answers; the API applies it at start.
 
+## 9zzb. Outage: the free database ran out of hours (2026-12-30)
+
+- **What happened:** about 17:10 UTC the live Neon project reached the free plan's 100 CU-hours a month and was suspended, so
+  the API could not start (`P1001`). The later "Prisma 8" message came from the start script's `npx` fallback, not the cause.
+- **A cause in our code:** the weekly report job asked the database every 10 minutes, and Neon sleeps after 5 idle minutes, so
+  the database was awake at least half of the time with nobody using the platform (more with a second API service). It now
+  asks only while it is Friday 22:00 somewhere. The hourly renewal check stays.
+- **Free plan arithmetic:** 100 CU-hours at 0.25 CU are 400 hours a month, about 13 a day.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { localClock, WeeklyReportJob } from './weekly-report.job';
+import { isReportHourSomewhere, localClock, WeeklyReportJob } from './weekly-report.job';
 import type { PrismaService } from '../database/prisma.service';
 import type { ReportsService } from './reports.service';
 import type { EmailService } from '../email/email.service';
@@ -76,5 +76,29 @@ describe('weekly academy report e-mail (owner decision 2026-11-28)', () => {
     const { job, email } = jobWith(false);
     expect(await job.tick(new Date('2026-12-11T20:15:00Z'))).toBe(0);
     expect(email.sendWeeklyAcademyReport).not.toHaveBeenCalled();
+  });
+});
+
+describe('when the database is asked at all', () => {
+  it('covers Friday 22:00 in every time zone', () => {
+    for (const timeZone of [
+      'Pacific/Kiritimati',
+      'Asia/Kolkata',
+      'Africa/Cairo',
+      'UTC',
+      'Pacific/Pago_Pago',
+    ]) {
+      for (let h = 0; h < 7 * 24 * 2; h += 1) {
+        const at = new Date(Date.UTC(2026, 11, 6) + h * 30 * 60 * 1000);
+        const local = localClock(timeZone, at);
+        if (local.weekday === 5 && local.hour === 22) expect(isReportHourSomewhere(at)).toBe(true);
+      }
+    }
+  });
+
+  it('leaves the database asleep the rest of the week', () => {
+    expect(isReportHourSomewhere(new Date('2026-12-11T07:59:00Z'))).toBe(false);
+    expect(isReportHourSomewhere(new Date('2026-12-12T11:00:00Z'))).toBe(false);
+    expect(isReportHourSomewhere(new Date('2026-12-09T20:00:00Z'))).toBe(false);
   });
 });
