@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* `dark:` follows the theme chosen in the app (the .dark class), not the device: a phone in dark mode with the app in
+   light mode used to get the pale dark-theme text on white. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-bg-base: var(--bg-base);
   --color-bg-surface: var(--bg-surface);
