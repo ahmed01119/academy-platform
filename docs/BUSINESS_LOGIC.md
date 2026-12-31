@@ -285,6 +285,18 @@ Whoever creates an account for someone else types (or generates) its first passw
 5. REJECTED / MORE_INFO_REQUESTED: status + notes, notification and e-mail (a pending applicant cannot sign in, so the
    e-mail is how they learn the outcome). User-supplied values in e-mails are HTML-escaped.
 
+- **A player registered without an account (owner decision 2027-01-01)** keeps one record when the account comes later:
+  1. staff (`players.update`: owner, admin) create a sign-in account for the player or the guardian from the player
+     profile, at any time (`POST /players/:id/account`). The first password is e-mailed and changed at the first sign-in;
+     when the e-mail does not go out, the screen shows the details to hand over. An e-mail that has an account is refused:
+     a guardian then uses the link code;
+  2. when a join request is reviewed, the academy sees the registered players it may be about: same national ID (only
+     with `players.sensitive.read`), same name, or same phone. The reviewer chooses "link to the registered player" or
+     "new player"; an approval waits for the answer and nothing is linked by itself (K9). Linking adds no player, takes no
+     place in the plan and changes no branch or group; a guardian's account goes to the guardian record with the same
+     phone. The API refuses a player who does not match the request, or who already has an account (PLAYER request).
+- **Excel download of players (2027-01-01)**: owners and admins download every player the list shows (its filters, all
+  pages) in the columns the import reads, plus branch and status. The import page's sheet is an empty form.
 - **Confirmed e-mail for new accounts (2026-11-22)**: an academy application or a join request that creates an
   account is accepted only after the applicant confirms the sign-in e-mail with a 6-digit code (10 minutes, 5
   attempts). The account is stored as e-mail-verified. The optional guardian e-mail of a player request is not

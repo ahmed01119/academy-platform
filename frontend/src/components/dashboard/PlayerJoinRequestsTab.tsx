@@ -29,11 +29,16 @@ import {
 } from 'lucide-react';
 import {
   Permission,
+  type JoinRequestMatch,
   type PlayerJoinRequestItem,
   type BranchSummary,
   type TrainingGroupSummary,
 } from '@academy/shared';
 import { can } from '@/lib/auth/permissions';
+import {
+  RequestMatchPicker,
+  type MatchChoice,
+} from '@/features/players/components/RequestMatchPicker';
 
 type StatusFilter = 'ALL' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'MORE_INFO_REQUESTED';
 
@@ -86,6 +91,10 @@ export function PlayerJoinRequestsTab() {
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [reviewNotes, setReviewNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Registered players who may be this applicant; null while they load or when they could not be loaded.
+  const [matches, setMatches] = useState<JoinRequestMatch[] | null>(null);
+  const [matchesFailed, setMatchesFailed] = useState(false);
+  const [matchChoice, setMatchChoice] = useState<MatchChoice>('');
 
   // Who may approve/reject: player.application.review (owner, manager, branch manager, receptionist, and a coach
   // whose membership is delegated). Same rule as the API's PermissionsGuard.
@@ -119,29 +128,59 @@ export function PlayerJoinRequestsTab() {
   }, [load]);
   useApiUpdates(['/players/registration-requests', '/branches', '/groups'], () => void load());
 
+  const reviewedId =
+    canReview && selectedRequest?.status === 'PENDING_REVIEW' ? selectedRequest.id : null;
+  const loadMatches = useCallback(() => {
+    setMatches(null);
+    setMatchesFailed(false);
+    setMatchChoice('');
+    if (!reviewedId) return () => undefined;
+    let current = true;
+    apiClient.players
+      .listJoinRequestMatches(reviewedId)
+      .then((found) => current && setMatches(found))
+      .catch(() => current && setMatchesFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [reviewedId]);
+  useEffect(() => loadMatches(), [loadMatches]);
+
+  const linkedPlayerId =
+    reviewAction === 'APPROVED' && matchChoice && matchChoice !== 'NEW' ? matchChoice : undefined;
+  // An approval waits for the answer: a second record of the same player is hard to undo.
+  const needsMatchAnswer =
+    reviewAction === 'APPROVED' && (matches === null || (matches.length > 0 && !matchChoice));
+
   const handleReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedRequest || !canReview) return;
+    if (!selectedRequest || !canReview || needsMatchAnswer) return;
     setIsSubmitting(true);
     try {
       await apiClient.players.reviewJoinRequest(selectedRequest.id, {
         status: reviewAction,
         branchId: reviewAction === 'APPROVED' ? selectedBranchId || undefined : undefined,
-        groupId: reviewAction === 'APPROVED' ? selectedGroupId || undefined : undefined,
+        groupId:
+          reviewAction === 'APPROVED' && !linkedPlayerId ? selectedGroupId || undefined : undefined,
+        existingPlayerId: linkedPlayerId,
         reviewNotes: reviewNotes.trim() || undefined,
       });
       toast.success(
-        reviewAction === 'APPROVED'
+        linkedPlayerId
           ? ar
-            ? `✅ تم قبول طلب ${selectedRequest.playerName} وإضافته للأكاديمية بنجاح`
-            : `✅ ${selectedRequest.playerName}'s request approved and enrolled successfully`
-          : reviewAction === 'REJECTED'
+            ? `✅ تم قبول الطلب وربط الحساب بملف اللاعب الموجود`
+            : `✅ Request approved and linked to the registered player`
+          : reviewAction === 'APPROVED'
             ? ar
-              ? `تم رفض طلب ${selectedRequest.playerName}`
-              : `${selectedRequest.playerName}'s request rejected`
-            : ar
-              ? 'تم طلب معلومات إضافية من المتقدم'
-              : 'Additional information requested from applicant',
+              ? `✅ تم قبول طلب ${selectedRequest.playerName} وإضافته للأكاديمية بنجاح`
+              : `✅ ${selectedRequest.playerName}'s request approved and enrolled successfully`
+            : reviewAction === 'REJECTED'
+              ? ar
+                ? `تم رفض طلب ${selectedRequest.playerName}`
+                : `${selectedRequest.playerName}'s request rejected`
+              : ar
+                ? 'تم طلب معلومات إضافية من المتقدم'
+                : 'Additional information requested from applicant',
       );
       setSelectedRequest(null);
       setReviewNotes('');
@@ -424,8 +463,37 @@ export function PlayerJoinRequestsTab() {
                   </div>
                 </div>
 
-                {/* Branch and Team Selection on Approval */}
-                {reviewAction === 'APPROVED' && (
+                {/* Is it a player the academy already has? */}
+                {reviewAction === 'APPROVED' && matchesFailed && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-3 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400"
+                  >
+                    <span className="flex-1">
+                      {ar
+                        ? 'مقدرناش نتأكد إن اللاعب مش مسجل عندك قبل كده.'
+                        : 'Could not check whether this player is already registered.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => loadMatches()}
+                      className="font-bold underline"
+                    >
+                      {ar ? 'حاول تاني' : 'Retry'}
+                    </button>
+                  </div>
+                )}
+                {reviewAction === 'APPROVED' && matches && matches.length > 0 && (
+                  <RequestMatchPicker
+                    matches={matches}
+                    value={matchChoice}
+                    onChange={setMatchChoice}
+                    locale={ar ? 'ar' : 'en'}
+                  />
+                )}
+
+                {/* Branch and Team Selection on Approval (a registered player keeps theirs) */}
+                {reviewAction === 'APPROVED' && !linkedPlayerId && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-(--bg-base) border border-(--border-subtle)">
                     <div>
                       <label className="block text-xs font-semibold text-(--text-main) mb-1 flex items-center gap-1.5">
@@ -506,7 +574,7 @@ export function PlayerJoinRequestsTab() {
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || needsMatchAnswer}
                     className={`flex-1 rounded-xl py-2.5 text-xs font-bold text-white disabled:opacity-50 transition-all shadow-md ${
                       reviewAction === 'APPROVED'
                         ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110'
@@ -519,17 +587,21 @@ export function PlayerJoinRequestsTab() {
                       ? ar
                         ? 'جارٍ المعالجة...'
                         : 'Processing...'
-                      : reviewAction === 'APPROVED'
+                      : linkedPlayerId
                         ? ar
-                          ? 'اعتماد وإضافة اللاعب'
-                          : 'Approve & Enroll'
-                        : reviewAction === 'REJECTED'
+                          ? 'اعتماد وربط بالملف الموجود'
+                          : 'Approve & Link'
+                        : reviewAction === 'APPROVED'
                           ? ar
-                            ? 'تأكيد الرفض'
-                            : 'Confirm Rejection'
-                          : ar
-                            ? 'طلب معلومات إضافية'
-                            : 'Request Info'}
+                            ? 'اعتماد وإضافة اللاعب'
+                            : 'Approve & Enroll'
+                          : reviewAction === 'REJECTED'
+                            ? ar
+                              ? 'تأكيد الرفض'
+                              : 'Confirm Rejection'
+                            : ar
+                              ? 'طلب معلومات إضافية'
+                              : 'Request Info'}
                   </button>
                 </div>
               </form>

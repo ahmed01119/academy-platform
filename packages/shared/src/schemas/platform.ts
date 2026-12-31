@@ -478,9 +478,24 @@ export const ReviewPlayerJoinRequestSchema = z.object({
   branchId: z.string().uuid().optional(),
   groupId: z.string().uuid().optional(),
   reviewNotes: z.string().max(500).optional(),
+  /** Approve onto this registered player (one of the request's matches) instead of adding a new one. */
+  existingPlayerId: z.string().uuid().optional(),
 });
 
 export type ReviewPlayerJoinRequest = z.infer<typeof ReviewPlayerJoinRequestSchema>;
+
+/** Why a registered player may be the one in a join request. */
+export type JoinRequestMatchReason = 'NATIONAL_ID' | 'NAME' | 'PHONE';
+
+/** A registered player who may be the one in a join request (owner decision 2027-01-01). */
+export interface JoinRequestMatch {
+  playerId: string;
+  playerName: string;
+  birthYear: number;
+  branchName: string | null;
+  status: string;
+  reasons: JoinRequestMatchReason[];
+}
 
 export const PlayerJoinRequestItemSchema = z.object({
   id: z.string().uuid(),

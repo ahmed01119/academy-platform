@@ -1966,6 +1966,21 @@ page measures table sizes on every visit; the numbers come from one computer, no
 - **Verified:** SQL suites, unit tests, and a real browser: an owner turned it on and received two notifications in Arabic
   through Microsoft's push service. Not tried on a real Android phone or iPhone.
 
+## 9zzl. Accounts for players registered without one, and the Excel download (owner requests 2027-01-01)
+
+- **Problem:** a player registered without an e-mail could not get an account later, and approving their join request made
+  a second, empty record. The only sheet to download was the empty import form.
+- **Added:** `POST /players/:id/account`, `GET /players/registration-requests/:id/matches`, `existingPlayerId` in the join
+  request review, `withGroups` in `GET /players`, `hasAccount` in the player details. All optional for older clients.
+- **Fixed:** the players list is ordered by name and then id, so its pages never repeat or miss a player of the same name.
+- **Database:** no migration; the existing functions `tenant_provision_account` and `link_join_request_account` do the
+  linking and re-check the permissions.
+- **Files:** `player-accounts.service.ts`, `request-matching.ts` (+ tests), `players.service.ts`, `players.controller.ts`;
+  `CreateAccountButton`, `RequestMatchPicker`, `ExportPlayersButton`, `player-sheet.ts`, `utils/xlsx.ts`.
+- **Verified** in a browser on a local database: 34 players downloaded; an account created and signed in; a player's and a
+  guardian's request linked to registered players, still 34 players.
+- **Not included:** joining two records that are already duplicated.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

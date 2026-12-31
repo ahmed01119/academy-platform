@@ -12,7 +12,8 @@ import type { AccessRule } from '@/lib/auth/access-rules';
 import { AppShell } from '@/components/layout/AppShell';
 import { Button, PageHeader } from '@/components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { emptyXlsx } from '@/utils/xlsx';
+import { createXlsx, downloadFile } from '@/utils/xlsx';
+import { importTitles } from '@/features/players/player-sheet';
 import { PlayerImportTable } from '@/features/players/components/PlayerImportTable';
 import { usePlayerImport } from '@/features/players/hooks/usePlayerImport';
 
@@ -22,25 +23,12 @@ const PAGE_ACCESS: AccessRule = {
 
 const CARD = 'rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-5 shadow-sm';
 
+/** An empty sheet to fill in; the players already registered are downloaded from the players page. */
 function downloadTemplate(ar: boolean) {
-  const titles = ar
-    ? [
-        'اسم اللاعب',
-        'سنة الميلاد',
-        'رقم ولي الأمر',
-        'اسم ولي الأمر',
-        'المجموعة',
-        'النوع',
-        'رقم القميص',
-      ]
-    : ['Player name', 'Birth year', 'Guardian phone', 'Guardian name', 'Group', 'Gender', 'Jersey'];
-  const file = emptyXlsx(titles, { sheetName: ar ? 'اللاعيبة' : 'Players', rtl: ar });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = ar ? 'لاعيبة الأكاديمية.xlsx' : 'players.xlsx';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadFile(
+    createXlsx(importTitles(ar), [], { sheetName: ar ? 'اللاعيبة' : 'Players', rtl: ar }),
+    ar ? 'نموذج تسجيل لاعيبة (فاضي).xlsx' : 'players-empty-form.xlsx',
+  );
 }
 
 /** Registers all the players of an academy from its Excel sheet (owner decision 2026-12-31). */
@@ -93,8 +81,8 @@ export default function ImportPlayersPage() {
           <section className={`${CARD} space-y-4`}>
             <p className="text-sm leading-relaxed text-(--text-main)">
               {ar
-                ? 'لازم يكون في الشيت: اسم اللاعب، وسنة الميلاد، ورقم ولي الأمر. ولو عايز، زوّد اسم ولي الأمر والمجموعة والنوع ورقم القميص. ينفع ترفع الشيت بتاعك زي ما هو، أو تملا الشيت الجاهز.'
-                : 'The sheet needs the player name, birth year and guardian phone. The guardian name, group, gender and jersey number are optional. Use your own sheet, or fill in the ready one.'}
+                ? 'لازم يكون في الشيت: اسم اللاعب، وسنة الميلاد، ورقم ولي الأمر. ولو عايز، زوّد اسم ولي الأمر والمجموعة والنوع ورقم القميص. ينفع ترفع الشيت بتاعك زي ما هو، أو تنزّل نموذج فاضي وتكتب فيه اللاعيبة الجداد.'
+                : 'The sheet needs the player name, birth year and guardian phone. The guardian name, group, gender and jersey number are optional. Use your own sheet, or download an empty form and write the new players in it.'}
             </p>
             {im.branches.length > 1 && (
               <label className="block max-w-xs text-xs font-bold text-(--text-main)">
@@ -141,7 +129,7 @@ export default function ImportPlayersPage() {
                 icon={<Download className="h-4 w-4" />}
                 onClick={() => downloadTemplate(ar)}
               >
-                {ar ? 'نزّل شيت جاهز' : 'Download a ready sheet'}
+                {ar ? 'نزّل نموذج فاضي' : 'Download an empty form'}
               </Button>
               {im.fileName && (
                 <span className="inline-flex items-center gap-1.5 text-xs text-(--text-muted)">

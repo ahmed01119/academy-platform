@@ -25,6 +25,7 @@ import {
   QrCode,
   Archive,
   Receipt,
+  KeyRound,
 } from 'lucide-react';
 import { PlayerQrCard } from '../../../components/player-qr-card';
 import { usePlayerProfile } from '@/features/players/hooks/usePlayerProfile';
@@ -36,6 +37,7 @@ import {
 } from '@/features/players/player-profile';
 import { TransferBranchModal } from '@/features/players/components/TransferBranchModal';
 import { EditPlayerModal } from '@/features/players/components/EditPlayerModal';
+import { CreateAccountButton } from '@/features/players/components/CreateAccountButton';
 import { GuardianLinkCodeButton } from '@/features/players/components/GuardianLinkCodeButton';
 import { ArchivePlayerModal } from '@/features/players/components/ArchivePlayerModal';
 
@@ -364,6 +366,38 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
 
           {/* Col 3: Guardians & Emergency Contacts */}
           <div className="space-y-6">
+            {/* The player's own sign-in account */}
+            {(player.hasAccount || permissions.canIssueLinkCode) && (
+              <section className={`${CARD} space-y-3`}>
+                <div className="flex items-center gap-2 border-b border-(--border-subtle) pb-3">
+                  <KeyRound aria-hidden="true" className="h-5 w-5 text-(--accent-primary)" />
+                  <h2 className="text-base font-bold text-(--text-main)">
+                    {isAr ? 'حساب دخول اللاعب' : 'Player sign-in account'}
+                  </h2>
+                </div>
+                {player.hasAccount ? (
+                  <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    {isAr
+                      ? 'اللاعب عنده حساب، وبيشوف مواعيده وحضوره وتقييماته.'
+                      : 'The player has an account and sees their timetable, attendance and evaluations.'}
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-xs leading-relaxed text-(--text-muted)">
+                      {isAr
+                        ? 'اللاعب مالوش حساب. لو صغير، يكفي حساب لولي أمره من تحت.'
+                        : 'No account yet. For a young child, a guardian account below is enough.'}
+                    </p>
+                    <CreateAccountButton
+                      playerId={player.id}
+                      locale={isAr ? 'ar' : 'en'}
+                      onDone={profile.reload}
+                    />
+                  </>
+                )}
+              </section>
+            )}
+
             {/* Guardians Card */}
             <section className={`${CARD} space-y-4`}>
               <div className="flex items-center gap-2 border-b border-(--border-subtle) pb-3">
@@ -402,7 +436,15 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                       </div>
                     ) : (
                       permissions.canIssueLinkCode && (
-                        <GuardianLinkCodeButton guardianId={g.id} locale={isAr ? 'ar' : 'en'} />
+                        <div className="space-y-2">
+                          <CreateAccountButton
+                            playerId={player.id}
+                            guardian={g}
+                            locale={isAr ? 'ar' : 'en'}
+                            onDone={profile.reload}
+                          />
+                          <GuardianLinkCodeButton guardianId={g.id} locale={isAr ? 'ar' : 'en'} />
+                        </div>
                       )
                     )}
                   </li>

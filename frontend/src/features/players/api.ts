@@ -2,6 +2,8 @@
  * players API endpoints (backend contract: /v1). Moved verbatim from src/api/client.ts.
  */
 import type {
+  CreatedAccountResult,
+  CreatePlayerAccountRequest,
   CreatePlayerRequest,
   ImportPlayersRequest,
   ImportPlayersResponse,
@@ -14,6 +16,7 @@ import type {
   PlayerQrCardResponse,
   RotatePlayerQrCardRequest,
   RevokePlayerQrCardRequest,
+  JoinRequestMatch,
   PlayerJoinRequestItem,
   ReviewPlayerJoinRequest,
 } from '@academy/shared';
@@ -44,6 +47,31 @@ export const playersApi = {
       method: 'GET',
       staleWhileRevalidate: true,
     });
+  },
+
+  /** Every player these filters show, with their groups: read now, page after page (the Excel download). */
+  async listAll(filters: {
+    search?: string;
+    branchId?: string;
+    status?: PlayerStatus;
+  }): Promise<PlayerSummary[]> {
+    const all = new Map<string, PlayerSummary>();
+    for (let page = 1, pages = 1; page <= pages; page++) {
+      const query = new URLSearchParams({ page: String(page), limit: '100', withGroups: 'true' });
+      for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
+      const res = await request<{ items: PlayerSummary[]; totalPages: number }>(
+        `/players?${query.toString()}`,
+        { method: 'GET', skipCache: true },
+      );
+      for (const player of res.items) all.set(player.id, player);
+      pages = res.totalPages;
+    }
+    return [...all.values()];
+  },
+
+  /** A sign-in account for a player registered without one, or for the guardian named in `guardianId`. */
+  async createAccount(id: string, data: CreatePlayerAccountRequest): Promise<CreatedAccountResult> {
+    return request(`/players/${id}/account`, { method: 'POST', body: JSON.stringify(data) });
   },
 
   async get(id: string): Promise<PlayerDetails> {
@@ -101,6 +129,14 @@ export const playersApi = {
     return request(`/players/registration-requests${qs}`, {
       method: 'GET',
       staleWhileRevalidate: true,
+    });
+  },
+
+  /** Registered players who may be the one in this join request. */
+  async listJoinRequestMatches(id: string): Promise<JoinRequestMatch[]> {
+    return request(`/players/registration-requests/${id}/matches`, {
+      method: 'GET',
+      skipCache: true,
     });
   },
 

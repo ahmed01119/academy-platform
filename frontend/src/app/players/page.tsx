@@ -8,6 +8,7 @@ import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { Permission } from '@academy/shared';
 import type { AccessRule } from '@/lib/auth/access-rules';
 import { can } from '@/lib/auth/permissions';
+import { ExportPlayersButton } from '@/features/players/components/ExportPlayersButton';
 import { usePlayersList } from '@/features/players/hooks/usePlayersList';
 import { canViewSensitivePlayerData } from '@/features/players/player-permissions';
 import { useLocale } from '@/contexts/locale-context';
@@ -83,6 +84,7 @@ function PlayersPageContent() {
           actions={
             canCreatePlayers && (
               <>
+                <ExportPlayersButton filters={filters} locale={locale === 'ar' ? 'ar' : 'en'} />
                 <Link
                   href="/players/import"
                   id="btn-import-players"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
-import { emptyXlsx, parseCsv, readSheet } from './xlsx';
+import { createXlsx, parseCsv, readSheet } from './xlsx';
 
 /** A compressed .xlsx as Excel writes it (checksums are not read). */
 function xlsx(files: Record<string, string>): Blob {
@@ -52,8 +52,19 @@ describe('readSheet', () => {
   });
 
   it('opens the ready sheet it makes', async () => {
-    const file = emptyXlsx(['اسم اللاعب', 'A & B'], { sheetName: 'اللاعيبة', rtl: true });
-    expect(await readSheet(file)).toEqual([['اسم اللاعب', 'A & B']]);
+    const options = { sheetName: 'اللاعيبة', rtl: true };
+    expect(await readSheet(createXlsx(['اسم اللاعب', 'A & B'], [], options))).toEqual([
+      ['اسم اللاعب', 'A & B'],
+    ]);
+    const rows = [
+      ['آدم <علي>', '01012345678'],
+      ['=1+1\u0001', ''],
+    ];
+    expect(await readSheet(createXlsx(['الاسم', 'الرقم'], rows, options))).toEqual([
+      ['الاسم', 'الرقم'],
+      ['آدم <علي>', '01012345678'],
+      ['=1+1', ''],
+    ]);
   });
 
   it('reads CSV in UTF-8 and in Windows Arabic, with commas, quotes and semicolons', async () => {

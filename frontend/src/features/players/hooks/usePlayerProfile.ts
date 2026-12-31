@@ -221,6 +221,7 @@ export function usePlayerProfile(playerId: string, locale: Locale) {
     branches,
     errorMessage,
     successMessage,
+    reload: () => void loadPlayerData(),
     permissions: { canViewSensitive, canDelete, canIssueLinkCode },
     transfer: {
       isOpen: isTransferModalOpen,

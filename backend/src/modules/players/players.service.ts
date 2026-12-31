@@ -19,6 +19,7 @@ import type { Prisma } from '@prisma/client';
 import type { TenantTransactionClient } from '@academy/database';
 import { AuditService } from '../audit/audit.service';
 import { PasswordService } from '../auth/password.service';
+import { PlayerAccountsService } from './player-accounts.service';
 import { withProvisionErrors } from '../auth/provisioned-account';
 import {
   assertMaySetSensitiveFieldsOnUpdate,
@@ -69,6 +70,7 @@ export class PlayersService {
     @Optional()
     @Inject(PasswordService)
     private readonly passwordService: PasswordService = new PasswordService(),
+    @Optional() @Inject(PlayerAccountsService) private readonly accounts?: PlayerAccountsService,
   ) {}
 
   /**
@@ -82,6 +84,7 @@ export class PlayersService {
       status?: PlayerStatus;
       page?: number;
       limit?: number;
+      withGroups?: boolean;
     },
   ): Promise<{
     items: PlayerSummary[];
@@ -173,9 +176,25 @@ export class PlayersService {
             },
             skip,
             take: limit,
-            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+            // The id last: players of the same name keep their place, so no page repeats or misses one.
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
           }),
         ]);
+
+        const groupNames = new Map<string, string[]>();
+        if (options?.withGroups && players.length > 0) {
+          const memberships = await tx.groupMember.findMany({
+            where: {
+              tenantId: tenantContext.tenantId,
+              status: 'ACTIVE',
+              playerId: { in: players.map((p) => p.id) },
+            },
+            select: { playerId: true, group: { select: { name: true } } },
+          });
+          for (const m of memberships) {
+            groupNames.set(m.playerId, [...(groupNames.get(m.playerId) ?? []), m.group.name]);
+          }
+        }
 
         const items: PlayerSummary[] = players.map((p) => {
           const primaryGuardian = p.guardians[0] || null;
@@ -212,6 +231,7 @@ export class PlayersService {
                   isPrimary: primaryGuardian.isPrimary,
                 }
               : null,
+            ...(options?.withGroups ? { groupNames: groupNames.get(p.id) ?? [] } : {}),
             createdAt: p.createdAt.toISOString(),
             updatedAt: p.updatedAt.toISOString(),
           };
@@ -308,6 +328,7 @@ export class PlayersService {
           emergencyContactPhone: p.emergencyContactPhone,
           jerseyNumber: p.jerseyNumber,
           medicalNotes: canViewSensitive ? p.medicalNotes : null,
+          hasAccount: p.userId !== null,
           status: p.status as PlayerStatus,
           currentBranch: activeEnrollment
             ? {
@@ -1341,11 +1362,25 @@ export class PlayersService {
       let accountLinkRecordId: string | null = null;
 
       if (dto.status === 'APPROVED') {
-        // Enforce SaaS plan player capacity limit
-        const sub = await tx.tenantSubscription.findUnique({
-          where: { tenantId: tenantContext.tenantId },
-          include: { plan: true },
-        });
+        // The reviewer said this is a player the academy already registered (owner decision 2027-01-01).
+        const existingPlayer =
+          dto.existingPlayerId && this.accounts && request.applicantUserId
+            ? await this.accounts.chosenPlayer(tx, tenantContext, request, dto.existingPlayerId)
+            : null;
+        if (dto.existingPlayerId && !existingPlayer) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'This request has no account to link to a registered player',
+          });
+        }
+
+        // Enforce SaaS plan player capacity limit (a registered player takes no new place)
+        const sub = existingPlayer
+          ? null
+          : await tx.tenantSubscription.findUnique({
+              where: { tenantId: tenantContext.tenantId },
+              include: { plan: true },
+            });
         if (sub?.plan?.maxPlayers) {
           const activePlayersCount = await tx.player.count({
             where: { tenantId: tenantContext.tenantId, status: 'ACTIVE' },
@@ -1382,7 +1417,8 @@ export class PlayersService {
 
         // Re-use an existing player record only when it is certainly the same person: the applicant's own player
         // profile (PLAYER), or a child of the same name this guardian is already linked to (GUARDIAN). K9: a name alone
-        // is never enough - two different children can share a name - so any other request creates a new player.
+        // is never enough - two different children can share a name - so any other request creates a new player, unless
+        // the reviewer chose a registered one above.
         let player = linksPlayer
           ? await tx.player.findFirst({
               where: { tenantId: tenantContext.tenantId, userId: applicantId },
@@ -1398,6 +1434,12 @@ export class PlayersService {
               })
             : null;
 
+        if (existingPlayer && player && player.id !== existingPlayer.id) {
+          throw new ConflictException({
+            code: ErrorCode.CONFLICT,
+            message: 'The applicant account is already linked to another player profile',
+          });
+        }
         if (!player && linksPlayer) {
           // (checked again, atomically, by link_join_request_account)
           // players.user_id is unique: one account holds at most one player profile (in any academy).
@@ -1410,6 +1452,8 @@ export class PlayersService {
             });
           }
         }
+
+        player ??= existingPlayer;
 
         if (!player) {
           const membershipNumber = `MEM-${new Date().getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -1446,7 +1490,19 @@ export class PlayersService {
           const linkedGuardian = await tx.guardian.findFirst({
             where: { tenantId: tenantContext.tenantId, playerId: player.id, userId: applicantId },
           });
-          if (!linkedGuardian) {
+          // The academy's own record of this guardian (same phone) gets the account instead of a second record.
+          const registeredGuardianId =
+            existingPlayer && !linkedGuardian && this.accounts
+              ? await this.accounts.unlinkedGuardian(
+                  tx,
+                  tenantContext.tenantId,
+                  player.id,
+                  request.contactPhone,
+                )
+              : null;
+          if (registeredGuardianId) {
+            accountLinkRecordId = registeredGuardianId;
+          } else if (!linkedGuardian) {
             const guardianName = (request.guardianName ?? '').trim();
             const hasPrimary = await tx.guardian.count({
               where: { tenantId: tenantContext.tenantId, playerId: player.id, isPrimary: true },
@@ -1495,7 +1551,8 @@ export class PlayersService {
             where: {
               tenantId: tenantContext.tenantId,
               playerId: player.id,
-              branchId: effectiveBranchId,
+              // A registered player stays in the branch they train in; moving them is a transfer.
+              ...(existingPlayer ? { status: 'ACTIVE' as const } : { branchId: effectiveBranchId }),
             },
           });
           if (!existingEnrollment) {
@@ -1511,7 +1568,7 @@ export class PlayersService {
           }
         }
 
-        if (dto.groupId) {
+        if (dto.groupId && !existingPlayer) {
           const existingGroupMember = await tx.groupMember.findFirst({
             where: {
               tenantId: tenantContext.tenantId,
@@ -1576,6 +1633,7 @@ export class PlayersService {
           metadata: {
             playerName: request.playerName,
             status: dto.status,
+            ...(dto.existingPlayerId ? { existingPlayerId: dto.existingPlayerId } : {}),
           },
         },
         tx,

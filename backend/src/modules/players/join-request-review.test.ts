@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConflictException } from '@nestjs/common';
+import { PlayerAccountsService } from './player-accounts.service';
 import { PlayersService } from './players.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { AuditService } from '../audit/audit.service';
@@ -228,5 +229,85 @@ describe('PlayersService.reviewPlayerJoinRequest (K6 account linking)', () => {
     await expect(
       service.reviewPlayerJoinRequest(ctx, REQUEST_ID, { status: 'APPROVED' }),
     ).resolves.toMatchObject({ id: REQUEST_ID });
+  });
+
+  describe('onto a player the academy already registered (owner decision 2027-01-01)', () => {
+    const EXISTING = '00000000-0000-4000-8000-0000000000bb';
+    const registered = (overrides: Record<string, unknown> = {}) => ({
+      id: EXISTING,
+      firstName: 'Youssef',
+      lastName: 'Sharif',
+      userId: null,
+      dateOfBirth: new Date('2014-01-01'),
+      nationalId: null,
+      status: 'ACTIVE',
+      emergencyContactPhone: '01000000000',
+      guardians: [],
+      enrollments: [],
+      ...overrides,
+    });
+    const approveOnto = (player: ReturnType<typeof registered>) => {
+      // The applicant has no player of their own; the chosen one is found by its id.
+      tx.player.findFirst.mockImplementation(({ where }) =>
+        Promise.resolve(where.id === EXISTING ? player : null),
+      );
+      (tx.player as unknown as { findMany: MockFn }).findMany = vi.fn().mockResolvedValue([player]);
+      service = new PlayersService(
+        prisma as unknown as PrismaService,
+        { logEvent: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService,
+        notifications as unknown as NotificationsService,
+        undefined,
+        undefined,
+        new PlayerAccountsService(prisma as never, {} as never, {} as never, {} as never),
+      );
+      return service.reviewPlayerJoinRequest(ctx, REQUEST_ID, {
+        status: 'APPROVED',
+        existingPlayerId: EXISTING,
+      });
+    };
+
+    it('PLAYER: links the account to that record; no new player, and their branch stays', async () => {
+      useRequest(makeRequest());
+      tx.playerEnrollment.findFirst.mockResolvedValue({ id: 'enrolled' });
+      await approveOnto(registered());
+      expect(tx.player.create).not.toHaveBeenCalled();
+      expect(tx.playerEnrollment.create).not.toHaveBeenCalled();
+      expect(tx.tenantSubscription.findUnique).not.toHaveBeenCalled();
+      expect(linkCall(tx)).toEqual([REQUEST_ID, EXISTING]);
+    });
+
+    it('GUARDIAN: uses the guardian the academy has with this phone', async () => {
+      useRequest(makeRequest({ requesterType: 'GUARDIAN', guardianName: 'Ali Sharif' }));
+      (tx.guardian as unknown as { findMany: MockFn }).findMany = vi
+        .fn()
+        .mockResolvedValue([{ id: 'guardian-known', phone: '01000000000' }]);
+      await approveOnto(registered());
+      expect(tx.player.create).not.toHaveBeenCalled();
+      expect(tx.guardian.create).not.toHaveBeenCalled();
+      expect(linkCall(tx)).toEqual([REQUEST_ID, 'guardian-known']);
+    });
+
+    it('GUARDIAN: adds a guardian when the academy has another phone', async () => {
+      useRequest(makeRequest({ requesterType: 'GUARDIAN', guardianName: 'Ali Sharif' }));
+      (tx.guardian as unknown as { findMany: MockFn }).findMany = vi
+        .fn()
+        .mockResolvedValue([{ id: 'guardian-known', phone: '01111111111' }]);
+      await approveOnto(registered());
+      expect(tx.guardian.create).toHaveBeenCalledOnce();
+      expect(linkCall(tx)).toEqual([REQUEST_ID, 'guardian-new']);
+    });
+
+    it('refuses an unrelated player, and one who already has an account', async () => {
+      useRequest(makeRequest());
+      await expect(
+        approveOnto(
+          registered({ firstName: 'Omar', lastName: 'Hany', emergencyContactPhone: '01222222222' }),
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(approveOnto(registered({ userId: 'someone' }))).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(linkCall(tx)).toBeNull();
+    });
   });
 });

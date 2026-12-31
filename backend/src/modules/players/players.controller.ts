@@ -12,6 +12,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { PlayerAccountsService } from './player-accounts.service';
 import { PlayerImportService } from './player-import.service';
 import { PlayersService } from './players.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -21,6 +22,7 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/guards/require-permissions.decorator';
 import { CurrentTenantContext } from '../auth/decorators/auth-user.decorator';
 import {
+  CreatePlayerAccountSchema,
   CreatePlayerSchema,
   ImportPlayersRequestSchema,
   Permission,
@@ -45,6 +47,7 @@ export class PlayersController {
   constructor(
     @Inject(PlayersService) private readonly playersService: PlayersService,
     @Inject(PlayerImportService) private readonly importService: PlayerImportService,
+    @Inject(PlayerAccountsService) private readonly accountsService: PlayerAccountsService,
   ) {}
 
   @RequirePermissions(Permission.PLAYERS_READ)
@@ -76,6 +79,16 @@ export class PlayersController {
       tenantContext,
       status as ApplicationStatus | undefined,
     );
+  }
+
+  /** Registered players who may be the one in this request, for the reviewer to choose from. */
+  @RequirePermissions(Permission.PLAYER_APPLICATION_REVIEW)
+  @Get('registration-requests/:id/matches')
+  async findJoinRequestMatches(
+    @CurrentTenantContext() tenantContext: TenantContext,
+    @Param('id') rawId: string,
+  ) {
+    return this.accountsService.findRequestMatches(tenantContext, UuidParamSchema.parse(rawId));
   }
 
   @RequirePermissions(Permission.PLAYER_APPLICATION_REVIEW)
@@ -186,6 +199,22 @@ export class PlayersController {
   @HttpCode(HttpStatus.OK)
   async importPlayers(@CurrentTenantContext() tenantContext: TenantContext, @Body() body: unknown) {
     return this.importService.importPlayers(tenantContext, ImportPlayersRequestSchema.parse(body));
+  }
+
+  /** A sign-in account for a player (or their guardian) who was registered without one. */
+  @RequirePermissions(Permission.PLAYERS_UPDATE)
+  @Post(':id/account')
+  @HttpCode(HttpStatus.CREATED)
+  async createPlayerAccount(
+    @CurrentTenantContext() tenantContext: TenantContext,
+    @Param('id') rawId: string,
+    @Body() body: unknown,
+  ) {
+    return this.accountsService.createAccount(
+      tenantContext,
+      UuidParamSchema.parse(rawId),
+      CreatePlayerAccountSchema.parse(body),
+    );
   }
 
   @RequirePermissions(Permission.PLAYERS_UPDATE)

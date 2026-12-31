@@ -272,22 +272,48 @@ function zip(files: Record<string, string>): Blob {
   });
 }
 
-/** An empty sheet with these column titles. Every column is text, so Excel keeps the zero a phone starts with. */
-export function emptyXlsx(titles: string[], options: { sheetName: string; rtl: boolean }): Blob {
+/** Characters XML does not allow, even escaped: Excel refuses a file that has one. */
+// eslint-disable-next-line no-control-regex
+const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g;
+
+/**
+ * A sheet with these column titles and rows (none: a sheet to fill in). Every column is text, so Excel keeps the zero a
+ * phone starts with, and a cell is never run as a formula.
+ */
+export function createXlsx(
+  titles: string[],
+  rows: readonly (readonly string[])[],
+  options: { sheetName: string; rtl: boolean },
+): Blob {
   const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const packages = 'http://schemas.openxmlformats.org/package/2006';
   const types = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
-  const cells = titles
-    .map((t) => `<c s="2" t="inlineStr"><is><t>${escapeXml(t)}</t></is></c>`)
-    .join('');
+  const row = (cells: readonly string[], number: number, style: number) =>
+    `<row r="${number}">${cells
+      .map(
+        (t) =>
+          `<c s="${style}" t="inlineStr"><is><t>${escapeXml(t.replace(NOT_XML, ''))}</t></is></c>`,
+      )
+      .join('')}</row>`;
+  const sheetRows = [row(titles, 1, 2), ...rows.map((cells, i) => row(cells, i + 2, 1))].join('');
   return zip({
     '[Content_Types].xml': `${xml}<Types xmlns="${packages}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${types}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${types}.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${types}.styles+xml"/></Types>`,
     '_rels/.rels': `${xml}<Relationships xmlns="${packages}/relationships"><Relationship Id="rId1" Type="${office}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     'xl/workbook.xml': `${xml}<workbook xmlns="${main}" xmlns:r="${office}"><sheets><sheet name="${escapeXml(options.sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `${xml}<Relationships xmlns="${packages}/relationships"><Relationship Id="rId1" Type="${office}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${office}/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': `${xml}<styleSheet xmlns="${main}"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf numFmtId="49" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" applyNumberFormat="1" applyFont="1"/></cellXfs></styleSheet>`,
-    'xl/worksheets/sheet1.xml': `${xml}<worksheet xmlns="${main}"><sheetViews><sheetView${options.rtl ? ' rightToLeft="1"' : ''} workbookViewId="0"/></sheetViews><cols><col min="1" max="${titles.length}" width="24" style="1" customWidth="1"/></cols><sheetData><row r="1">${cells}</row></sheetData></worksheet>`,
+    'xl/worksheets/sheet1.xml': `${xml}<worksheet xmlns="${main}"><sheetViews><sheetView${options.rtl ? ' rightToLeft="1"' : ''} workbookViewId="0"/></sheetViews><cols><col min="1" max="${titles.length}" width="24" style="1" customWidth="1"/></cols><sheetData>${sheetRows}</sheetData></worksheet>`,
   });
+}
+
+/** Saves a file the page made. */
+export function downloadFile(file: Blob, name: string): void {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

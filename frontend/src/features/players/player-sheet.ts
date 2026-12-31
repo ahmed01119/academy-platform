@@ -1,4 +1,5 @@
-import { nameKey, type ImportPlayerRow } from '@academy/shared';
+import { nameKey, type ImportPlayerRow, type PlayerSummary } from '@academy/shared';
+import { playerStatusLabel } from './player-profile';
 import type { SheetRows } from '@/utils/xlsx';
 
 /*
@@ -177,4 +178,47 @@ export function readPlayers(
     });
   });
   return { players, missing: [] };
+}
+
+/** The columns of the academy's sheet, in the order they are written. */
+export function importTitles(ar: boolean): string[] {
+  return ar
+    ? [
+        'اسم اللاعب',
+        'سنة الميلاد',
+        'رقم ولي الأمر',
+        'اسم ولي الأمر',
+        'المجموعة',
+        'النوع',
+        'رقم القميص',
+      ]
+    : ['Player name', 'Birth year', 'Guardian phone', 'Guardian name', 'Group', 'Gender', 'Jersey'];
+}
+
+/**
+ * The registered players as a sheet: the same columns the import reads, so it can be corrected and used again, then
+ * the branch and the status.
+ */
+export function playersToSheet(
+  players: readonly PlayerSummary[],
+  ar: boolean,
+): { titles: string[]; rows: string[][] } {
+  const name = (first: string, last: string) => `${first} ${last}`.replace(/\s+-$/, '').trim();
+  return {
+    titles: [...importTitles(ar), ...(ar ? ['الفرع', 'الحالة'] : ['Branch', 'Status'])],
+    rows: players.map((p) => [
+      name(p.firstName, p.lastName),
+      // Only a birth year is asked for; a full date is kept when there is one.
+      p.dateOfBirth.endsWith('-01-01') ? p.dateOfBirth.slice(0, 4) : p.dateOfBirth,
+      p.primaryGuardian?.phone ?? p.emergencyContactPhone,
+      p.primaryGuardian
+        ? name(p.primaryGuardian.firstName, p.primaryGuardian.lastName)
+        : p.emergencyContactName,
+      (p.groupNames ?? []).join('، '),
+      p.gender === 'FEMALE' ? (ar ? 'أنثى' : 'Female') : ar ? 'ذكر' : 'Male',
+      p.jerseyNumber ? String(p.jerseyNumber) : '',
+      p.currentBranch?.name ?? '',
+      playerStatusLabel(p.status, ar ? 'ar' : 'en'),
+    ]),
+  };
 }

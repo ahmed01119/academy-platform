@@ -117,8 +117,22 @@ export const PlayerQuerySchema = z.object({
   status: PlayerStatusSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+  /** `true` adds each player's training groups (the Excel download). */
+  withGroups: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
 });
 export type PlayerQuery = z.infer<typeof PlayerQuerySchema>;
+
+/**
+ * A sign-in account for a player registered without one (owner decision 2027-01-01): for the player, or for the
+ * guardian named here.
+ */
+export const CreatePlayerAccountSchema = AccountCredentialsSchema.extend({
+  guardianId: z.string().uuid().optional(),
+});
+export type CreatePlayerAccountRequest = z.infer<typeof CreatePlayerAccountSchema>;
 
 export const UuidParamSchema = z.string().uuid('Invalid UUID parameter');
 
@@ -154,12 +168,16 @@ export interface PlayerSummary {
     code: string;
   } | null;
   primaryGuardian?: GuardianSummary | null;
+  /** Names of the active training groups, when asked for. */
+  groupNames?: string[];
   createdAt: string;
   updatedAt: string;
 }
 
 export interface PlayerDetails extends PlayerSummary {
   medicalNotes?: string | null;
+  /** True when the player has a sign-in account of their own (player portal). */
+  hasAccount?: boolean;
   guardians: GuardianSummary[];
   enrollments: Array<{
     id: string;
