@@ -1285,6 +1285,8 @@ model AcademyApplication {
   /// The applicant's latest answer to a MORE_INFO_REQUESTED review (written by submit_academy_application_reply).
   applicantReply       String?           @map("applicant_reply")
   applicantRepliedAt   DateTime?         @map("applicant_replied_at") @db.Timestamptz(3)
+  /// The plan chosen at registration (a saas_plans code); a wish the platform admin confirms or changes on approval.
+  requestedPlanCode    String?           @map("requested_plan_code")
   /// The offer running when it was sent (written by trigger academy_applications_offer), given on approval.
   offerTitle           String?           @map("offer_title")
   offerFreeMonths      Int?              @map("offer_free_months") @db.SmallInt

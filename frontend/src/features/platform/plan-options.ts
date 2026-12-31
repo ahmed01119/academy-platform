@@ -26,3 +26,8 @@ export function selectablePlans(
         : `${p.maxBranches} branches, ${p.maxPlayers} players, ${p.maxCoaches} coaches`,
     }));
 }
+
+/** The plan an application's approval starts with: the one the academy chose while it is still on sale, else PRO. */
+export function initialPlanFor(plans: SaaSPlanItem[], requested?: string | null): string {
+  return plans.some((p) => p.isActive && p.code === requested) ? requested! : 'PRO';
+}

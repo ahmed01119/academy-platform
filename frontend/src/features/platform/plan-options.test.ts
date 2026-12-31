@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SaaSPlanItem } from '@academy/shared';
-import { selectablePlans } from './plan-options';
+import { initialPlanFor, selectablePlans } from './plan-options';
 
 const plan = (code: string, isActive: boolean): SaaSPlanItem => ({
   id: `00000000-0000-4000-8000-${code.length.toString().padStart(12, '0')}`,
@@ -28,5 +28,11 @@ describe('plans an academy can be put on (owner decision 2026-11-29)', () => {
     const options = selectablePlans(plans, 'ar', 'OLD');
     expect(options.map((o) => o.value)).toEqual(['STARTER', 'OLD', 'SCHOOL']);
     expect(options[1]?.label).toContain('معطّلة');
+  });
+
+  it('starts an approval from the plan chosen at registration while it is on sale', () => {
+    expect(initialPlanFor(plans, 'SCHOOL')).toBe('SCHOOL');
+    expect(initialPlanFor(plans, 'OLD')).toBe('PRO');
+    expect(initialPlanFor(plans, null)).toBe('PRO');
   });
 });

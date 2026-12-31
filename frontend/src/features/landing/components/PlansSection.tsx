@@ -139,7 +139,7 @@ function PlanCard({
         </ul>
       )}
       <Link
-        href="/register"
+        href={`/register?plan=${encodeURIComponent(plan.code)}`}
         className="mt-auto rounded-xl bg-(--accent-primary) px-4 py-3 text-center text-sm font-bold text-(--accent-primary-fg) hover:brightness-110"
       >
         {isAr ? 'سجّل أكاديميتك' : 'Register your academy'}

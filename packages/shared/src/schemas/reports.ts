@@ -95,3 +95,36 @@ export interface AtRiskPlayer {
 export interface AtRiskPlayersResponse {
   players: AtRiskPlayer[];
 }
+
+const AT_RISK_TITLE = 'Players who may leave';
+/** The rest are a number: a notification is read at a glance. */
+const AT_RISK_NAMES_SHOWN = 3;
+
+/** The owner's weekly reminder of who to call (owner request 2026-12-31). `names`: at least one, most at risk first. */
+export function atRiskNotification(names: string[]): { title: string; body: string } {
+  const shown = names.slice(0, AT_RISK_NAMES_SHOWN).join(', ');
+  const rest = names.length - AT_RISK_NAMES_SHOWN;
+  return {
+    title: AT_RISK_TITLE,
+    body: `${names.length} may leave the academy: ${shown}${rest > 0 ? ` and ${rest} more` : ''}. Call them this week.`,
+  };
+}
+
+export const AT_RISK_TITLES_AR: Record<string, string> = { [AT_RISK_TITLE]: 'مين هيسيبنا؟' };
+
+const playersAr = (n: number) =>
+  n === 1
+    ? 'لاعب واحد ممكن يسيب'
+    : n === 2
+      ? 'لاعبين ممكن يسيبوا'
+      : n <= 10
+        ? `${n} لاعيبة ممكن يسيبوا`
+        : `${n} لاعب ممكن يسيبوا`;
+
+export const AT_RISK_BODIES_AR: Array<[RegExp, (m: string[]) => string]> = [
+  [
+    /^(\d+) may leave the academy: (.+?)(?: and (\d+) more)?\. Call them this week\.$/s,
+    (m) =>
+      `${playersAr(Number(m[1]))} الأكاديمية: ${m[2]!.replaceAll(', ', '، ')}${m[3] ? ` و${m[3]} كمان` : ''}. ${m[1] === '1' ? 'كلّم أهله' : 'كلّم أهاليهم'} الأسبوع ده.`,
+  ],
+];

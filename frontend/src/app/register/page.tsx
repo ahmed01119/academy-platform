@@ -19,6 +19,7 @@ import { BrandColorPicker } from '@/features/branding/components/BrandColorPicke
 import { LogoPicker } from '@/features/branding/components/LogoPicker';
 import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { PasswordVisibilityToggle } from '@/features/auth/components/PasswordVisibilityToggle';
+import { PlanPicker } from '@/features/auth/components/PlanPicker';
 import { EmailCodeVerification } from '@/features/auth/components/EmailCodeVerification';
 import { emailNotConfirmedMessage } from '@/features/auth/email-code';
 import { EGYPT_GOVERNORATES, governorateLabel } from '@/features/auth/egypt-governorates';
@@ -59,13 +60,16 @@ export default function RegisterPage() {
   const router = useRouter();
   const { user, register } = useAuth();
   const { locale } = useLocale();
-  const offer = usePlatformInfo()?.offer;
+  const platformInfo = usePlatformInfo();
+  const offer = platformInfo?.offer;
+  const plans = platformInfo?.plans ?? [];
 
   const [academyName, setAcademyName] = useState('');
   const [logo, setLogo] = useState<string | null>(null);
   const [brandColor, setBrandColor] = useState<string | null>(null);
   const [sport, setSport] = useState('FOOTBALL');
   const [city, setCity] = useState('');
+  const [planCode, setPlanCode] = useState<string | null>(null);
   const [ownerName, setOwnerName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -101,6 +105,13 @@ export default function RegisterPage() {
       router.push(readReturnPath(window.location.search) ?? '/dashboard');
     }
   }, [user, router]);
+
+  // The plan whose card was pressed on the landing page.
+  useEffect(() => {
+    setPlanCode(new URLSearchParams(window.location.search).get('plan'));
+  }, []);
+  // Only a plan on sale counts, whatever the link says.
+  const chosenPlan = plans.find((p) => p.code === planCode) ?? null;
 
   const fieldRefs: Record<RegisterField, React.RefObject<HTMLInputElement | null>> = {
     academyName: academyNameRef,
@@ -151,6 +162,7 @@ export default function RegisterPage() {
         password,
         logo: logo ?? undefined,
         brandColor: brandColor ?? undefined,
+        planCode: chosenPlan?.code,
         emailProof,
       });
 
@@ -205,7 +217,7 @@ export default function RegisterPage() {
                         : 'Pending Review & Approval'}
                     </span>
                   </span>
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-(--text-main)">
                     {locale === 'ar'
                       ? 'تم تقديم طلب التسجيل بنجاح!'
                       : 'Application Submitted Successfully!'}
@@ -254,6 +266,14 @@ export default function RegisterPage() {
                       })()}
                     </span>
                   </div>
+                  {chosenPlan && (
+                    <div className="flex justify-between items-center border-b border-(--border-subtle) pb-2">
+                      <span className="text-(--text-muted)">
+                        {locale === 'ar' ? 'الباقة' : 'Plan'}
+                      </span>
+                      <span className="text-(--text-main)">{chosenPlan.name}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center">
                     <span className="text-(--text-muted)">
                       {locale === 'ar' ? 'المدينة' : 'City'}
@@ -264,7 +284,7 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl border border-blue-500/20 bg-blue-500/10 text-xs text-blue-200 max-w-md mx-auto leading-relaxed">
+                <div className="p-4 rounded-xl border border-blue-500/20 bg-blue-500/10 text-xs text-(--text-main) max-w-md mx-auto leading-relaxed">
                   {locale === 'ar'
                     ? 'ستصلك رسالة تأكيد وتفعيل على بريدك الإلكتروني فور اعتماد الأكاديمية، لتتمكن من تسجيل الدخول مباشرة بكلمة المرور التي اخترتها.'
                     : 'You will receive an activation email as soon as your academy is approved. You will then be able to log in with your chosen password.'}
@@ -458,6 +478,14 @@ export default function RegisterPage() {
                         <MapPin className="pointer-events-none absolute start-3 top-3 h-4 w-4 text-(--text-muted)" />
                       </div>
                     </div>
+
+                    <PlanPicker
+                      plans={plans}
+                      value={chosenPlan?.code ?? null}
+                      onChange={setPlanCode}
+                      isAr={locale === 'ar'}
+                      disabled={isSubmitting}
+                    />
                   </div>
 
                   {/* Section 2: Owner Info */}

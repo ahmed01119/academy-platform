@@ -8,6 +8,9 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { EmailService } from '../email/email.service';
 import { loadAcademyBrand } from '../../common/academy-brand';
+import { atRiskNotification } from '@academy/shared';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AtRiskPlayersService } from './at-risk-players.service';
 import { ReportsService } from './reports.service';
 
 /** Friday (0 = Sunday), 22:00 academy time (owner decision 2026-11-28). */
@@ -70,7 +73,8 @@ export function isReportHourSomewhere(now: Date): boolean {
 /**
  * Sends each active academy's weekly report to its owners on Friday at 22:00 academy time (owner decision
  * 2026-11-28). Checks every 10 minutes; `claim_weekly_report` makes the send happen once per academy and week even
- * across restarts or several API instances. Disabled in tests and with WEEKLY_REPORTS=off.
+ * across restarts or several API instances. With it, the owners get a notification naming the players who may leave
+ * (owner request 2026-12-31). Disabled in tests and with WEEKLY_REPORTS=off.
  */
 @Injectable()
 export class WeeklyReportJob implements OnModuleInit, OnModuleDestroy {
@@ -82,6 +86,8 @@ export class WeeklyReportJob implements OnModuleInit, OnModuleDestroy {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ReportsService) private readonly reports: ReportsService,
     @Inject(EmailService) private readonly email: EmailService,
+    @Inject(AtRiskPlayersService) private readonly atRisk: AtRiskPlayersService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit(): void {
@@ -141,6 +147,7 @@ export class WeeklyReportJob implements OnModuleInit, OnModuleDestroy {
     const claimed = await this.prisma.$queryRaw<Array<{ claimed: boolean }>>`
       SELECT public.claim_weekly_report(${tenantId}::uuid, ${periodEnd}::date) AS claimed`;
     if (!claimed[0]?.claimed) return false;
+    await this.tellWhoMayLeave(tenantId, owners);
 
     const report = await this.prisma.withTenantTransaction(
       { tenantId, actorUserId: owners[0]!.user_id },
@@ -158,5 +165,32 @@ export class WeeklyReportJob implements OnModuleInit, OnModuleDestroy {
     }
     this.logger.log(`Weekly report sent for academy ${tenantId} (${owners.length} owner(s))`);
     return true;
+  }
+
+  /** Nobody at risk: no notification. Never stops the report. */
+  private async tellWhoMayLeave(tenantId: string, owners: Recipient[]): Promise<void> {
+    const senderUserId = owners[0]!.user_id;
+    try {
+      const { players } = await this.atRisk.list(
+        { tenantId, actorUserId: senderUserId, role: 'OWNER', locale: 'ar' },
+        {},
+      );
+      if (players.length === 0) return;
+      const text = atRiskNotification(players.map((p) => p.name));
+      for (const owner of owners) {
+        await this.notifications.createNotification({
+          userId: owner.user_id,
+          senderUserId,
+          tenantId,
+          type: 'SYSTEM',
+          href: '/reports',
+          ...text,
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `At-risk notification for academy ${tenantId} failed: ${(err as Error).message}`,
+      );
+    }
   }
 }

@@ -229,7 +229,7 @@ BEGIN
     SELECT string_agg(attname, ',' ORDER BY attname) INTO v FROM pg_attribute
     WHERE attrelid = 'public.academy_applications'::regclass AND attnum > 0 AND NOT attisdropped
       AND has_column_privilege(r, 'public.academy_applications', attname, 'INSERT');
-    IF v IS DISTINCT FROM 'academy_name,academy_slug,applicant_user_id,brand_color,city,contact_email,contact_phone,created_at,id,notes,sport,updated_at' THEN
+    IF v IS DISTINCT FROM 'academy_name,academy_slug,applicant_user_id,brand_color,city,contact_email,contact_phone,created_at,id,notes,requested_plan_code,sport,updated_at' THEN
       RAISE EXCEPTION 'FAIL 08 % academy_applications INSERT columns: %', r, v;
     END IF;
     SELECT string_agg(attname, ',' ORDER BY attname) INTO v FROM pg_attribute

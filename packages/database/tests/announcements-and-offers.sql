@@ -71,6 +71,17 @@ SELECT pg_temp.of_check('OF-07 the application keeps the running offer',
      AND offer_discount_months = 3
    FROM public.academy_applications WHERE id = '00000000-0000-4000-8000-0000000f0001'));
 
+-- The plan chosen at registration (migration 20261231140000): the applicant writes it once and cannot change it later.
+INSERT INTO public.academy_applications
+  (id, applicant_user_id, academy_name, academy_slug, contact_email, requested_plan_code, created_at, updated_at)
+VALUES ('00000000-0000-4000-8000-0000000f0003', :PLAIN, 'OF Plan', 'of-plan', 'of@example.test', 'PRO', now(), now());
+SELECT pg_temp.of_check('OF-11 the application keeps the plan it asked for',
+  (SELECT requested_plan_code = 'PRO' FROM public.academy_applications
+   WHERE id = '00000000-0000-4000-8000-0000000f0003'));
+SELECT pg_temp.of_fail('OF-12 the plan asked for is not rewritten',
+  $$UPDATE public.academy_applications SET requested_plan_code = 'ENTERPRISE'
+    WHERE id = '00000000-0000-4000-8000-0000000f0003'$$, 'permission denied');
+
 -- The offer is stopped; the promise stays.
 SELECT set_config('app.actor_user_id', :SUPER_ADMIN, false);
 UPDATE public.platform_announcements SET is_active = false WHERE title = 'OF running';

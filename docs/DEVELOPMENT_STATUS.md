@@ -1935,6 +1935,18 @@ page measures table sizes on every visit; the numbers come from one computer, no
 - **Pending (owner):** the secrets `BACKUP_DATABASE_URL` and `BACKUP_PASSPHRASE`, then a first manual run. No copy of the real
   database has been taken this way yet.
 
+## 9zzj. Plan chosen at registration, weekly at-risk notification (owner request 2026-12-31)
+
+- **Database:** migration `20261231140000_application_requested_plan` (additive): nullable `requested_plan_code` on
+  `academy_applications`; the runtime role may insert it and never change it. **Not applied to Neon yet**: it runs at the
+  next API start, with the three migrations of §9zzf and §9zzg.
+- **API (backward compatible):** `POST /auth/register` takes an optional `planCode`; applications carry `requestedPlanCode`;
+  an approval without `initialPlanCode` now uses the requested plan before `STARTER`.
+- **Web:** `PlanPicker` on the register page (`/register?plan=CODE` from the landing cards); the applications tab shows the
+  choice and starts the approval from it. Unreadable light-theme text on the "submitted" page and approval form fixed.
+- **Weekly notification:** `WeeklyReportJob` tells the owners who may leave, under the same once-per-week claim as the
+  report. In-app only: phone push is sent to guardians only.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

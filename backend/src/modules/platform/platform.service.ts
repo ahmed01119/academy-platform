@@ -1622,6 +1622,7 @@ export class PlatformService {
         reviewedAt: app.reviewedAt?.toISOString() ?? null,
         provisionedTenantId: app.provisionedTenantId,
         logoUrl: app.logo ? academyLogoPath(app.logo.id) : null,
+        requestedPlanCode: app.requestedPlanCode,
         offerTitle: app.offerTitle,
         offer: offerOf(app),
         applicantReply: app.applicantReply,
@@ -1676,7 +1677,8 @@ export class PlatformService {
         provisionedTenantId = await this.callPlatformFunction(async () => {
           const rows = await tx.$queryRaw<Array<{ id: string }>>`
             SELECT public.platform_approve_academy_application(
-              ${applicationId}::uuid, ${dto.initialPlanCode ?? null}, ${dto.reviewNotes ?? null}
+              ${applicationId}::uuid, ${dto.initialPlanCode ?? application.requestedPlanCode ?? null},
+              ${dto.reviewNotes ?? null}
             )::text AS id`;
           return singleRow(rows).id;
         });
@@ -1759,6 +1761,7 @@ export class PlatformService {
           reviewedAt: updated.reviewedAt?.toISOString() ?? null,
           provisionedTenantId: updated.provisionedTenantId,
           logoUrl: application.logo ? academyLogoPath(application.logo.id) : null,
+          requestedPlanCode: updated.requestedPlanCode,
           applicantReply: updated.applicantReply,
           applicantRepliedAt: updated.applicantRepliedAt?.toISOString() ?? null,
           createdAt: updated.createdAt.toISOString(),

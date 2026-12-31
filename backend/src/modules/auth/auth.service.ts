@@ -152,12 +152,15 @@ export class AuthService {
         const applicationRows = await tx.$queryRaw<Array<{ id: string }>>`
           INSERT INTO public.academy_applications (
             id, applicant_user_id, academy_name, academy_slug, sport, city, brand_color, contact_email,
-            contact_phone, notes, created_at, updated_at
+            contact_phone, notes, requested_plan_code, created_at, updated_at
           )
           VALUES (
             gen_random_uuid(), ${user.id}::uuid, ${academyName}, ${finalSlug}, ${applicationSport}::"SportCode",
             ${dto.city?.trim() ?? null}, ${dto.brandColor ?? null}, ${email}, ${dto.phone?.trim() ?? null},
-            ${initialNotes}, now(), now()
+            ${initialNotes},
+            -- A plan taken off sale since the page was opened is left out; the application still arrives.
+            (SELECT code FROM public.saas_plans WHERE code = ${dto.planCode ?? null} AND is_active),
+            now(), now()
           )
           RETURNING id::text AS id`;
         const applicationId = singleRow(applicationRows).id;

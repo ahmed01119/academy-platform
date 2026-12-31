@@ -1,3 +1,4 @@
+import { atRiskNotification } from '@academy/shared';
 import { describe, expect, it } from 'vitest';
 import { localizeNotification } from './localize-notification';
 
@@ -112,5 +113,16 @@ describe('reviewed application notice (owner decision 2026-11-29)', () => {
       title: 'اترفض تعديل الحضور',
       body: 'Omar Ali في U12 (2026-12-28): متأخر. ملاحظة: no',
     });
+  });
+
+  it('shows the weekly list of players who may leave in Arabic', () => {
+    const body = (names: string[]) => localizeNotification(atRiskNotification(names), 'ar');
+    expect(body(['Ali St. John'])).toEqual({
+      title: 'مين هيسيبنا؟',
+      body: 'لاعب واحد ممكن يسيب الأكاديمية: Ali St. John. كلّم أهله الأسبوع ده.',
+    });
+    expect(body(['Ali', 'Omar', 'Mona', 'Sara', 'Hany']).body).toBe(
+      '5 لاعيبة ممكن يسيبوا الأكاديمية: Ali، Omar، Mona و2 كمان. كلّم أهاليهم الأسبوع ده.',
+    );
   });
 });

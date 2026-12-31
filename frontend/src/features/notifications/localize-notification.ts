@@ -6,6 +6,8 @@
 import {
   ACCOUNT_BODIES_AR,
   ACCOUNT_TITLES_AR,
+  AT_RISK_BODIES_AR,
+  AT_RISK_TITLES_AR,
   FAMILY_BODIES_AR,
   FAMILY_TITLES_AR,
 } from '@academy/shared';
@@ -17,6 +19,8 @@ const TITLES: Record<string, string> = {
   ...FAMILY_TITLES_AR,
   // Expenses and staff accounts (owner decisions 2026-12-31).
   ...ACCOUNT_TITLES_AR,
+  // The owner's weekly list of who to call (owner request 2026-12-31).
+  ...AT_RISK_TITLES_AR,
   // Attendance change requests (owner decision 2026-12-28).
   'Attendance change request': 'طلب تعديل حضور',
   'Attendance change approved': 'اتوافق على تعديل الحضور',
@@ -66,6 +70,7 @@ const status = (s: string | undefined) => ATTENDANCE_STATUS[s ?? ''] ?? s ?? '';
 const BODIES: Array<[RegExp, (m: string[]) => string]> = [
   ...FAMILY_BODIES_AR,
   ...ACCOUNT_BODIES_AR,
+  ...AT_RISK_BODIES_AR,
   [
     /^(.+) asks to change (.+) to (PRESENT|LATE|ABSENT|EXCUSED) in (.+) \((\S+)\)\.$/,
     (m) => `${m[1]} بيطلب تعديل ${m[2]} إلى ${status(m[3])} في ${m[4]} (${m[5]}).`,

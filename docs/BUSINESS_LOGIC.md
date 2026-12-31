@@ -573,6 +573,9 @@ Whoever creates an account for someone else types (or generates) its first passw
 
 - **Plans:** every active plan shows on the landing page as the platform admin edits it. A plan with price 0 reads "by
   agreement". A disabled plan is hidden.
+- **Choosing a plan while registering:** optional, and preselected from the plan's card on the landing page. It is a wish,
+  not a payment: the platform admin sees it on the application, the approval starts from it, and the admin can change it. A
+  plan disabled meanwhile is left out and the application still arrives.
 - **Announcements:** written by the platform admins with a start, an optional end and an optional button. Each shows on the
   landing page, inside the app (to everyone or one kind of user, until dismissed on that device), or both.
 - **Offers:** an announcement can give free months, a percentage off for some months, or both. It must have an end, and only
@@ -584,6 +587,8 @@ Whoever creates an account for someone else types (or generates) its first passw
 ### 2.13 Notifications, email, audit
 
 - Notifications are per user (optionally per tenant) with `href` deep links; read/unread; mark-all.
+- **Who may leave, weekly:** with the weekly report (Friday 22:00 academy time) every owner gets one in-app notification with
+  how many players may leave and the first three names, by the same rule as the list on the reports page. Nobody at risk: none.
 - **Guardians (2026-12-31)** with a linked, active account hear about each child:
   - present, late or absent, when the session is closed (by staff, by quick attendance, or by itself); an excused absence is
     not sent. A later correction sends the new status. Only sessions of the last two days.

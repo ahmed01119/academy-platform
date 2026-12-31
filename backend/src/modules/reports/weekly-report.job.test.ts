@@ -3,6 +3,8 @@ import { isReportHourSomewhere, localClock, WeeklyReportJob } from './weekly-rep
 import type { PrismaService } from '../database/prisma.service';
 import type { ReportsService } from './reports.service';
 import type { EmailService } from '../email/email.service';
+import type { AtRiskPlayersService } from './at-risk-players.service';
+import type { NotificationsService } from '../notifications/notifications.service';
 
 const TENANT = '00000000-0000-4000-8000-000000000201';
 const owners = [
@@ -24,7 +26,7 @@ const owners = [
   },
 ];
 
-function jobWith(claimed: boolean) {
+function jobWith(claimed: boolean, atRiskNames: string[] = []) {
   const queryRaw = vi
     .fn()
     .mockImplementation((strings: TemplateStringsArray) =>
@@ -42,7 +44,18 @@ function jobWith(claimed: boolean) {
   const email = {
     sendWeeklyAcademyReport: vi.fn().mockResolvedValue({ delivered: true }),
   } as unknown as EmailService;
-  return { job: new WeeklyReportJob(prisma, reports, email), reports, email };
+  const atRisk = {
+    list: vi.fn().mockResolvedValue({ players: atRiskNames.map((name) => ({ name })) }),
+  };
+  const notifications = { createNotification: vi.fn().mockResolvedValue({ id: 'n1' }) };
+  const job = new WeeklyReportJob(
+    prisma,
+    reports,
+    email,
+    atRisk as unknown as AtRiskPlayersService,
+    notifications as unknown as NotificationsService,
+  );
+  return { job, reports, email, atRisk, notifications };
 }
 
 describe('weekly academy report e-mail (owner decision 2026-11-28)', () => {
@@ -76,6 +89,46 @@ describe('weekly academy report e-mail (owner decision 2026-11-28)', () => {
     const { job, email } = jobWith(false);
     expect(await job.tick(new Date('2026-12-11T20:15:00Z'))).toBe(0);
     expect(email.sendWeeklyAcademyReport).not.toHaveBeenCalled();
+  });
+});
+
+describe('who may leave, with the weekly report (owner request 2026-12-31)', () => {
+  const FRIDAY = new Date('2026-12-11T20:05:00Z');
+
+  it('tells every owner once, naming the first three', async () => {
+    const { job, atRisk, notifications } = jobWith(true, ['Ali', 'Omar', 'Mona', 'Sara', 'Hany']);
+    await job.tick(FRIDAY);
+    expect(atRisk.list).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: TENANT, actorUserId: 'u1', role: 'OWNER' }),
+      {},
+    );
+    expect(notifications.createNotification.mock.calls.map(([n]) => n.userId)).toEqual([
+      'u1',
+      'u2',
+    ]);
+    expect(notifications.createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: TENANT,
+        href: '/reports',
+        body: '5 may leave the academy: Ali, Omar, Mona and 2 more. Call them this week.',
+      }),
+    );
+  });
+
+  it('stays silent when nobody is at risk or the week was already sent', async () => {
+    const calm = jobWith(true);
+    await calm.job.tick(FRIDAY);
+    expect(calm.notifications.createNotification).not.toHaveBeenCalled();
+    const repeated = jobWith(false, ['Ali']);
+    await repeated.job.tick(FRIDAY);
+    expect(repeated.notifications.createNotification).not.toHaveBeenCalled();
+  });
+
+  it('still sends the report when the list fails', async () => {
+    const { job, atRisk, email } = jobWith(true);
+    atRisk.list.mockRejectedValue(new Error('down'));
+    expect(await job.tick(FRIDAY)).toBe(1);
+    expect(email.sendWeeklyAcademyReport).toHaveBeenCalledTimes(2);
   });
 });
 

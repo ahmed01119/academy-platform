@@ -654,6 +654,21 @@ describe('PlatformService', () => {
       applicant: { name: 'A' },
     });
 
+    it('gives the plan chosen at registration when the admin names none', async () => {
+      mockTx.academyApplication.findUnique.mockResolvedValue({
+        ...application('PENDING_REVIEW'),
+        requestedPlanCode: 'ENTERPRISE',
+      });
+      mockTx.$queryRaw.mockResolvedValue([{ id: academyId }]);
+      mockTx.academyApplication.findUniqueOrThrow.mockResolvedValue({
+        ...application('APPROVED'),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await service.reviewAcademyApplication(actorUserId, applicationId, { status: 'APPROVED' });
+      expect(mockTx.$queryRaw.mock.calls[0]?.slice(1)).toEqual([applicationId, 'ENTERPRISE', null]);
+    });
+
     it('refuses to approve a REJECTED application (decision B7)', async () => {
       mockTx.academyApplication.findUnique.mockResolvedValue(application('REJECTED'));
       await expect(

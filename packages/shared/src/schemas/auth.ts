@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SportCodeSchema } from '../constants/sports';
 import { AcademyBrandColorSchema } from './academy-brand';
 import { AcademyLogoDataUrlSchema } from './academy-logo';
+import { SaaSPlanCodeSchema } from './saas-plan-code';
 import { ActiveTenantRoleSchema, TenantRoleSchema } from '../constants/roles-permissions';
 
 export const PasswordSchema = z
@@ -75,6 +76,8 @@ export const RegisterRequestSchema = z.object({
   logo: AcademyLogoDataUrlSchema.optional(),
   /** The academy's colour (optional; it can be chosen later in the settings). */
   brandColor: AcademyBrandColorSchema.optional(),
+  /** The plan the academy would like (optional); the platform confirms or changes it on approval. */
+  planCode: SaaSPlanCodeSchema.optional(),
   /** Proof that `email` was confirmed with a code (POST /auth/email-code/verify). */
   emailProof: EmailProofSchema,
 });

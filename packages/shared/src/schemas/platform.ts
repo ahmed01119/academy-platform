@@ -333,7 +333,8 @@ export type CreateAcademyApplicationRequest = z.infer<typeof CreateAcademyApplic
 export const ReviewAcademyApplicationRequestSchema = z.object({
   status: z.enum(['MORE_INFO_REQUESTED', 'APPROVED', 'REJECTED']),
   reviewNotes: z.string().max(1000).optional(),
-  initialPlanCode: SaaSPlanCodeSchema.default('STARTER'),
+  /** Left out: the plan the academy chose at registration, or STARTER. */
+  initialPlanCode: SaaSPlanCodeSchema.optional(),
 });
 
 export type ReviewAcademyApplicationRequest = z.infer<typeof ReviewAcademyApplicationRequestSchema>;
@@ -361,6 +362,8 @@ export const AcademyApplicationItemSchema = z.object({
   /** The applicant's latest answer to a "more details" request, sent from the e-mailed reply link. */
   applicantReply: z.string().nullable().optional(),
   applicantRepliedAt: z.string().or(z.date()).nullable().optional(),
+  /** The plan chosen at registration; null when none was. */
+  requestedPlanCode: z.string().nullable().optional(),
   /** The offer that was running when it was sent, given on approval. */
   offerTitle: z.string().nullable().optional(),
   offer: RegistrationOfferSchema.nullable().optional(),

@@ -18,11 +18,12 @@ import {
   Search,
   Filter,
   Gift,
+  Tag,
 } from 'lucide-react';
 import { offerText } from '@/features/announcements/offer-text';
 import type { AcademyApplicationItem, SaaSPlanItem } from '@academy/shared';
 import { AcademyMark } from '@/features/branding/components/AcademyMark';
-import { selectablePlans } from '@/features/platform/plan-options';
+import { initialPlanFor, selectablePlans } from '@/features/platform/plan-options';
 import { governorateLabel } from '@/features/auth/egypt-governorates';
 
 interface ApplicationsTabProps {
@@ -85,7 +86,7 @@ export function ApplicationsTab({
   const handleOpenReview = (app: AcademyApplicationItem) => {
     setReviewingApp(app);
     setReviewStatus('APPROVED');
-    setInitialPlanCode('PRO');
+    setInitialPlanCode(initialPlanFor(plans, app.requestedPlanCode));
     setReviewNotes('');
   };
 
@@ -285,6 +286,15 @@ export function ApplicationsTab({
                 </div>
               </div>
 
+              {app.requestedPlanCode && (
+                <p className="flex items-center gap-2 text-xs font-bold text-(--accent-primary)">
+                  <Tag className="h-4 w-4 shrink-0" />
+                  {locale === 'ar' ? 'الباقة اللي اختارها: ' : 'Chosen plan: '}
+                  {plans.find((p) => p.code === app.requestedPlanCode)?.name ??
+                    app.requestedPlanCode}
+                </p>
+              )}
+
               {app.offer && (
                 <p className="flex items-center gap-2 text-xs font-bold text-emerald-600">
                   <Gift className="h-4 w-4 shrink-0" />
@@ -418,7 +428,7 @@ export function ApplicationsTab({
                       locale === 'ar' ? 'الباقة الابتدائية المعتمدة' : 'Assigned Initial SaaS Plan'
                     }
                   />
-                  <p className="text-[11px] text-emerald-300/80 pt-1">
+                  <p className="text-[11px] text-(--text-sub) pt-1">
                     {locale === 'ar'
                       ? 'عند الاعتماد، سيتم إنشاء المستأجر وحساب المالك والفرع الرئيسي تلقائياً.'
                       : 'Upon approval, tenant workspace, owner account, and main branch are automatically provisioned.'}

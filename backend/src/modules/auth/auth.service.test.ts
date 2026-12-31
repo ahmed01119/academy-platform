@@ -316,6 +316,23 @@ describe('AuthService', () => {
       );
     });
 
+    it('records the chosen plan only while it is on sale', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(null);
+      routeRegisterQueries();
+      await authService.register({
+        name: 'Academy Owner',
+        email: 'owner@example.com',
+        password: 'Password123!',
+        academyName: 'Academy',
+        sport: 'FOOTBALL',
+        planCode: 'PRO',
+        emailProof: 'proof',
+      });
+      const [applicationInsert] = callsMatching('INSERT INTO public.academy_applications');
+      expect(sqlText(applicationInsert)).toMatch(/FROM public\.saas_plans .*is_active/);
+      expect(applicationInsert).toContain('PRO');
+    });
+
     describe('with a logo (owner request 2026-12-30)', () => {
       const registerWithLogo = (bytes: Buffer) => {
         mockPrisma.user.findUnique.mockResolvedValue(null);
