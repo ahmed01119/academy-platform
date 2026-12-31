@@ -15,6 +15,7 @@ const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { vapidKeyLines } = require('./generate-vapid-keys');
 
 const ROOT = path.resolve(__dirname, '..');
 const INPUT = path.join(ROOT, '.env.railway');
@@ -111,6 +112,8 @@ COOKIE_SECURE=true
 ALLOW_IN_MEMORY_RATE_LIMIT=true
 CORS_ORIGIN=https://\${{sportexus-web.RAILWAY_PUBLIC_DOMAIN}}
 NEXT_PUBLIC_APP_URL=https://\${{sportexus-web.RAILWAY_PUBLIC_DOMAIN}}
+${vapidKeyLines()}
+VAPID_SUBJECT=https://\${{sportexus-web.RAILWAY_PUBLIC_DOMAIN}}
 
 # ===== sportexus-web -> Variables -> Raw Editor =====
 RAILWAY_DOCKERFILE_PATH=Dockerfile.web
