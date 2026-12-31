@@ -1878,7 +1878,12 @@ page measures table sizes on every visit; the numbers come from one computer, no
 - **Free account:** three services only, so no Redis (`ALLOW_IN_MEMORY_RATE_LIMIT=true`; one API instance, and
   `/v1/health/ready` answers 503 without Redis: use `/v1/health` for health checks). Usage stops when the monthly credit ends.
 - **Verified:** on an empty local database: 58 migrations, API in production mode with the restricted role, sign-in with a
-  forced password change. Not yet run on Railway.
+  forced password change.
+- **Moved (2026-12-31):** run on the new Railway database: 63 migrations, 43 tables. `sportexus.up.railway.app` now points to
+  the new account and reaches the new database, and CORS accepts the new address. The daily backup uses the new database; its
+  first copy restored (43 tables).
+- **Expected notice:** the platform page shows a partial degradation because Redis is not installed; PostgreSQL is healthy.
+- **Remaining:** one backup of the old Neon data when its quota returns. Nothing in the old accounts is deleted before that.
 
 ## 9zzf. Expenses and staff accounts (owner decisions 2026-12-31)
 
