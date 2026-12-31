@@ -1,7 +1,11 @@
 /**
  * notifications API endpoints (backend contract: /v1). Moved verbatim from src/api/client.ts.
  */
-import type { AppNotificationItem } from '@academy/shared';
+import type {
+  AppNotificationItem,
+  PushConfigResponse,
+  SavePushSubscription,
+} from '@academy/shared';
 import { request } from '@/lib/http/request';
 
 export const notificationsApi = {
@@ -29,5 +33,25 @@ export const notificationsApi = {
 
   async markAllRead(): Promise<{ success: boolean; markedCount: number }> {
     return request('/notifications/mark-all-read', { method: 'POST' });
+  },
+
+  async pushKey(): Promise<PushConfigResponse> {
+    return request('/notifications/push/key', { method: 'GET' });
+  },
+
+  async savePushSubscription(subscription: SavePushSubscription): Promise<void> {
+    await request('/notifications/push/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify(subscription),
+    });
+  },
+
+  /** `keepalive` lets the request finish while the page goes away (signing out). */
+  async removePushSubscription(endpoint: string): Promise<void> {
+    await request('/notifications/push/subscriptions/remove', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint }),
+      keepalive: true,
+    });
   },
 };

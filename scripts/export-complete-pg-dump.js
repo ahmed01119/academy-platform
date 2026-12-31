@@ -72,6 +72,7 @@ async function main() {
     { model: 'evaluationTemplate', table: 'evaluation_templates' },
     { model: 'playerEvaluation', table: 'player_evaluations' },
     { model: 'appNotification', table: 'app_notifications' },
+    { model: 'pushSubscription', table: 'push_subscriptions' },
     { model: 'auditLog', table: 'audit_logs' },
     { model: 'academyApplication', table: 'academy_applications' },
     { model: 'playerRegistrationRequest', table: 'player_registration_requests' },

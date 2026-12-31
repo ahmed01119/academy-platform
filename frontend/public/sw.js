@@ -101,6 +101,48 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
+// A phone notification sent by the API (backend push.service.ts): { title, body, href }.
+self.addEventListener('push', (event) => {
+  let message = {};
+  try {
+    message = event.data ? event.data.json() : {};
+  } catch {
+    // Not one of ours: show the plain notice below, the browser requires a visible notification.
+  }
+  event.waitUntil(
+    self.registration.showNotification(message.title || 'Sportexus', {
+      body: message.body || '',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      dir: 'auto',
+      data: { href: message.href },
+    }),
+  );
+});
+
+// A tap opens the page of the notification, in the tab that is already open when there is one.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const href = event.notification.data && event.notification.data.href;
+  // Only pages of this site.
+  const target = new URL(typeof href === 'string' ? href : '/', self.location.origin);
+  const url = target.origin === self.location.origin ? target.href : self.location.origin;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
+      for (const client of windows) {
+        try {
+          await client.focus();
+          await client.navigate(url);
+          return;
+        } catch {
+          // This window cannot be used: try the next one, or open a new one.
+        }
+      }
+      await self.clients.openWindow(url);
+    }),
+  );
+});
+
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();

@@ -19,6 +19,7 @@ import {
 import type { TenantTransactionClient } from '@academy/database';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { FamilyNotificationsService } from '../notifications/family-notifications.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 const REQUEST_INCLUDE = {
@@ -55,6 +56,9 @@ export class AttendanceChangeRequestService {
     @Optional()
     @Inject(NotificationsService)
     private readonly notifications?: NotificationsService,
+    @Optional()
+    @Inject(FamilyNotificationsService)
+    private readonly familyNotifications?: FamilyNotificationsService,
   ) {}
 
   async create(
@@ -62,7 +66,7 @@ export class AttendanceChangeRequestService {
     dto: CreateAttendanceChangeRequest,
   ): Promise<AttendanceChangeRequestItem> {
     const reason = dto.reason?.trim() || null;
-    const { item, ownerIds, applied } = await this.prisma.withTenantTransaction(
+    const { item, ownerIds, applied, previousStatus } = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
         const tenantId = tenantContext.tenantId;
@@ -122,7 +126,7 @@ export class AttendanceChangeRequestService {
               : {}),
           },
         });
-        if (ownerApplies) await this.apply(tx, tenantContext, request);
+        const previousStatus = ownerApplies ? await this.apply(tx, tenantContext, request) : null;
 
         await this.auditService.logEvent(
           {
@@ -160,10 +164,12 @@ export class AttendanceChangeRequestService {
           item: await this.toItem(tx, full),
           ownerIds: owners.map((o) => o.userId),
           applied: ownerApplies,
+          previousStatus,
         };
       },
     );
 
+    this.tellFamily(tenantContext, dto, previousStatus);
     if (!applied) {
       for (const ownerId of ownerIds) {
         await this.notify(
@@ -228,7 +234,7 @@ export class AttendanceChangeRequestService {
         message: 'Only an admin or the academy owner approves or rejects attendance changes',
       });
     }
-    const { item, requesterId } = await this.prisma.withTenantTransaction(
+    const { item, requesterId, previousStatus } = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
         const tenantId = tenantContext.tenantId;
@@ -263,7 +269,8 @@ export class AttendanceChangeRequestService {
             message: 'This change request has already been decided',
           });
         }
-        if (decision === 'APPROVED') await this.apply(tx, tenantContext, request);
+        const previousStatus =
+          decision === 'APPROVED' ? await this.apply(tx, tenantContext, request) : null;
 
         await this.auditService.logEvent(
           {
@@ -281,10 +288,15 @@ export class AttendanceChangeRequestService {
           where: { id: request.id },
           include: REQUEST_INCLUDE,
         });
-        return { item: await this.toItem(tx, full), requesterId: request.requestedByUserId };
+        return {
+          item: await this.toItem(tx, full),
+          requesterId: request.requestedByUserId,
+          previousStatus,
+        };
       },
     );
 
+    this.tellFamily(tenantContext, item, previousStatus);
     if (requesterId && requesterId !== tenantContext.actorUserId) {
       await this.notify(
         tenantContext,
@@ -315,7 +327,21 @@ export class AttendanceChangeRequestService {
     return Boolean(membership?.canCorrectAttendance);
   }
 
-  /** Writes an approved change to the record, through the correction history. */
+  /** The guardians hear about a change that was written; `previousStatus` is null when nothing changed. */
+  private tellFamily(
+    tenantContext: TenantContext,
+    { sessionId, playerId }: { sessionId: string; playerId: string },
+    previousStatus: string | null,
+  ): void {
+    if (previousStatus === null) return;
+    void this.familyNotifications?.attendanceCorrected(tenantContext, {
+      sessionId,
+      playerId,
+      previousStatus,
+    });
+  }
+
+  /** Writes an approved change to the record, through the correction history. Returns the status it had, or null. */
   private async apply(
     tx: TenantTransactionClient,
     tenantContext: TenantContext,
@@ -326,7 +352,7 @@ export class AttendanceChangeRequestService {
       requestedStatus: string;
       reason: string | null;
     },
-  ): Promise<void> {
+  ): Promise<string | null> {
     const tenantId = tenantContext.tenantId;
     let record = await tx.attendanceRecord.findUnique({
       where: { sessionId_playerId: { sessionId: request.sessionId, playerId: request.playerId } },
@@ -344,7 +370,7 @@ export class AttendanceChangeRequestService {
     }
     const previousStatus = record.status;
     const newStatus = request.requestedStatus as 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED';
-    if (previousStatus === newStatus) return;
+    if (previousStatus === newStatus) return null;
     const isPresentOrLate = newStatus === 'PRESENT' || newStatus === 'LATE';
     await tx.attendanceRecord.update({
       where: { id: record.id },
@@ -381,6 +407,7 @@ export class AttendanceChangeRequestService {
         reason,
       },
     });
+    return previousStatus;
   }
 
   private async toItem(

@@ -44,7 +44,10 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
     'getPlayerProfile getMyPlayerQrCard getGuardianProfile redeemClaimToken generateClaimToken requestGuardianLink getGuardianLinkRequest decideGuardianLink listPublicAcademies submitPlayerJoinRequest listMyJoinRequests'.split(
       ' ',
     ),
-  notifications: 'list getUnreadCount markRead markAllRead'.split(' '),
+  notifications:
+    'list getUnreadCount markRead markAllRead pushKey savePushSubscription removePushSubscription'.split(
+      ' ',
+    ),
   reports: ['getAcademyReport'],
   payments:
     'listFamilyAccounts startOnlinePayment getOnlinePayment getPlatformSubscriptionQuote payPlatformSubscription getAcademyOnlineSummary listPayoutBalances listPayouts recordPayout'.split(

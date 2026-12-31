@@ -3,9 +3,13 @@
  * language. Known titles are translated, and known body texts are rebuilt from the values they carry (names, dates,
  * reasons). Anything unknown is shown as stored.
  */
+import { FAMILY_BODIES_AR, FAMILY_TITLES_AR } from '@academy/shared';
+
 type Locale = 'ar' | 'en';
 
 const TITLES: Record<string, string> = {
+  // What guardians are told about their children (the phone notification uses the same wording).
+  ...FAMILY_TITLES_AR,
   // Attendance change requests (owner decision 2026-12-28).
   'Attendance change request': 'طلب تعديل حضور',
   'Attendance change approved': 'اتوافق على تعديل الحضور',
@@ -53,6 +57,7 @@ const ATTENDANCE_STATUS: Record<string, string> = {
 const status = (s: string | undefined) => ATTENDANCE_STATUS[s ?? ''] ?? s ?? '';
 
 const BODIES: Array<[RegExp, (m: string[]) => string]> = [
+  ...FAMILY_BODIES_AR,
   [
     /^(.+) asks to change (.+) to (PRESENT|LATE|ABSENT|EXCUSED) in (.+) \((\S+)\)\.$/,
     (m) => `${m[1]} بيطلب تعديل ${m[2]} إلى ${status(m[3])} في ${m[4]} (${m[5]}).`,

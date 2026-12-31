@@ -1839,6 +1839,23 @@ page measures table sizes on every visit; the numbers come from one computer, no
   asks only while it is Friday 22:00 somewhere. The hourly renewal check stays.
 - **Free plan arithmetic:** 100 CU-hours at 0.25 CU are 400 hours a month, about 13 a day.
 
+## 9zzc. Guardian notifications (2026-12-31, `develop-2`)
+
+- **What:** attendance and renewal news for guardians, under the bell and on the phone. Rules: `BUSINESS_LOGIC.md` §2.13.
+- **Database:** migration `20261231090000_family_notifications` (additive): `app_notifications.dedupe_key`,
+  `push_subscriptions`, `save_push_subscription`, `notify_player_guardians`, and a trigger that drops a suspended user's phones.
+- **API:** `notifications/family-notifications.service.ts` (called after closing, quick finish and corrections; a failure never
+  fails the attendance), `family-notifications.job.ts` (hourly), `push.service.ts`, `web-push.ts`. New routes:
+  `GET /v1/notifications/push/key`, `POST /v1/notifications/push/subscriptions`, `POST .../subscriptions/remove`.
+- **No new dependency:** the encryption (RFC 8291) and signature (RFC 8292) use Node's crypto. Phones are contacted only on
+  the known push services' addresses (no SSRF).
+- **To turn phones on:** set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the API (`scripts/generate-vapid-keys.js`). On
+  iPhone the platform must be opened from the Home Screen. Without the keys the bell still works.
+- **Verified:** unit tests, 16 checks in `family-notifications-boundaries.sql`, and a real browser with a restricted database
+  role: turned on, attendance finished, both notifications arrived in Arabic through Microsoft's push service. Not tried on a
+  real Android phone or iPhone. Not applied to any live database.
+- **Not done:** messages for guardians without an account; Excel import of players (explained to the owner, not requested).
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
@@ -1888,6 +1905,7 @@ with e-mail verification, so invitees can accept invitations.
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Files                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-31 | Guardian notifications (§9zzc): attendance and renewal news, under the bell and on the phone.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 2026-12-30 | More load (§9zza): identity in one database call, several web processes with a direct `/v1` proxy, fewer notification requests.                                                                                                                                                                                                                                                                                                                                                                            |
 | 2026-12-30 | **Subscription and payments in the portals** (§9zz): price, discount, renewal, dues and payment history for the player and each child of a guardian.                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-12-30 | Many users at the same time (§9zy): row security evaluated once, indexes, database-side totals, pool deadlock, graceful restarts.                                                                                                                                                                                                                                                                                                                                                                          | `packages/database/{prisma,tests}`, `backend/src`, `docker-entrypoint.sh`, `docs/operations/scaling.md`                                                                                                                                                                                                                                                                               |

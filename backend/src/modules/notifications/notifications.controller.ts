@@ -1,9 +1,26 @@
-import { Controller, Get, Inject, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CsrfGuard } from '../auth/guards/csrf.guard';
 import { CurrentUser } from '../auth/decorators/auth-user.decorator';
-import { UuidParamSchema } from '@academy/shared';
+import {
+  RemovePushSubscriptionSchema,
+  SavePushSubscriptionSchema,
+  UuidParamSchema,
+  type PushConfigResponse,
+} from '@academy/shared';
+import { PushService } from './push.service';
 
 @Controller('notifications')
 @UseGuards(JwtAuthGuard, CsrfGuard)
@@ -11,7 +28,26 @@ export class NotificationsController {
   constructor(
     @Inject(NotificationsService)
     private readonly notificationsService: NotificationsService,
+    @Inject(PushService) private readonly push: PushService,
   ) {}
+
+  /** The key a browser needs to allow phone notifications; null when this server has none. */
+  @Get('push/key')
+  pushKey(): PushConfigResponse {
+    return { publicKey: this.push.publicKey };
+  }
+
+  @Post('push/subscriptions')
+  @HttpCode(204)
+  async savePushSubscription(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    await this.push.saveSubscription(userId, SavePushSubscriptionSchema.parse(body));
+  }
+
+  @Post('push/subscriptions/remove')
+  @HttpCode(204)
+  async removePushSubscription(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    await this.push.removeSubscription(userId, RemovePushSubscriptionSchema.parse(body).endpoint);
+  }
 
   @Get()
   async listUserNotifications(

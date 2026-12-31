@@ -24,6 +24,7 @@ import {
   ApiError,
 } from '../api/client';
 import { offlineEngine } from '../utils/offline-engine';
+import { forgetPushDevice } from '@/features/notifications/push';
 import { clearAuthContext, keepIfSame, readAuthContext, saveAuthContext } from './auth-cache';
 
 export type AuthState =
@@ -395,7 +396,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     offlineEngine.purgeAll().catch(() => undefined);
     broadcastAuthSync({ type: 'LOGOUT', timestamp: Date.now() });
 
-    // 3. Fire-and-forget network revocation
+    // 3. This device stops getting the account's phone notifications, then fire-and-forget network revocation
+    forgetPushDevice();
     const revokePromise = api.auth.logout().catch(() => undefined);
 
     // 4. Immediately redirect replacing current history entry to prevent back-button access

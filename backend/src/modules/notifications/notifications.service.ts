@@ -56,6 +56,7 @@ export class NotificationsService {
     return this.prisma.withAuthLookupTransaction({ actorUserId: userId }, async (tx) => {
       const items = await tx.appNotification.findMany({
         where: whereClause,
+        omit: { dedupeKey: true },
         orderBy: { createdAt: 'desc' },
         take: limit,
         skip: offset,
@@ -92,6 +93,7 @@ export class NotificationsService {
       return tx.appNotification.update({
         where: { id: notificationId },
         data: { readAt: new Date() },
+        omit: { dedupeKey: true },
       });
     });
   }

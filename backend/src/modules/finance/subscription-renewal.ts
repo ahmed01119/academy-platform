@@ -143,7 +143,7 @@ export function groupByPlayer<T extends { playerId: string }>(rows: T[]): Map<st
 }
 
 /** The shortest billing period: a month that starts on the last days of January. */
-const SHORTEST_PERIOD_DAYS = 28;
+export const SHORTEST_PERIOD_DAYS = 28;
 
 /**
  * The subscriptions of the academy's active players, or of `playerIds`. With `startedBy`, only players with no

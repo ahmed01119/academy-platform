@@ -206,7 +206,8 @@ PostgreSQL schema `public`, managed by Prisma (`packages/database/prisma/schema.
   (platform-to-academy transfers). Platform renewals are written only by the definer function
   `fulfil_platform_subscription_payment`, callable only in the payment-webhook context.
 - **Platform & comms**: `platform_announcements`, `academy_applications`, `player_registration_requests`,
-  `app_notifications`, `audit_logs` (append-only).
+  `app_notifications`, `push_subscriptions` (phones; written only through `save_push_subscription`),
+  `audit_logs` (append-only).
 
 Composite uniques `(tenant_id, id)` exist on most tenant tables to support tenant-scoped
 lookups (`tenantId_id`). Monetary columns are `Float` (double precision).

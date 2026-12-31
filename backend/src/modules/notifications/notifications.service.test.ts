@@ -57,6 +57,7 @@ describe('NotificationsService', () => {
     expect(tx.appNotification.update).toHaveBeenCalledWith({
       where: { id: 'n-1' },
       data: { readAt: expect.any(Date) },
+      omit: { dedupeKey: true },
     });
     expect(prisma.withAuthLookupTransaction).toHaveBeenCalledWith(
       { actorUserId: USER },

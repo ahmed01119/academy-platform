@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { usePortalAcademy } from '@/features/branding/brand-context';
 import { FamilyAccounts } from '@/features/payments/components/FamilyAccounts';
 import { useAuth } from '@/contexts/auth-context';
+import { PushNotificationsCard } from '@/features/notifications/PushNotificationsCard';
 import { MyJoinRequests } from '@/features/portal/components/MyJoinRequests';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
@@ -258,6 +259,8 @@ export default function GuardianPortalPage() {
             </button>
           }
         />
+
+        <PushNotificationsCard ar={ar} />
 
         {/* Subscription, what is due (with online payment) and the payments made */}
         <FamilyAccounts />

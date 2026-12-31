@@ -22,5 +22,6 @@ export * from './schemas/billing';
 export * from './schemas/saas-plan-code';
 export * from './schemas/academy-slug';
 export * from './schemas/notifications';
+export * from './schemas/family-notifications';
 export * from './schemas/payments';
 export * from './schemas/reports';

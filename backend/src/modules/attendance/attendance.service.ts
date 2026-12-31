@@ -11,7 +11,9 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { FamilyNotificationsService } from '../notifications/family-notifications.service';
 import crypto from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { assertCoachCanSee, coachSessionWhere, isCoachContext } from '../../common/coach-scope';
@@ -55,6 +57,9 @@ export class AttendanceService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuditService) private readonly auditService: AuditService,
     @Inject(AttendanceRosterService) private readonly rosterService: AttendanceRosterService,
+    @Optional()
+    @Inject(FamilyNotificationsService)
+    private readonly familyNotifications?: FamilyNotificationsService,
   ) {}
 
   /**
@@ -350,7 +355,7 @@ export class AttendanceService {
    * Records cannot be directly modified once session is CLOSED.
    */
   async closeSession(tenantContext: TenantContext, sessionId: string) {
-    return this.prisma.withTenantTransaction(
+    const closed = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
         const session = await tx.attendanceSession.findUnique({
@@ -408,6 +413,8 @@ export class AttendanceService {
         return updated;
       },
     );
+    void this.familyNotifications?.attendanceClosed(tenantContext, [sessionId]);
+    return closed;
   }
 
   /**
@@ -1075,7 +1082,7 @@ export class AttendanceService {
     // Optional since 2026-12-29 (owner decision); who changed what, and when, is always kept.
     const reason = dto.reason?.trim() || null;
 
-    return this.prisma.withTenantTransaction(
+    const { previousStatus, ...result } = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
         const record = await tx.attendanceRecord.findUnique({
@@ -1169,9 +1176,18 @@ export class AttendanceService {
         return {
           record: updatedRecord,
           correction,
+          previousStatus,
         };
       },
     );
+    if (previousStatus !== dto.newStatus) {
+      void this.familyNotifications?.attendanceCorrected(tenantContext, {
+        sessionId: result.record.sessionId,
+        playerId: result.record.playerId,
+        previousStatus,
+      });
+    }
+    return result;
   }
 
   /**

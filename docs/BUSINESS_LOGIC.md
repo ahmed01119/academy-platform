@@ -531,6 +531,12 @@ Whoever creates an account for someone else types (or generates) its first passw
 ### 2.13 Notifications, email, audit
 
 - Notifications are per user (optionally per tenant) with `href` deep links; read/unread; mark-all.
+- **Guardians (2026-12-31)** with a linked, active account hear about each child:
+  - present, late or absent, when the session is closed (by staff, by quick attendance, or by itself); an excused absence is
+    not sent. A later correction sends the new status. Only sessions of the last two days.
+  - a subscription that renews within 3 days, once per renewal, between 10:00 and 20:59 academy time.
+  - The same news is never sent twice (`dedupe_key`). It is under the bell, and on every phone where the guardian turned
+    notifications on; signing out or a suspended account removes the phone. No WhatsApp messages (owner decision).
 - Emails: application received/approved/rejected/more-info, password reset & changed, email verification,
   staff invite, platform admin invite, enrollment welcome, payment receipt, subscription alert. Retried up to 3 times. Mostly Arabic by default.
 - Audit: `AuditService.logEvent` on security and business actions; table is append-only at DB level.

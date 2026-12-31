@@ -5,7 +5,9 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { FamilyNotificationsService } from '../notifications/family-notifications.service';
 import {
   ErrorCode,
   hasPermission,
@@ -187,6 +189,9 @@ export class QuickAttendanceService {
     @Inject(FinanceService) private readonly financeService: FinanceService,
     @Inject(SubscriptionSettingsService)
     private readonly subscriptionSettings: SubscriptionSettingsService,
+    @Optional()
+    @Inject(FamilyNotificationsService)
+    private readonly familyNotifications?: FamilyNotificationsService,
   ) {}
 
   async roster(tenantContext: TenantContext): Promise<QuickRosterResponse> {
@@ -703,7 +708,7 @@ export class QuickAttendanceService {
     tenantContext: TenantContext,
     dto: QuickAttendanceFinishRequest,
   ): Promise<QuickAttendanceFinishResponse> {
-    return this.prisma.withTenantTransaction(
+    const saved = await this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
       async (tx) => {
         const tenantId = tenantContext.tenantId;
@@ -1015,6 +1020,12 @@ export class QuickAttendanceService {
         return { date: today, sheetId, sessions: result };
       },
     );
+    // Saved: the guardians are told in the background, the coach does not wait for it (owner decision 2026-12-31).
+    void this.familyNotifications?.attendanceClosed(
+      tenantContext,
+      saved.sessions.map((s) => s.sessionId),
+    );
+    return saved;
   }
 
   /** The sections already saved under a sheet id, as finishing returned them. */

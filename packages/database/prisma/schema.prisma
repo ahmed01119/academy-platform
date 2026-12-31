@@ -284,6 +284,7 @@ model User {
   playerJoinRequests   PlayerRegistrationRequest[]   @relation("PlayerJoinApplicant")
   reviewedJoinRequests PlayerRegistrationRequest[]   @relation("PlayerJoinReviewer")
   notifications        AppNotification[]
+  pushSubscriptions    PushSubscription[]
 
   onlinePayments                  OnlinePayment[]           @relation("OnlinePaymentPayer")
   attendanceChangeRequests        AttendanceChangeRequest[] @relation("ChangeRequestRequester")
@@ -1267,13 +1268,32 @@ model AppNotification {
   href      String?
   readAt    DateTime?        @map("read_at") @db.Timestamptz(3)
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// What it is about, so the same news never reaches a person twice (family notifications); null for the others.
+  dedupeKey String?          @map("dedupe_key")
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, dedupeKey])
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@map("app_notifications")
+}
+
+/// A browser or phone that a user allowed to show notifications (Web Push).
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  locale    String   @default("ar")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 enum OnlinePaymentPurpose {
