@@ -1854,7 +1854,19 @@ page measures table sizes on every visit; the numbers come from one computer, no
 - **Verified:** unit tests, 16 checks in `family-notifications-boundaries.sql`, and a real browser with a restricted database
   role: turned on, attendance finished, both notifications arrived in Arabic through Microsoft's push service. Not tried on a
   real Android phone or iPhone. Not applied to any live database.
-- **Not done:** messages for guardians without an account; Excel import of players (explained to the owner, not requested).
+- **Not done:** messages for guardians without an account.
+
+## 9zzd. Players from an Excel sheet (2026-12-31, `develop-2`)
+
+- **What:** `/players/import`, from the players page: choose the academy's own sheet (or download a ready one), review every
+  row, save. Rules: `BUSINESS_LOGIC.md` §2.4a.
+- **API:** `POST /v1/players/import` (`players/player-import.service.ts`; `players.create` and `groups.manage`). `dryRun` gives
+  the same answer without saving. One import at a time in an academy (advisory lock). No migration.
+- **Web:** `utils/xlsx.ts` reads .xlsx and .csv in the browser with no new dependency (the file is never uploaded; 5 MB, and a
+  limit on the unpacked size); `features/players/player-sheet.ts` finds the columns by their titles, in Arabic or English.
+- **Verified:** unit tests, and a browser with a restricted database role and sheets saved by real Excel: the ready sheet, 200
+  players with formulas, dates and numeric phones, the same sheet twice, an old .xls, and the three limits.
+- **Limits:** the first sheet only; .xls must be saved as .xlsx; only the first 100 groups of a branch are matched by name.
 
 ## 10. Backend requirements (recorded by owner decisions)
 
@@ -1905,6 +1917,7 @@ with e-mail verification, so invitees can accept invitations.
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Files                                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-31 | Players from an Excel sheet (§9zzd): review, then register up to 1000 at once.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 2026-12-31 | Guardian notifications (§9zzc): attendance and renewal news, under the bell and on the phone.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 2026-12-30 | More load (§9zza): identity in one database call, several web processes with a direct `/v1` proxy, fewer notification requests.                                                                                                                                                                                                                                                                                                                                                                            |
 | 2026-12-30 | **Subscription and payments in the portals** (§9zz): price, discount, renewal, dues and payment history for the player and each child of a guardian.                                                                                                                                                                                                                                                                                                                                                       |

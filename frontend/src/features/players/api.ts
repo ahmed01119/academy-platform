@@ -3,6 +3,8 @@
  */
 import type {
   CreatePlayerRequest,
+  ImportPlayersRequest,
+  ImportPlayersResponse,
   PlayerDetails,
   PlayerDeletionImpact,
   PlayerDeletionResponse,
@@ -56,6 +58,14 @@ export const playersApi = {
       method: 'POST',
       body: JSON.stringify(data),
       tenantId: academyId,
+    });
+  },
+
+  /** Many players from a sheet; with `dryRun` nothing is saved. */
+  async importMany(data: ImportPlayersRequest): Promise<ImportPlayersResponse> {
+    return request('/players/import', {
+      method: 'POST',
+      body: JSON.stringify(data),
     });
   },
 

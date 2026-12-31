@@ -194,6 +194,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
       coach: t('nav.coachWorkspace', 'مساحة المدرب'),
       account: locale === 'ar' ? 'حسابي' : 'Account',
       new: locale === 'ar' ? 'إضافة جديد' : 'New',
+      import: locale === 'ar' ? 'رفع من إكسيل' : 'Import',
     };
 
     if (routeMap[segment]) {

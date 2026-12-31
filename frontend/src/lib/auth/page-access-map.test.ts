@@ -24,6 +24,7 @@ const PAGE_RULES: Record<string, string> = {
   // 2026-11-20: every page asks for the permission its own API calls need (the API answered 403 before).
   'attendance/reports/page.tsx': 'allOf:Permission.ATTENDANCE_READ|Permission.REPORTS_READ',
   'players/new/page.tsx': 'anyOf:Permission.PLAYERS_CREATE',
+  'players/import/page.tsx': 'allOf:Permission.PLAYERS_CREATE|Permission.GROUPS_MANAGE',
   'evaluations/page.tsx': 'anyOf:Permission.EVALUATIONS_READ',
   'evaluations/player/[id]/page.tsx': 'anyOf:Permission.EVALUATIONS_READ',
   'branches/page.tsx': 'anyOf:Permission.BRANCHES_READ',

@@ -225,6 +225,16 @@ Whoever creates an account for someone else types (or generates) its first passw
   ("history preserved"), not a hard delete — active enrollments become CANCELLED and active group
   memberships INACTIVE; financial and attendance history is kept.
 
+### 2.4a Many players from an Excel sheet (owner decision 2026-12-31)
+
+- Owner and admin only, for one branch at a time, up to 1000 players in a sheet. Needed: name (two words or more), birth year
+  or date, guardian phone. Optional: guardian name, group, gender, jersey number.
+- Each player is registered as from the form (guardian, enrollment, group). Without a guardian name, what follows the
+  child's own name is used (in Arabic names it is the father's). A missing gender counts as male, as in the form.
+- A child with the same name and guardian phone is left out, so the same sheet can be sent again.
+- All of them are saved or none. Refused when the branch, a group or the academy's plan has no room for all.
+- An unknown group name registers the player without a group; the screen says so before saving. No accounts, no e-mails.
+
 ### 2.4b The three kinds of applicant (K6, owner decision 2026-11-16)
 
 | Applicant              | Request                                     | Reviewed by | Pending until | After approval                                              |

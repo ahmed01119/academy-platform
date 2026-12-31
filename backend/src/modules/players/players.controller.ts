@@ -12,6 +12,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { PlayerImportService } from './player-import.service';
 import { PlayersService } from './players.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CsrfGuard } from '../auth/guards/csrf.guard';
@@ -21,6 +22,7 @@ import { RequirePermissions } from '../auth/guards/require-permissions.decorator
 import { CurrentTenantContext } from '../auth/decorators/auth-user.decorator';
 import {
   CreatePlayerSchema,
+  ImportPlayersRequestSchema,
   Permission,
   PlayerQuerySchema,
   RevokePlayerQrCardRequestSchema,
@@ -40,7 +42,10 @@ import {
 @Controller('players')
 @UseGuards(JwtAuthGuard, TenantGuard, PermissionsGuard, CsrfGuard)
 export class PlayersController {
-  constructor(@Inject(PlayersService) private readonly playersService: PlayersService) {}
+  constructor(
+    @Inject(PlayersService) private readonly playersService: PlayersService,
+    @Inject(PlayerImportService) private readonly importService: PlayerImportService,
+  ) {}
 
   @RequirePermissions(Permission.PLAYERS_READ)
   @Get()
@@ -173,6 +178,14 @@ export class PlayersController {
   async createPlayer(@CurrentTenantContext() tenantContext: TenantContext, @Body() body: unknown) {
     const dto: CreatePlayerRequest = CreatePlayerSchema.parse(body);
     return this.playersService.createPlayer(tenantContext, dto);
+  }
+
+  /** Many players at once from the academy's sheet; `dryRun` only checks (owner decision 2026-12-31). */
+  @RequirePermissions(Permission.PLAYERS_CREATE, Permission.GROUPS_MANAGE)
+  @Post('import')
+  @HttpCode(HttpStatus.OK)
+  async importPlayers(@CurrentTenantContext() tenantContext: TenantContext, @Body() body: unknown) {
+    return this.importService.importPlayers(tenantContext, ImportPlayersRequestSchema.parse(body));
   }
 
   @RequirePermissions(Permission.PLAYERS_UPDATE)

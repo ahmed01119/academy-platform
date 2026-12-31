@@ -16,7 +16,7 @@ const EXPECTED_API_SURFACE: Record<string, string[]> = {
     ),
   branches: 'list get create update getDeletionImpact archive'.split(' '),
   players:
-    'list get create update getQrCard rotateQrCard revokeQrCard listJoinRequests reviewJoinRequest getDeletionImpact safeDelete'.split(
+    'list get create importMany update getQrCard rotateQrCard revokeQrCard listJoinRequests reviewJoinRequest getDeletionImpact safeDelete'.split(
       ' ',
     ),
   enrollments: 'list create transfer'.split(' '),

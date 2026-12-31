@@ -20,6 +20,7 @@ import {
   Users,
   Search,
   UserPlus,
+  FileSpreadsheet,
   Filter,
   RefreshCw,
   Phone,
@@ -81,14 +82,24 @@ function PlayersPageContent() {
           }
           actions={
             canCreatePlayers && (
-              <Link
-                href="/players/new"
-                id="btn-register-new-player"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
-              >
-                <UserPlus className="h-4 w-4" />
-                <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'Enroll New Player'}</span>
-              </Link>
+              <>
+                <Link
+                  href="/players/import"
+                  id="btn-import-players"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-(--border-app) bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-bold text-(--text-main) hover:border-[var(--accent-primary)] transition-colors"
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <span>{locale === 'ar' ? 'رفع من إكسيل' : 'Import from Excel'}</span>
+                </Link>
+                <Link
+                  href="/players/new"
+                  id="btn-register-new-player"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'Enroll New Player'}</span>
+                </Link>
+              </>
             )
           }
         />
