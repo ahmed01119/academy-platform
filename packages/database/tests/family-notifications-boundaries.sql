@@ -26,9 +26,7 @@ BEGIN
 END;
 $$;
 CREATE OR REPLACE FUNCTION pg_temp.fn_ctx(p_actor text, p_tenant text DEFAULT '') RETURNS void LANGUAGE sql AS $$
-  SELECT set_config('app.actor_user_id', p_actor, false), set_config('app.current_actor_user_id', p_actor, false),
-         set_config('app.tenant_id', p_tenant, false), set_config('app.current_tenant_id', p_tenant, false),
-         set_config('app.auth_context', '', false);
+  SELECT set_config('app.actor_user_id', p_actor, false), set_config('app.tenant_id', p_tenant, false);
 $$;
 CREATE OR REPLACE FUNCTION pg_temp.fn_item(p_player text, p_key text) RETURNS jsonb LANGUAGE sql AS $$
   SELECT jsonb_build_array(jsonb_build_object('player_id', p_player, 'type', 'SYSTEM', 'title', 'T', 'body', 'B', 'key', p_key));
@@ -98,6 +96,8 @@ SELECT pg_temp.fn_ctx('00000000-0000-4000-8000-000000000801');
 SELECT pg_temp.fn_check('FN-15 the guardian finds one notification under his bell',
   (SELECT count(*) FROM public.app_notifications WHERE title = 'T' AND dedupe_key = 'k1') = 1);
 
+-- CI runs the next suites in this session: leave no context behind.
+SELECT pg_temp.fn_ctx('');
 RESET ROLE;
 UPDATE public.users SET is_suspended = true WHERE id = '00000000-0000-4000-8000-000000000801';
 SELECT pg_temp.fn_check('FN-16 a suspended account keeps no device',
