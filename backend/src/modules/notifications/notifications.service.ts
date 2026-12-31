@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { singleRow } from '../../common/db-function-error';
 import type { NotificationType } from '@academy/shared';
 import { ErrorCode } from '@academy/shared';
+import { PushService } from './push.service';
 
 export interface CreateNotificationDto {
   /** Recipient. */
@@ -18,6 +19,8 @@ export interface CreateNotificationDto {
   title: string;
   body: string;
   href?: string;
+  /** false: under the bell only, for news that asks nothing of the reader. */
+  phone?: boolean;
 }
 
 export interface ListNotificationsOptions {
@@ -37,6 +40,7 @@ export class NotificationsService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(RealtimeService) private readonly realtime?: RealtimeService,
+    @Optional() @Inject(PushService) private readonly push?: PushService,
   ) {}
 
   async listUserNotifications(
@@ -171,8 +175,29 @@ export class NotificationsService {
           insert,
         )
       : this.prisma.withAuthLookupTransaction({ actorUserId: dto.senderUserId }, insert));
-    // Committed: the recipient's open pages refresh their bell now (owner decision 2026-11-29).
-    this.realtime?.publish([dto.userId], 'notification');
+    this.announce(dto.senderUserId, [{ id: created.id, userId: dto.userId }], dto.phone);
     return created;
+  }
+
+  /**
+   * Committed notifications: the recipients' open pages refresh their bell now (owner decision 2026-11-29), and their
+   * phones get them (owner request 2026-12-31). Does not wait for the phones and never throws.
+   */
+  announce(
+    senderUserId: string,
+    created: Array<{ id: string; userId: string }>,
+    phone = true,
+  ): void {
+    if (created.length === 0) return;
+    this.realtime?.publish(
+      created.map((c) => c.userId),
+      'notification',
+    );
+    if (phone) {
+      void this.push?.deliver(
+        senderUserId,
+        created.map((c) => c.id),
+      );
+    }
   }
 }

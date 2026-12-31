@@ -1896,6 +1896,8 @@ export class PlatformService {
       title: 'Academy application reviewed',
       body: `"${result.academyName}" was ${outcome} by ${result.item.reviewedByName ?? 'a platform admin'}.`,
       href: '/platform?tab=applications',
+      // Someone already handled it.
+      phone: false,
     });
 
     return result.item;

@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { PushPrompt } from '@/features/notifications/PushPrompt';
 import { InAppAnnouncements } from '@/features/announcements/components/InAppAnnouncements';
 import { usePathname } from 'next/navigation';
 import { Sidebar } from './Sidebar';
@@ -157,6 +158,7 @@ export function AppShellFrame({ children }: { children: React.ReactNode }) {
             }
           >
             {showFrame && <InAppAnnouncements />}
+            {showFrame && <PushPrompt />}
             {children}
           </div>
         </div>

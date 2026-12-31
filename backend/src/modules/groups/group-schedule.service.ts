@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   ErrorCode,
@@ -16,6 +17,7 @@ import {
   type UpdateScheduleRequest,
 } from '@academy/shared';
 import type { TenantTransactionClient } from '@academy/database';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { assertCoachCanSee } from '../../common/coach-scope';
@@ -43,6 +45,7 @@ export class GroupScheduleService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuditService) private readonly auditService: AuditService,
+    @Optional() @Inject(NotificationsService) private readonly notifications?: NotificationsService,
   ) {}
 
   async getCalendar(
@@ -364,7 +367,7 @@ export class GroupScheduleService {
     body: string,
   ): Promise<void> {
     try {
-      await this.prisma.withTenantTransaction(
+      const created = await this.prisma.withTenantTransaction(
         { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
         async (tx) => {
           const [coaches, members, guardians] = await Promise.all([
@@ -403,13 +406,19 @@ export class GroupScheduleService {
           for (const [userId, href] of recipients) {
             byHref.set(href, [...(byHref.get(href) ?? []), userId]);
           }
+          const rows: Array<{ id: string; userId: string }> = [];
           for (const [href, userIds] of byHref) {
-            await tx.$queryRaw`SELECT public.create_app_notification(
-              recipient, ${tenantContext.tenantId}::uuid, 'SYSTEM', ${title}, ${body}, ${href}
-            ) FROM unnest(${userIds}::uuid[]) AS recipient`;
+            rows.push(
+              ...(await tx.$queryRaw<Array<{ id: string; userId: string }>>`
+                SELECT public.create_app_notification(
+                  recipient, ${tenantContext.tenantId}::uuid, 'SYSTEM', ${title}, ${body}, ${href}
+                )::text AS id, recipient::text AS "userId" FROM unnest(${userIds}::uuid[]) AS recipient`),
+            );
           }
+          return rows;
         },
       );
+      this.notifications?.announce(tenantContext.actorUserId, created);
     } catch (err) {
       this.logger.warn(
         `Could not notify the group of a timetable change: ${(err as Error)?.message}`,

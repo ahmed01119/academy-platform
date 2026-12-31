@@ -176,6 +176,31 @@ describe('PushService', () => {
     });
   });
 
+  it('sends a new notification in the language of each device, and never fails its maker', async () => {
+    const device = {
+      ...message('https://fcm.googleapis.com/fcm/send/ok'),
+      user_id: 'coach',
+      title: 'Attendance change approved',
+      body: 'Omar Ali in U12 (2026-12-28): LATE.',
+      href: null,
+    };
+    const queryRaw = vi.fn().mockResolvedValue([
+      { ...device, locale: 'ar' },
+      { ...device, locale: 'en' },
+    ]);
+    const service = new PushService({
+      withAuthLookupTransaction: vi.fn((_o, fn) => fn({ $queryRaw: queryRaw })),
+    } as unknown as PrismaService);
+    const send = vi.spyOn(service, 'send').mockResolvedValue(2);
+    expect(await service.deliver('owner', ['n-1'])).toBe(2);
+    expect(send.mock.calls[0]![0]).toMatchObject([
+      { userId: 'coach', title: 'اتوافق على تعديل الحضور', href: '/' },
+      { userId: 'coach', title: 'Attendance change approved', href: '/' },
+    ]);
+    queryRaw.mockRejectedValue(new Error('down'));
+    expect(await service.deliver('owner', ['n-1'])).toBe(0);
+  });
+
   it('sends nothing without keys', async () => {
     vi.stubEnv('VAPID_PRIVATE_KEY', '');
     const fetchMock = vi.fn();

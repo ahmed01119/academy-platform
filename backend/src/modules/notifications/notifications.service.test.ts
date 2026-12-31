@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NotificationsService } from './notifications.service';
 import type { PrismaService } from '../database/prisma.service';
+import type { PushService } from './push.service';
 
 const USER = '00000000-0000-0000-0000-000000000002';
 const SENDER = '00000000-0000-0000-0000-000000000003';
@@ -162,5 +163,40 @@ describe('NotificationsService.notifyPlatformStaff (owner decision 2026-11-29)',
     expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     expect(realtime.publish).toHaveBeenCalledWith(['a2'], 'notification');
     expect(realtime.publish).toHaveBeenLastCalledWith(['a1', 'a2', 'me', 'me'], 'applications');
+  });
+});
+
+describe('phones (owner request 2026-12-31)', () => {
+  const setUp = () => {
+    const tx = { $queryRaw: vi.fn().mockResolvedValue([{ id: 'n-1' }]) };
+    const prisma = {
+      withAuthLookupTransaction: vi.fn((_o: unknown, cb: (c: unknown) => unknown) => cb(tx)),
+    };
+    const push = { deliver: vi.fn().mockResolvedValue(1) };
+    const service = new NotificationsService(
+      prisma as unknown as PrismaService,
+      undefined,
+      push as unknown as PushService,
+    );
+    return { service, push };
+  };
+  const dto = {
+    userId: USER,
+    senderUserId: SENDER,
+    type: 'SYSTEM',
+    title: 'T',
+    body: 'B',
+  } as const;
+
+  it('sends every new notification to its recipient’s phones', async () => {
+    const { service, push } = setUp();
+    await service.createNotification(dto);
+    expect(push.deliver).toHaveBeenCalledExactlyOnceWith(SENDER, ['n-1']);
+  });
+
+  it('keeps news that asks nothing of the reader under the bell', async () => {
+    const { service, push } = setUp();
+    await service.createNotification({ ...dto, phone: false });
+    expect(push.deliver).not.toHaveBeenCalled();
   });
 });

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   attendanceNotification,
-  familyNotificationIn,
   isPushEndpoint,
   renewalNotification,
   SavePushSubscriptionSchema,
 } from './family-notifications';
+import { localizeNotification } from './notification-text';
 
 const seen = {
   playerName: 'ليلى محمود',
@@ -21,7 +21,7 @@ describe('family notifications', () => {
     ['ABSENT', 'اتسجل غياب', 'غياب'],
     ['EXCUSED', 'غياب بعذر', 'غياب بعذر'],
   ] as const)('shows %s in Arabic', (status, title, word) => {
-    expect(familyNotificationIn('ar', attendanceNotification({ ...seen, status }))).toEqual({
+    expect(localizeNotification(attendanceNotification({ ...seen, status }), 'ar')).toEqual({
       title,
       body: `ليلى محمود: ${word} في حصة U12 (A)، يوم 2026-12-31 الساعة 17:00.`,
     });
@@ -29,13 +29,13 @@ describe('family notifications', () => {
 
   it('shows a correction and a renewal in Arabic, and the stored English to an English reader', () => {
     const correction = attendanceNotification({ ...seen, status: 'PRESENT', corrected: true });
-    expect(familyNotificationIn('ar', correction)).toEqual({
+    expect(localizeNotification(correction, 'ar')).toEqual({
       title: 'تصحيح في الحضور',
       body: 'حضور ليلى محمود في حصة U12 (A) يوم 2026-12-31 الساعة 17:00 اتعدّل إلى: حضور.',
     });
-    expect(familyNotificationIn('en', correction)).toBe(correction);
+    expect(localizeNotification(correction, 'en')).toBe(correction);
     const renewal = { playerName: 'Omar Ali', date: '2027-01-05', amount: 1650, currency: 'EGP' };
-    expect(familyNotificationIn('ar', renewalNotification(renewal))).toEqual({
+    expect(localizeNotification(renewalNotification(renewal), 'ar')).toEqual({
       title: 'الاشتراك قرب يتجدد',
       body: 'اشتراك Omar Ali هيتجدد يوم 2027-01-05 بقيمة 1,650 ج.م.',
     });

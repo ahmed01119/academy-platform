@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import { ACCOUNT_BODIES_AR, ACCOUNT_TITLES_AR } from './expenses';
 
 /*
  * What a guardian is told about his child (owner decision 2026-12-31). Notifications are stored in one language
  * (English) with the values they carry; the web page and the phone notification both show them in the reader's language
- * through this file, so the wording exists once.
+ * through notification-text.ts, so the wording exists once.
  */
 
 export type FamilyAttendanceStatus = 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED';
@@ -89,22 +88,6 @@ export function renewalNotification(v: {
     title: RENEWAL_TITLE,
     body: `The subscription of ${v.playerName} renews on ${v.date}: ${v.amount.toLocaleString('en-US')} ${v.currency}.`,
   };
-}
-
-/** The stored text in the reader's language. */
-export function familyNotificationIn(
-  locale: string,
-  stored: FamilyNotificationText,
-): FamilyNotificationText {
-  if (locale !== 'ar') return stored;
-  for (const [pattern, toArabic] of [...FAMILY_BODIES_AR, ...ACCOUNT_BODIES_AR]) {
-    const m = pattern.exec(stored.body);
-    if (m) {
-      const title = FAMILY_TITLES_AR[stored.title] ?? ACCOUNT_TITLES_AR[stored.title];
-      return { title: title ?? stored.title, body: toArabic(m) };
-    }
-  }
-  return stored;
 }
 
 /** The push services of the browsers. The server sends to these addresses only, never to one a client makes up. */

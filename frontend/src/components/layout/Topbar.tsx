@@ -7,7 +7,7 @@ import {
   isLiveStreamOpen,
   shouldPollUnread,
 } from '@/features/realtime/realtime-events';
-import { localizeNotification } from '@/features/notifications/localize-notification';
+import { PushNotificationsCard } from '@/features/notifications/PushNotificationsCard';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -19,7 +19,7 @@ import { ThemeToggle } from '../ThemeToggle';
 import { LocaleToggle } from '../LocaleToggle';
 import { CommandPalette } from '../CommandPalette';
 import api from '@/api/client';
-import type { AppNotificationItem } from '@academy/shared';
+import { localizeNotification, type AppNotificationItem } from '@academy/shared';
 import {
   Menu,
   Bell,
@@ -394,6 +394,9 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
                   )}
                 </div>
 
+                <div className="mt-2">
+                  <PushNotificationsCard ar={locale === 'ar'} variant="bell" />
+                </div>
                 <div className="mt-2 space-y-1.5 max-h-[min(350px,calc(100dvh-11rem))] overflow-y-auto overscroll-contain">
                   {isLoadingNotifications ? (
                     <NotificationListSkeleton count={4} />

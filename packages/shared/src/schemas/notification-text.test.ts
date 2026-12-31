@@ -1,6 +1,6 @@
-import { atRiskNotification } from '@academy/shared';
 import { describe, expect, it } from 'vitest';
-import { localizeNotification } from './localize-notification';
+import { localizeNotification } from './notification-text';
+import { atRiskNotification } from './reports';
 
 describe('localizeNotification', () => {
   it('keeps English as stored', () => {
@@ -124,5 +124,19 @@ describe('reviewed application notice (owner decision 2026-11-29)', () => {
     expect(body(['Ali', 'Omar', 'Mona', 'Sara', 'Hany']).body).toBe(
       '5 لاعيبة ممكن يسيبوا الأكاديمية: Ali، Omar، Mona و2 كمان. كلّم أهاليهم الأسبوع ده.',
     );
+  });
+});
+
+describe('an account added by the platform', () => {
+  it('reads in Arabic', () => {
+    expect(
+      localizeNotification(
+        {
+          title: 'Invited to Stars',
+          body: 'You have been added to Stars with the role of COACH.',
+        },
+        'ar',
+      ),
+    ).toEqual({ title: 'اتضفت في Stars', body: 'اتضفت في Stars بصفة مدرب.' });
   });
 });

@@ -23,6 +23,7 @@ export * from './schemas/saas-plan-code';
 export * from './schemas/academy-slug';
 export * from './schemas/notifications';
 export * from './schemas/family-notifications';
+export * from './schemas/notification-text';
 export * from './schemas/payments';
 export * from './schemas/reports';
 export * from './schemas/player-import';

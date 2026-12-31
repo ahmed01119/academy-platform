@@ -587,7 +587,11 @@ Whoever creates an account for someone else types (or generates) its first passw
 ### 2.13 Notifications, email, audit
 
 - Notifications are per user (optionally per tenant) with `href` deep links; read/unread; mark-all.
-- **Who may leave, weekly:** with the weekly report (Friday 22:00 academy time) every owner gets one in-app notification with
+- **On the phone (owner request 2026-12-31):** every notification a person gets under the bell is also shown on the screen of
+  each device where they turned notifications on, for every role, in that device's language. Each person allows it on their own
+  device: from the offer above the pages, or from the bell. Only "another admin reviewed this application" stays under the
+  bell. A device follows the account that is signed in on it; signing out or a suspended account removes it.
+- **Who may leave, weekly:** with the weekly report (Friday 22:00 academy time) every owner gets one notification with
   how many players may leave and the first three names, by the same rule as the list on the reports page. Nobody at risk: none.
 - **Guardians (2026-12-31)** with a linked, active account hear about each child:
   - present, late or absent, when the session is closed (by staff, by quick attendance, or by itself); an excused absence is

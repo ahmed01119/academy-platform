@@ -2,13 +2,12 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { TenantTransactionClient } from '@academy/database';
 import {
   attendanceNotification,
-  familyNotificationIn,
   type FamilyAttendanceStatus,
   type FamilyNotificationText,
 } from '@academy/shared';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { PushService, type PushMessage } from './push.service';
+import { PushService, toMessage, type DeviceRow } from './push.service';
 
 export interface FamilyActor {
   tenantId: string;
@@ -20,17 +19,6 @@ export interface FamilyNews extends FamilyNotificationText {
   playerId: string;
   type: 'SYSTEM' | 'SUBSCRIPTION';
   key: string;
-}
-
-interface CreatedRow {
-  user_id: string;
-  title: string;
-  body: string;
-  href: string;
-  endpoint: string | null;
-  p256dh: string | null;
-  auth: string | null;
-  locale: string | null;
 }
 
 /** Closing or correcting an older session is bookkeeping, not news. */
@@ -101,7 +89,7 @@ export class FamilyNotificationsService {
           const items = JSON.stringify(
             news.map(({ playerId, ...n }) => ({ player_id: playerId, ...n })),
           );
-          return tx.$queryRaw<CreatedRow[]>`
+          return tx.$queryRaw<DeviceRow[]>`
             SELECT user_id::text, title, body, href, endpoint, p256dh, auth, locale
             FROM public.notify_player_guardians(${actor.tenantId}::uuid, ${items}::jsonb)`;
         },
@@ -173,19 +161,4 @@ export class FamilyNotificationsService {
       }),
     };
   }
-}
-
-/** The phone message of a created notification, in the device's language. None without a device. */
-function toMessage(row: CreatedRow): PushMessage[] {
-  if (!row.endpoint || !row.p256dh || !row.auth) return [];
-  return [
-    {
-      userId: row.user_id,
-      endpoint: row.endpoint,
-      p256dh: row.p256dh,
-      auth: row.auth,
-      href: row.href,
-      ...familyNotificationIn(row.locale ?? 'ar', { title: row.title, body: row.body }),
-    },
-  ];
 }

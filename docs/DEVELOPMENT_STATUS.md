@@ -1945,7 +1945,21 @@ page measures table sizes on every visit; the numbers come from one computer, no
 - **Web:** `PlanPicker` on the register page (`/register?plan=CODE` from the landing cards); the applications tab shows the
   choice and starts the approval from it. Unreadable light-theme text on the "submitted" page and approval form fixed.
 - **Weekly notification:** `WeeklyReportJob` tells the owners who may leave, under the same once-per-week claim as the
-  report. In-app only: phone push is sent to guardians only.
+  report.
+
+## 9zzk. Phone notifications for everyone (owner request 2026-12-31)
+
+- **What:** every personal notification also goes to the recipient's phones, not the guardians' only. Rules:
+  `BUSINESS_LOGIC.md` §2.13.
+- **Database:** migration `20261231150000_notification_devices` (additive, one read function). **Not applied to Neon yet.**
+- **API:** `NotificationsService.announce` refreshes open pages and calls `PushService.deliver` after the commit, without
+  waiting; timetable changes use it too. `phone: false` keeps a notification under the bell.
+- **Shared:** `localizeNotification` moved from the web app to `packages/shared`, so the bell and the phone use one wording.
+- **Web:** `PushPrompt` above the pages (until turned on or closed) and a switch in the bell panel.
+- **To turn it on:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` on the API service. Without them nothing is
+  offered. On iPhone only from the app on the Home Screen.
+- **Verified:** SQL suites, unit tests, and a real browser: an owner turned it on and received two notifications in Arabic
+  through Microsoft's push service. Not tried on a real Android phone or iPhone.
 
 ## 10. Backend requirements (recorded by owner decisions)
 

@@ -39,7 +39,9 @@ DECLARE
     'submit_academy_application_reply(uuid,timestamp with time zone,text,text,text)',
     -- guardian links to a child who has an account (20261124100000)
     'find_guardian_link_candidates(text,text)', 'guardian_link_request_view(uuid,uuid)',
-    'approve_guardian_link(uuid,uuid)'
+    'approve_guardian_link(uuid,uuid)',
+    -- the phones of a new notification's recipient (20261231150000)
+    'notification_devices(uuid[])'
   ];
   f text;
 BEGIN

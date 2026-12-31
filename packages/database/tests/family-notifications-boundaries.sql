@@ -96,6 +96,26 @@ SELECT pg_temp.fn_ctx('00000000-0000-4000-8000-000000000801');
 SELECT pg_temp.fn_check('FN-15 the guardian finds one notification under his bell',
   (SELECT count(*) FROM public.app_notifications WHERE title = 'T' AND dedupe_key = 'k1') = 1);
 
+
+-- Everybody's own notifications reach his phone (migration 20261231150000).
+SELECT pg_temp.fn_ctx('00000000-0000-4000-8000-000000000803');
+SELECT public.create_app_notification('00000000-0000-4000-8000-000000000803', NULL, 'SYSTEM', 'Mine', 'Body', '/player')::text AS fn_id \gset
+SELECT pg_temp.fn_ctx('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-0000000000a1');
+SELECT pg_temp.fn_check('FN-17 a new notification is sent to the devices of the person it is for, and only his',
+  (SELECT string_agg(right(user_id::text, 3) || ' ' || title || ' ' || href || ' ' || endpoint, ',')
+   FROM public.notification_devices(ARRAY[:'fn_id']::uuid[])) = '803 Mine /player https://push.example/two');
+SELECT pg_temp.fn_check('FN-18 an unknown notification reveals no device',
+  NOT EXISTS (SELECT 1 FROM public.notification_devices(ARRAY[gen_random_uuid()])));
+SELECT pg_temp.fn_ctx('');
+SELECT pg_temp.fn_check('FN-19 nor does anything without a signed-in user',
+  NOT EXISTS (SELECT 1 FROM public.notification_devices(ARRAY[:'fn_id']::uuid[])));
+RESET ROLE;
+UPDATE public.app_notifications SET created_at = now() - interval '11 minutes' WHERE id = :'fn_id'::uuid;
+SET ROLE :runtime_role;
+SELECT pg_temp.fn_ctx('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-0000000000a1');
+SELECT pg_temp.fn_check('FN-20 nor an old notification',
+  NOT EXISTS (SELECT 1 FROM public.notification_devices(ARRAY[:'fn_id']::uuid[])));
+
 -- CI runs the next suites in this session: leave no context behind.
 SELECT pg_temp.fn_ctx('');
 RESET ROLE;

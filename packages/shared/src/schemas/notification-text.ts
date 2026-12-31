@@ -1,16 +1,11 @@
 /**
- * Notifications are stored in one language (mostly English) when they are created; this shows them in the page
- * language. Known titles are translated, and known body texts are rebuilt from the values they carry (names, dates,
+ * Notifications are stored in one language (mostly English) when they are created; this shows them in the reader's
+ * language, on the page and in the phone notification alike. Known titles are translated, and known body texts are rebuilt from the values they carry (names, dates,
  * reasons). Anything unknown is shown as stored.
  */
-import {
-  ACCOUNT_BODIES_AR,
-  ACCOUNT_TITLES_AR,
-  AT_RISK_BODIES_AR,
-  AT_RISK_TITLES_AR,
-  FAMILY_BODIES_AR,
-  FAMILY_TITLES_AR,
-} from '@academy/shared';
+import { ACCOUNT_BODIES_AR, ACCOUNT_TITLES_AR } from './expenses';
+import { FAMILY_BODIES_AR, FAMILY_TITLES_AR } from './family-notifications';
+import { AT_RISK_BODIES_AR, AT_RISK_TITLES_AR } from './reports';
 
 type Locale = 'ar' | 'en';
 
@@ -44,6 +39,8 @@ const TITLES: Record<string, string> = {
   'Weekly training time changed': 'تغيير الموعد الأسبوعي الثابت',
   'Suspicious Login': 'تسجيل دخول مريب',
   Expense: 'مصروف',
+  'Platform Co-Owner Access Granted': 'بقيت شريك في ملكية المنصة',
+  'Platform Super Admin Access Granted': 'بقيت مشرف على المنصة',
 };
 
 const DAYS: Record<string, string> = {
@@ -67,10 +64,27 @@ const ATTENDANCE_STATUS: Record<string, string> = {
 };
 const status = (s: string | undefined) => ATTENDANCE_STATUS[s ?? ''] ?? s ?? '';
 
+const ROLES: Record<string, string> = {
+  OWNER: 'مالك',
+  MANAGER: 'إداري',
+  COACH: 'مدرب',
+};
+
 const BODIES: Array<[RegExp, (m: string[]) => string]> = [
   ...FAMILY_BODIES_AR,
   ...ACCOUNT_BODIES_AR,
   ...AT_RISK_BODIES_AR,
+  [
+    /^You have been added to (.+) with the role of (\S+)\.$/,
+    (m) => `اتضفت في ${m[1]} بصفة ${ROLES[m[2]!] ?? m[2]}.`,
+  ],
+  [
+    /^You have been granted Platform (Co-Owner|Super Administrator) privileges by the .+\.$/,
+    (m) =>
+      m[1] === 'Co-Owner'
+        ? 'مالك المنصة الأساسي اداك صلاحيات شريك في الملكية.'
+        : 'مالك المنصة اداك صلاحيات مشرف المنصة.',
+  ],
   [
     /^(.+) asks to change (.+) to (PRESENT|LATE|ABSENT|EXCUSED) in (.+) \((\S+)\)\.$/,
     (m) => `${m[1]} بيطلب تعديل ${m[2]} إلى ${status(m[3])} في ${m[4]} (${m[5]}).`,
@@ -166,7 +180,8 @@ export function localizeNotification(
   locale: Locale,
 ): { title: string; body: string } {
   if (locale !== 'ar') return notification;
-  const title = TITLES[notification.title] ?? notification.title;
+  const title =
+    TITLES[notification.title] ?? notification.title.replace(/^Invited to (.+)$/s, 'اتضفت في $1');
   for (const [pattern, toArabic] of BODIES) {
     const m = pattern.exec(notification.body);
     if (m) return { title, body: toArabic(m as unknown as string[]) };

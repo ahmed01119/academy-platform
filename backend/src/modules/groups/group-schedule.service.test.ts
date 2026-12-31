@@ -5,6 +5,7 @@ import { GroupScheduleService } from './group-schedule.service';
 import { addDays, dayOfWeek, todayInCairo } from './group-calendar';
 import type { PrismaService } from '../database/prisma.service';
 import type { AuditService } from '../audit/audit.service';
+import type { NotificationsService } from '../notifications/notifications.service';
 
 type MockFn = ReturnType<typeof vi.fn>;
 
@@ -25,6 +26,7 @@ function next(weekday: number): string {
 }
 
 describe('GroupScheduleService', () => {
+  let notifications: { announce: MockFn };
   let tx: {
     trainingGroup: { findUnique: MockFn };
     trainingSchedule: { findFirst: MockFn; findMany: MockFn; update: MockFn };
@@ -77,13 +79,17 @@ describe('GroupScheduleService', () => {
             { player: { userId: 'player-2' } },
           ]),
       },
-      $queryRaw: vi.fn().mockResolvedValue([{}]),
+      $queryRaw: vi.fn((_s: unknown, ...v: unknown[]) =>
+        Promise.resolve((v[4] as string[]).map((userId) => ({ id: `n-${userId}`, userId }))),
+      ),
     };
     const prisma = { withTenantTransaction: vi.fn((_o, cb) => cb(tx)) };
     audit = { logEvent: vi.fn() };
+    notifications = { announce: vi.fn() };
     service = new GroupScheduleService(
       prisma as unknown as PrismaService,
       audit as unknown as AuditService,
+      notifications as unknown as NotificationsService,
     );
   });
 
@@ -108,6 +114,11 @@ describe('GroupScheduleService', () => {
     expect(notifiedUsers().sort()).toEqual(['coach-1', 'parent-1', 'player-1', 'player-2']);
     expect(tx.$queryRaw.mock.calls[0]?.[2]).toBe('Training cancelled');
     expect(tx.$queryRaw).toHaveBeenCalledTimes(3); // coaches, players, guardians: not one call per person
+    // After saving: their open pages and their phones.
+    expect(notifications.announce).toHaveBeenCalledExactlyOnceWith(
+      'admin-1',
+      expect.arrayContaining([{ id: 'n-coach-1', userId: 'coach-1' }]),
+    );
   });
 
   it('refuses a date the slot does not train on, or a past date', async () => {

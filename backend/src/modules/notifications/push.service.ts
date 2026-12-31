@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { isPushEndpoint, type SavePushSubscription } from '@academy/shared';
+import { isPushEndpoint, localizeNotification, type SavePushSubscription } from '@academy/shared';
 import { PrismaService } from '../database/prisma.service';
 import { encryptPayload, readVapidKeys, vapidAuthorization, type VapidKeys } from './web-push';
 
@@ -11,6 +11,36 @@ export interface PushMessage {
   title: string;
   body: string;
   href: string;
+}
+
+/** A notification with one device of its recipient, as the database returns it. No device: the last four are null. */
+export interface DeviceRow {
+  user_id: string;
+  title: string;
+  body: string;
+  href: string | null;
+  endpoint: string | null;
+  p256dh: string | null;
+  auth: string | null;
+  locale: string | null;
+}
+
+/** The phone message of a notification, in the device's language. None without a device. */
+export function toMessage(row: DeviceRow): PushMessage[] {
+  if (!row.endpoint || !row.p256dh || !row.auth) return [];
+  return [
+    {
+      userId: row.user_id,
+      endpoint: row.endpoint,
+      p256dh: row.p256dh,
+      auth: row.auth,
+      href: row.href ?? '/',
+      ...localizeNotification(
+        { title: row.title, body: row.body },
+        row.locale === 'en' ? 'en' : 'ar',
+      ),
+    },
+  ];
 }
 
 /** A phone that is off gets the message if it comes back within a day; later it is old news. */
@@ -55,6 +85,27 @@ export class PushService {
     await this.prisma.withAuthLookupTransaction({ actorUserId: userId }, (tx) =>
       tx.pushSubscription.deleteMany({ where: { userId, endpoint } }),
     );
+  }
+
+  /**
+   * Sends notifications that were just created to the phones of the people they are for (owner request 2026-12-31).
+   * Call it after the transaction that created them. Never throws; returns how many were accepted.
+   */
+  async deliver(actorUserId: string, notificationIds: string[]): Promise<number> {
+    if (!this.keys || notificationIds.length === 0) return 0;
+    try {
+      const rows = await this.prisma.withAuthLookupTransaction(
+        { actorUserId },
+        (tx) =>
+          tx.$queryRaw<DeviceRow[]>`
+            SELECT user_id::text, title, body, href, endpoint, p256dh, auth, locale
+            FROM public.notification_devices(${notificationIds}::uuid[])`,
+      );
+      return await this.send(rows.flatMap(toMessage));
+    } catch (err) {
+      this.logger.warn(`Phone notifications failed: ${(err as Error)?.message}`);
+      return 0;
+    }
   }
 
   /** Sends the messages and forgets the devices that no longer exist. Never throws; returns how many were accepted. */
