@@ -55,6 +55,7 @@ async function main() {
     { model: 'tenantMembership', table: 'tenant_memberships' },
     { model: 'trainingGroup', table: 'training_groups' },
     { model: 'trainingSchedule', table: 'training_schedules' },
+    { model: 'scheduleException', table: 'schedule_exceptions' },
     { model: 'player', table: 'players' },
     { model: 'guardian', table: 'guardians' },
     { model: 'groupCoach', table: 'group_coaches' },
@@ -67,7 +68,13 @@ async function main() {
     { model: 'attendanceCorrection', table: 'attendance_corrections' },
     { model: 'attendanceEvent', table: 'attendance_events' },
     { model: 'attendanceIdempotency', table: 'attendance_idempotency' },
+    { model: 'attendanceChangeRequest', table: 'attendance_change_requests' },
     { model: 'academyFinancialTransaction', table: 'academy_financial_transactions' },
+    { model: 'staffSalary', table: 'staff_salaries' },
+    { model: 'staffAccountEntry', table: 'staff_account_entries' },
+    { model: 'onlinePayment', table: 'online_payments' },
+    { model: 'academyPayout', table: 'academy_payouts' },
+    { model: 'academyReportDelivery', table: 'academy_report_deliveries' },
     { model: 'sessionCashierClosing', table: 'session_cashier_closings' },
     { model: 'evaluationTemplate', table: 'evaluation_templates' },
     { model: 'playerEvaluation', table: 'player_evaluations' },
@@ -89,7 +96,10 @@ async function main() {
   for (const { model, table } of modelExportOrder) {
     if (!prisma[model]) continue;
     try {
-      const records = await prisma[model].findMany();
+      const records = await prisma[model].findMany(
+        // A repayment points at the expense it settles: oldest first.
+        model === 'academyFinancialTransaction' ? { orderBy: { createdAt: 'asc' } } : undefined,
+      );
       jsonData[model] = records;
       totalRecords += records.length;
       console.log(`  -> ${table} (${model}): ${records.length} records`);

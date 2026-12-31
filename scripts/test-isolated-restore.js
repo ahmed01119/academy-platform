@@ -45,6 +45,7 @@ async function testIsolatedRestore() {
     'tenantMembership',
     'trainingGroup',
     'trainingSchedule',
+    'scheduleException',
     'player',
     'guardian',
     'groupCoach',
@@ -58,8 +59,14 @@ async function testIsolatedRestore() {
     'attendanceCorrection',
     'attendanceEvent',
     'attendanceIdempotency',
+    'attendanceChangeRequest',
     'sessionCashierClosing',
     'academyFinancialTransaction',
+    'staffSalary',
+    'staffAccountEntry',
+    'onlinePayment',
+    'academyPayout',
+    'academyReportDelivery',
     'playerEvaluation',
     'appNotification',
     'auditLog',
@@ -79,7 +86,10 @@ async function testIsolatedRestore() {
       for (const item of list) {
         try {
           await testPrisma[model].upsert({
-            where: { id: item.id },
+            where:
+              model === 'staffSalary'
+                ? { tenantId_userId: { tenantId: item.tenantId, userId: item.userId } }
+                : { id: item.id },
             update: item,
             create: item,
           });

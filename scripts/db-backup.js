@@ -24,6 +24,7 @@ async function runBackup() {
     'branch',
     'trainingGroup',
     'trainingSchedule',
+    'scheduleException',
     'groupCoach',
     'groupMember',
     'player',
@@ -32,12 +33,18 @@ async function runBackup() {
     'playerSubscriptionPlan',
     'playerSubscription',
     'academyFinancialTransaction',
+    'staffSalary',
+    'staffAccountEntry',
     'sessionCashierClosing',
     'attendanceSession',
     'attendanceRecord',
     'attendanceCorrection',
     'attendanceEvent',
     'attendanceIdempotency',
+    'attendanceChangeRequest',
+    'onlinePayment',
+    'academyPayout',
+    'academyReportDelivery',
     'evaluationTemplate',
     'playerEvaluation',
     'appNotification',
@@ -51,6 +58,10 @@ async function runBackup() {
     'refreshToken',
   ];
 
+  // A repayment points at the expense it settles: the ledger is saved oldest first, so a restore finds it.
+  const orderOf = (model) =>
+    model === 'academyFinancialTransaction' ? { orderBy: { createdAt: 'asc' } } : undefined;
+
   const exportData = {
     exportedAt: new Date().toISOString(),
     version: '1.0.0',
@@ -63,7 +74,7 @@ async function runBackup() {
   for (const model of models) {
     if (prisma[model]) {
       try {
-        const records = await prisma[model].findMany();
+        const records = await prisma[model].findMany(orderOf(model));
         exportData.data[model] = records;
         totalRecords += records.length;
         console.log(`  - ${model}: ${records.length} records`);

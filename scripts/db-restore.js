@@ -32,6 +32,7 @@ async function runRestore() {
     'tenantMembership',
     'trainingGroup',
     'trainingSchedule',
+    'scheduleException',
     'player',
     'guardian',
     'groupCoach',
@@ -45,8 +46,14 @@ async function runRestore() {
     'attendanceCorrection',
     'attendanceEvent',
     'attendanceIdempotency',
+    'attendanceChangeRequest',
     'sessionCashierClosing',
     'academyFinancialTransaction',
+    'staffSalary',
+    'staffAccountEntry',
+    'onlinePayment',
+    'academyPayout',
+    'academyReportDelivery',
     'playerEvaluation',
     'appNotification',
     'auditLog',
@@ -67,7 +74,10 @@ async function runRestore() {
       for (const item of list) {
         try {
           await prisma[model].upsert({
-            where: { id: item.id },
+            where:
+              model === 'staffSalary'
+                ? { tenantId_userId: { tenantId: item.tenantId, userId: item.userId } }
+                : { id: item.id },
             update: item,
             create: item,
           });
