@@ -1897,6 +1897,19 @@ page measures table sizes on every visit; the numbers come from one computer, no
   `db-backup.js`.
 - **Verified:** unit tests, SQL suites, and the whole flow in a real browser against the restricted database role.
 
+## 9zzg. Plans, announcements and offers (owner decision 2026-12-31)
+
+- **Rules:** `BUSINESS_LOGIC.md` §2.12a.
+- **Database:** migration `20261231130000_announcements_and_offers` (additive columns, trigger `academy_applications_offer`,
+  new body of `platform_approve_academy_application`). SQL suite `announcements-and-offers.sql`.
+- **API:** public `GET /v1/platform-info` (kept 60 s in memory, so visits do not wake the database), `GET /v1/announcements`
+  (signed-in user), `PATCH /v1/platform/announcements/:id`. Announcements moved to `AnnouncementsService`.
+- **Screens:** plans and announcements on the landing page, the offer on `/register` and on the application, "Announcements &
+  Offers" tab for platform admins, announcements above every app page.
+- **Price:** `common/platform-price.ts` applies a running discount to the shown price, the online renewal and the platform's
+  monthly revenue. A longer billing cycle is reduced only for the months that begin before the discount ends.
+- **Also fixed:** the `dark:` styles followed the device instead of the theme chosen in the app.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

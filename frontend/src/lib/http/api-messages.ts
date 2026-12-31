@@ -3,6 +3,15 @@
  * anything not listed keeps its own message.
  */
 const MESSAGES: Record<string, { ar: string; en: string }> = {
+  // One offer at a time, so nobody doubts what a new academy gets (owner decision 2026-12-31).
+  OFFER_OVERLAP: {
+    ar: 'فيه عرض تاني شغال في نفس الفترة. وقّفه أو غيّر المواعيد.',
+    en: 'Another offer runs in the same period. Stop it or change the dates.',
+  },
+  SALARY_ALREADY_RECORDED: {
+    ar: 'مرتب الشهر ده متسجل قبل كده. سيب خانة المرتب فاضية أو الغي القديم من كشف الحساب.',
+    en: "This month's salary is already recorded. Leave the salary empty, or cancel it on the statement.",
+  },
   // A coach account with no branch: every academy page is refused (owner decision 2026-11-29).
   BRANCH_REQUIRED: {
     ar: 'حسابك كمدرب لسه مش متحدد له فرع، فمش هتقدر تفتح صفحات الأكاديمية. اطلب من صاحب الأكاديمية أو الإداري يحدد فرعك من صفحة «الموظفين».',

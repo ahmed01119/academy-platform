@@ -16,6 +16,9 @@ export const TenantSubscriptionItemSchema = z.object({
   status: z.enum(['ACTIVE', 'TRIAL', 'SUSPENDED', 'EXPIRED', 'PENDING']),
   billingCycle: z.enum(['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL']),
   negotiatedPrice: z.number().nullable().optional(),
+  /** An offer's discount, already taken off `currentPrice` while it runs. */
+  discountPercent: z.number().nullable().optional(),
+  discountEndsAt: z.string().nullable().optional(),
   currentPrice: z.number(),
   currency: z.string(),
   startDate: z.string().or(z.date()),

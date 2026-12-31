@@ -40,7 +40,6 @@ interface MockPlatformTx {
   };
   refreshToken: { updateMany: MockFn };
   saaSPlan: { findMany: MockFn; findUnique: MockFn; update: MockFn; create: MockFn };
-  platformAnnouncement: { findMany: MockFn; create: MockFn };
   auditLog: { findMany: MockFn; create: MockFn; count: MockFn };
   academyApplication: { findUnique: MockFn; findUniqueOrThrow: MockFn; update: MockFn };
   $queryRaw: MockFn;
@@ -111,10 +110,6 @@ describe('PlatformService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn(),
         update: vi.fn(),
-        create: vi.fn(),
-      },
-      platformAnnouncement: {
-        findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn(),
       },
       auditLog: {

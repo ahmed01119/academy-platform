@@ -5,6 +5,7 @@ export * from './StorageTab';
 export * from './PlatformAcademiesTab';
 export * from './PlatformUsersTab';
 export * from './PlatformPlansTab';
+export * from './PlatformAnnouncementsTab';
 export * from './PlatformSecurityTab';
 export * from './PlatformAuditTab';
 export * from './ChangePlanModal';

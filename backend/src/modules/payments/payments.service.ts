@@ -22,6 +22,7 @@ import { PrismaService } from '../database/prisma.service';
 import { FinanceService } from '../finance/finance.service';
 import { AuditService } from '../audit/audit.service';
 import { money } from '../../common/money';
+import { runningDiscount } from '../../common/platform-price';
 import { PaymobError, type PaymobClient } from './paymob.client';
 
 export const PAYMOB_CLIENT = Symbol('PAYMOB_CLIENT');
@@ -49,13 +50,22 @@ export function platformCyclePrice(input: {
   negotiatedPrice: number | null;
   priceMonthly: number;
   priceYearly: number;
+  /** An offer's discount: only the months of this cycle that begin before it ends are reduced. */
+  discount?: { percent: number; endsAt: Date } | null;
+  /** The first day this cycle pays for. */
+  from?: Date;
 }): { months: number; amount: number } {
   const months = SAAS_BILLING_CYCLE_MONTHS[input.billingCycle] ?? 1;
-  if (input.billingCycle === 'ANNUAL' && input.negotiatedPrice === null && input.priceYearly > 0) {
-    return { months, amount: money(input.priceYearly) };
-  }
-  const monthly = input.negotiatedPrice ?? input.priceMonthly;
-  return { months, amount: money(monthly * months) };
+  const usesYearlyPrice =
+    input.billingCycle === 'ANNUAL' && input.negotiatedPrice === null && input.priceYearly > 0;
+  const full = usesYearlyPrice
+    ? input.priceYearly
+    : (input.negotiatedPrice ?? input.priceMonthly) * months;
+  const { discount, from = new Date() } = input;
+  if (!discount) return { months, amount: money(full) };
+  let reduced = 0;
+  while (reduced < months && nextRenewalDate(from, reduced, from) < discount.endsAt) reduced++;
+  return { months, amount: money(full * (1 - (discount.percent / 100) * (reduced / months))) };
 }
 
 /** The renewal date after paying `months`: counted from the later of today and the current renewal date. */
@@ -190,6 +200,9 @@ export class PaymentsService {
           negotiatedPrice: sub.negotiatedPrice === null ? null : money(sub.negotiatedPrice),
           priceMonthly: money(sub.plan.priceMonthly),
           priceYearly: money(sub.plan.priceYearly),
+          discount: runningDiscount(sub),
+          // As the renewal date counts: from the later of today and the current renewal.
+          from: nextRenewalDate(sub.renewalDate, 0),
         });
         const currency = sub.currency.toUpperCase();
         return {

@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 import { ACADEMY_BRAND_SELECT } from '../../common/academy-brand';
 import { money, moneyOrNull } from '../../common/money';
+import { currentMonthlyPrice, runningDiscount } from '../../common/platform-price';
 import { EmailService } from '../email/email.service';
 import { FinancePlansService } from './finance-plans.service';
 import {
@@ -103,7 +104,7 @@ export class FinanceService {
           });
         }
 
-        const currentPrice = money(sub.negotiatedPrice ?? sub.plan.priceMonthly);
+        const currentPrice = currentMonthlyPrice(sub);
 
         return {
           id: sub.id,
@@ -114,6 +115,8 @@ export class FinanceService {
           status: sub.status as any,
           billingCycle: sub.billingCycle as any,
           negotiatedPrice: moneyOrNull(sub.negotiatedPrice),
+          discountPercent: runningDiscount(sub)?.percent ?? null,
+          discountEndsAt: runningDiscount(sub)?.endsAt.toISOString() ?? null,
           currentPrice,
           currency: sub.currency,
           startDate: sub.startDate.toISOString(),

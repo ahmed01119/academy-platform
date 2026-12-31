@@ -196,8 +196,8 @@ export class StaffAccountsService {
         });
         if (recorded > 0) {
           throw new ConflictException({
-            code: ErrorCode.CONFLICT,
-            message: `مرتب شهر ${dto.month} متسجل قبل كده (The salary of ${dto.month} is already recorded)`,
+            code: 'SALARY_ALREADY_RECORDED',
+            message: `The salary of ${dto.month} is already recorded`,
           });
         }
       }

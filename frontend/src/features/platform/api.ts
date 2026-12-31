@@ -23,6 +23,7 @@ import type {
   UpdateTenantSubscriptionRequest,
   PlatformAnnouncementItem,
   CreatePlatformAnnouncementRequest,
+  UpdatePlatformAnnouncementRequest,
   RequestSupportAccessRequest,
   SupportAccessResponse,
   AcademyApplicationItem,
@@ -186,6 +187,16 @@ export const platformApi = {
   ): Promise<PlatformAnnouncementItem> {
     return request('/platform/announcements', {
       method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateAnnouncement(
+    id: string,
+    data: UpdatePlatformAnnouncementRequest,
+  ): Promise<PlatformAnnouncementItem> {
+    return request(`/platform/announcements/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(data),
     });
   },

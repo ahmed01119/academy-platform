@@ -145,6 +145,21 @@ export const CreateSaaSPlanRequestSchema = z.object({
 
 export type CreateSaaSPlanRequest = z.infer<typeof CreateSaaSPlanRequestSchema>;
 
+/** For academies that register while it runs (owner decision 2026-12-31): free months, a discount, or both. */
+export const RegistrationOfferSchema = z
+  .object({
+    freeMonths: z.number().int().min(1).max(12).nullable(),
+    discountPercent: z.number().int().min(1).max(100).nullable(),
+    discountMonths: z.number().int().min(1).max(24).nullable(),
+  })
+  .refine((o) => (o.discountPercent === null) === (o.discountMonths === null), {
+    message: 'A discount says for how many months',
+  })
+  .refine((o) => o.freeMonths !== null || o.discountPercent !== null, {
+    message: 'An offer gives free months or a discount',
+  });
+export type RegistrationOffer = z.infer<typeof RegistrationOfferSchema>;
+
 export const PlatformAnnouncementItemSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
@@ -155,22 +170,84 @@ export const PlatformAnnouncementItemSchema = z.object({
   startsAt: z.string().or(z.date()),
   endsAt: z.string().or(z.date()).nullable().optional(),
   createdAt: z.string().or(z.date()),
+  showOnLanding: z.boolean(),
+  showInApp: z.boolean(),
+  buttonLabel: z.string().nullable(),
+  buttonUrl: z.string().nullable(),
+  offer: RegistrationOfferSchema.nullable(),
 });
 
 export type PlatformAnnouncementItem = z.infer<typeof PlatformAnnouncementItemSchema>;
 
-export const CreatePlatformAnnouncementRequestSchema = z.object({
-  title: z.string().min(3).max(200),
-  message: z.string().min(5).max(2000),
-  type: z.enum(['INFO', 'WARNING', 'MAINTENANCE', 'CRITICAL']).default('INFO'),
-  targetRole: z.enum(['ALL', 'ACADEMY_ADMIN', 'COACH', 'GUARDIAN']).default('ALL'),
-  isActive: z.boolean().default(true),
-  endsAt: z.string().optional(),
-});
+const announcementFields = {
+  title: z.string().trim().min(3).max(120),
+  message: z.string().trim().min(5).max(1000),
+  type: z.enum(['INFO', 'WARNING', 'MAINTENANCE', 'CRITICAL']),
+  targetRole: z.enum(['ALL', 'ACADEMY_ADMIN', 'COACH', 'GUARDIAN']),
+  isActive: z.boolean(),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime().nullable(),
+  showOnLanding: z.boolean(),
+  showInApp: z.boolean(),
+  buttonLabel: z.string().trim().min(1).max(40).nullable(),
+  /** A page of this site (/register) or an https address. */
+  buttonUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .regex(/^(\/([^/\\]|$)|https:\/\/)/, 'Use a page of this site (/register) or an https link')
+    .nullable(),
+  offer: RegistrationOfferSchema.nullable(),
+};
 
-export type CreatePlatformAnnouncementRequest = z.infer<
+export const CreatePlatformAnnouncementRequestSchema = z.object({
+  ...announcementFields,
+  type: announcementFields.type.default('INFO'),
+  targetRole: announcementFields.targetRole.default('ALL'),
+  isActive: announcementFields.isActive.default(true),
+  startsAt: announcementFields.startsAt.optional(),
+  endsAt: announcementFields.endsAt.default(null),
+  showOnLanding: announcementFields.showOnLanding.default(false),
+  showInApp: announcementFields.showInApp.default(true),
+  buttonLabel: announcementFields.buttonLabel.default(null),
+  buttonUrl: announcementFields.buttonUrl.default(null),
+  offer: announcementFields.offer.default(null),
+});
+export type CreatePlatformAnnouncementRequest = z.input<
   typeof CreatePlatformAnnouncementRequestSchema
 >;
+
+export const UpdatePlatformAnnouncementRequestSchema = z.object(announcementFields).partial();
+export type UpdatePlatformAnnouncementRequest = z.infer<
+  typeof UpdatePlatformAnnouncementRequestSchema
+>;
+
+/** What a reader sees of an announcement; who it targets and whether it is hidden stay with the platform. */
+export type AnnouncementView = Pick<
+  PlatformAnnouncementItem,
+  'id' | 'title' | 'message' | 'type' | 'buttonLabel' | 'buttonUrl' | 'offer'
+> & { startsAt: string; endsAt: string | null };
+
+export type PublicPlan = Pick<
+  SaaSPlanItem,
+  | 'code'
+  | 'name'
+  | 'description'
+  | 'priceMonthly'
+  | 'priceYearly'
+  | 'currency'
+  | 'maxBranches'
+  | 'maxPlayers'
+  | 'maxCoaches'
+>;
+
+/** For visitors who are not signed in: the plans on sale and the announcements of the landing page. */
+export interface PublicPlatformInfo {
+  plans: PublicPlan[];
+  announcements: AnnouncementView[];
+  /** The offer a registration sent now gets. */
+  offer: (RegistrationOffer & { title: string; endsAt: string }) | null;
+}
 
 export const PlatformAuditLogItemSchema = z.object({
   id: z.string().uuid(),
@@ -284,6 +361,9 @@ export const AcademyApplicationItemSchema = z.object({
   /** The applicant's latest answer to a "more details" request, sent from the e-mailed reply link. */
   applicantReply: z.string().nullable().optional(),
   applicantRepliedAt: z.string().or(z.date()).nullable().optional(),
+  /** The offer that was running when it was sent, given on approval. */
+  offerTitle: z.string().nullable().optional(),
+  offer: RegistrationOfferSchema.nullable().optional(),
   createdAt: z.string().or(z.date()),
   updatedAt: z.string().or(z.date()),
 });

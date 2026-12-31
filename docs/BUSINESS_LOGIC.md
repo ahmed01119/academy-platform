@@ -555,6 +555,18 @@ Whoever creates an account for someone else types (or generates) its first passw
 - **Storage maintenance**: dry-run, then execute purge of expired/revoked refresh tokens. Audit logs are append-only and
   are **retained**; aged operational logs are only counted until a retention policy is decided (K5, open question 13).
 
+### 2.12a Plans, announcements and offers for visitors (owner decision 2026-12-31)
+
+- **Plans:** every active plan shows on the landing page as the platform admin edits it. A plan with price 0 reads "by
+  agreement". A disabled plan is hidden.
+- **Announcements:** written by the platform admins with a start, an optional end and an optional button. Each shows on the
+  landing page, inside the app (to everyone or one kind of user, until dismissed on that device), or both.
+- **Offers:** an announcement can give free months, a percentage off for some months, or both. It must have an end, and only
+  one offer runs at a time.
+- **Who gets it:** the database records the running offer on the academy's application the moment it is sent. Approval gives
+  it, even if the offer has ended or changed since. Free months are a trial ending on the first renewal date; the discount
+  counts from there. Academies the platform creates itself get no offer automatically.
+
 ### 2.13 Notifications, email, audit
 
 - Notifications are per user (optionally per tenant) with `href` deep links; read/unread; mark-all.

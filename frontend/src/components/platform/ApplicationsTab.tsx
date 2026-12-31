@@ -17,7 +17,9 @@ import {
   MapPin,
   Search,
   Filter,
+  Gift,
 } from 'lucide-react';
+import { offerText } from '@/features/announcements/offer-text';
 import type { AcademyApplicationItem, SaaSPlanItem } from '@academy/shared';
 import { AcademyMark } from '@/features/branding/components/AcademyMark';
 import { selectablePlans } from '@/features/platform/plan-options';
@@ -282,6 +284,15 @@ export function ApplicationsTab({
                   </span>
                 </div>
               </div>
+
+              {app.offer && (
+                <p className="flex items-center gap-2 text-xs font-bold text-emerald-600">
+                  <Gift className="h-4 w-4 shrink-0" />
+                  {locale === 'ar' ? 'سجّل في عرض: ' : 'Registered with the offer: '}
+                  {offerText(app.offer, locale === 'ar')}
+                  {app.offerTitle && ` (${app.offerTitle})`}
+                </p>
+              )}
 
               {app.notes && (
                 <div className="p-3 rounded-xl bg-(--bg-surface-subtle) text-xs text-(--text-muted)">

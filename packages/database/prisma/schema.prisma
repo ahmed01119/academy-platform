@@ -1003,6 +1003,9 @@ model TenantSubscription {
   trialEndsAt     DateTime?              @map("trial_ends_at") @db.Timestamptz(3)
   graceEndsAt     DateTime?              @map("grace_ends_at") @db.Timestamptz(3)
   autoRenew       Boolean                @default(true) @map("auto_renew")
+  /// An offer's discount on every month before discountEndsAt.
+  discountPercent Int?                   @map("discount_percent") @db.SmallInt
+  discountEndsAt  DateTime?              @map("discount_ends_at") @db.Timestamptz(3)
   createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1239,43 +1242,56 @@ model SessionCashierClosing {
 
 /// Global system and maintenance announcements broadcast by Super Admin.
 model PlatformAnnouncement {
-  id         String                     @id @default(uuid()) @db.Uuid
-  title      String
-  message    String
-  type       PlatformAnnouncementType   @default(INFO)
-  targetRole PlatformAnnouncementTarget @default(ALL) @map("target_role")
-  isActive   Boolean                    @default(true) @map("is_active")
-  startsAt   DateTime                   @default(now()) @map("starts_at") @db.Timestamptz(3)
-  endsAt     DateTime?                  @map("ends_at") @db.Timestamptz(3)
-  createdAt  DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                   String                     @id @default(uuid()) @db.Uuid
+  title                String
+  message              String
+  type                 PlatformAnnouncementType   @default(INFO)
+  targetRole           PlatformAnnouncementTarget @default(ALL) @map("target_role")
+  isActive             Boolean                    @default(true) @map("is_active")
+  startsAt             DateTime                   @default(now()) @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime?                  @map("ends_at") @db.Timestamptz(3)
+  showOnLanding        Boolean                    @default(false) @map("show_on_landing")
+  showInApp            Boolean                    @default(true) @map("show_in_app")
+  buttonLabel          String?                    @map("button_label")
+  buttonUrl            String?                    @map("button_url")
+  /// An offer for academies that register while the announcement runs (owner decision 2026-12-31).
+  offerFreeMonths      Int?                       @map("offer_free_months") @db.SmallInt
+  offerDiscountPercent Int?                       @map("offer_discount_percent") @db.SmallInt
+  offerDiscountMonths  Int?                       @map("offer_discount_months") @db.SmallInt
+  createdAt            DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("platform_announcements")
 }
 
 /// Public academy applications. Must be approved before a tenant is provisioned.
 model AcademyApplication {
-  id                  String            @id @default(uuid()) @db.Uuid
-  applicantUserId     String            @map("applicant_user_id") @db.Uuid
-  academyName         String            @map("academy_name")
-  academySlug         String            @map("academy_slug")
-  sport               SportCode         @default(FOOTBALL)
-  city                String?
+  id                   String            @id @default(uuid()) @db.Uuid
+  applicantUserId      String            @map("applicant_user_id") @db.Uuid
+  academyName          String            @map("academy_name")
+  academySlug          String            @map("academy_slug")
+  sport                SportCode         @default(FOOTBALL)
+  city                 String?
   /// The colour chosen at registration; it becomes the academy's on approval.
-  brandColor          String?           @map("brand_color")
-  contactPhone        String?           @map("contact_phone")
-  contactEmail        String            @map("contact_email")
-  notes               String?
-  status              ApplicationStatus @default(PENDING_REVIEW)
-  reviewNotes         String?           @map("review_notes")
-  reviewedByUserId    String?           @map("reviewed_by_user_id") @db.Uuid
-  reviewedAt          DateTime?         @map("reviewed_at") @db.Timestamptz(3)
-  provisionedTenantId String?           @map("provisioned_tenant_id") @db.Uuid
+  brandColor           String?           @map("brand_color")
+  contactPhone         String?           @map("contact_phone")
+  contactEmail         String            @map("contact_email")
+  notes                String?
+  status               ApplicationStatus @default(PENDING_REVIEW)
+  reviewNotes          String?           @map("review_notes")
+  reviewedByUserId     String?           @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt           DateTime?         @map("reviewed_at") @db.Timestamptz(3)
+  provisionedTenantId  String?           @map("provisioned_tenant_id") @db.Uuid
   /// The applicant's latest answer to a MORE_INFO_REQUESTED review (written by submit_academy_application_reply).
-  applicantReply      String?           @map("applicant_reply")
-  applicantRepliedAt  DateTime?         @map("applicant_replied_at") @db.Timestamptz(3)
-  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  applicantReply       String?           @map("applicant_reply")
+  applicantRepliedAt   DateTime?         @map("applicant_replied_at") @db.Timestamptz(3)
+  /// The offer running when it was sent (written by trigger academy_applications_offer), given on approval.
+  offerTitle           String?           @map("offer_title")
+  offerFreeMonths      Int?              @map("offer_free_months") @db.SmallInt
+  offerDiscountPercent Int?              @map("offer_discount_percent") @db.SmallInt
+  offerDiscountMonths  Int?              @map("offer_discount_months") @db.SmallInt
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   applicant  User         @relation("AcademyApplicant", fields: [applicantUserId], references: [id], onDelete: Cascade)
   reviewedBy User?        @relation("AcademyApplicationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)

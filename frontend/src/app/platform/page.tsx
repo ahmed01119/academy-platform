@@ -55,6 +55,7 @@ import {
   PlatformAcademiesTab,
   PlatformUsersTab,
   PlatformPlansTab,
+  PlatformAnnouncementsTab,
   PlatformSecurityTab,
   PlatformAuditTab,
   ChangePlanModal,
@@ -71,6 +72,7 @@ const PLATFORM_TABS = [
   'applications',
   'users',
   'plans',
+  'announcements',
   'payouts',
   'storage',
   'governance',
@@ -586,6 +588,8 @@ function PlatformSuperAdminContent() {
           ) : (
             <TabLoadingFallback />
           ))}
+
+        {activeTab === 'announcements' && <PlatformAnnouncementsTab />}
 
         {/* Tab 4: Security Operations & Incidents */}
         {activeTab === 'security' &&

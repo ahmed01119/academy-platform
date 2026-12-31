@@ -34,8 +34,6 @@ import {
   type UpdateSaaSPlanRequest,
   type TenantSubscriptionItem,
   type UpdateTenantSubscriptionRequest,
-  type PlatformAnnouncementItem,
-  type CreatePlatformAnnouncementRequest,
   type ReviewAcademyApplicationRequest,
   type AcademyApplicationItem,
   type StorageMetrics,
@@ -59,6 +57,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { EmailService } from '../email/email.service';
 import { RedisService } from '../redis/redis.service';
 import { PlatformMetricsService } from './platform-metrics.service';
+import { currentMonthlyPrice, runningDiscount } from '../../common/platform-price';
+import { offerOf } from './announcements.service';
 import { ApplicationReplyService } from './application-reply.service';
 
 const PLATFORM_FUNCTION_MESSAGES = {
@@ -1007,7 +1007,7 @@ export class PlatformService {
         include: { plan: true },
       });
 
-      const currentPrice = money(updated.negotiatedPrice ?? updated.plan.priceMonthly);
+      const currentPrice = currentMonthlyPrice(updated);
 
       return {
         id: updated.id,
@@ -1018,6 +1018,8 @@ export class PlatformService {
         status: updated.status as any,
         billingCycle: updated.billingCycle as any,
         negotiatedPrice: moneyOrNull(updated.negotiatedPrice),
+        discountPercent: runningDiscount(updated)?.percent ?? null,
+        discountEndsAt: runningDiscount(updated)?.endsAt.toISOString() ?? null,
         currentPrice,
         currency: updated.currency,
         startDate: updated.startDate.toISOString(),
@@ -1214,73 +1216,6 @@ export class PlatformService {
           timestamp: log.createdAt.toISOString(),
         };
       });
-    });
-  }
-
-  /**
-   * Retrieves active announcements.
-   */
-  async listAnnouncements(actorUserId: string): Promise<PlatformAnnouncementItem[]> {
-    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
-      const announcements = await tx.platformAnnouncement.findMany({
-        orderBy: { createdAt: 'desc' },
-      });
-
-      return announcements.map((a) => ({
-        id: a.id,
-        title: a.title,
-        message: a.message,
-        type: a.type as any,
-        targetRole: a.targetRole as any,
-        isActive: a.isActive,
-        startsAt: a.startsAt.toISOString(),
-        endsAt: a.endsAt ? a.endsAt.toISOString() : null,
-        createdAt: a.createdAt.toISOString(),
-      }));
-    });
-  }
-
-  /**
-   * Creates a platform-wide announcement.
-   */
-  async createAnnouncement(
-    actorUserId: string,
-    dto: CreatePlatformAnnouncementRequest,
-  ): Promise<PlatformAnnouncementItem> {
-    return this.prisma.withPlatformAdminTransaction({ actorUserId }, async (tx) => {
-      const announcement = await tx.platformAnnouncement.create({
-        data: {
-          title: dto.title,
-          message: dto.message,
-          type: dto.type as any,
-          targetRole: dto.targetRole as any,
-          isActive: dto.isActive,
-          endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
-        },
-      });
-
-      await this.auditService.logEvent(
-        {
-          actorUserId,
-          action: 'PLATFORM_ANNOUNCEMENT_CREATE',
-          resourceType: 'PlatformAnnouncement',
-          resourceId: announcement.id,
-          metadata: { title: dto.title },
-        },
-        tx,
-      );
-
-      return {
-        id: announcement.id,
-        title: announcement.title,
-        message: announcement.message,
-        type: announcement.type as any,
-        targetRole: announcement.targetRole as any,
-        isActive: announcement.isActive,
-        startsAt: announcement.startsAt.toISOString(),
-        endsAt: announcement.endsAt ? announcement.endsAt.toISOString() : null,
-        createdAt: announcement.createdAt.toISOString(),
-      };
     });
   }
 
@@ -1687,6 +1622,8 @@ export class PlatformService {
         reviewedAt: app.reviewedAt?.toISOString() ?? null,
         provisionedTenantId: app.provisionedTenantId,
         logoUrl: app.logo ? academyLogoPath(app.logo.id) : null,
+        offerTitle: app.offerTitle,
+        offer: offerOf(app),
         applicantReply: app.applicantReply,
         applicantRepliedAt: app.applicantRepliedAt?.toISOString() ?? null,
         createdAt: app.createdAt.toISOString(),

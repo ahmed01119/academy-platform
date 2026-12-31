@@ -1,4 +1,5 @@
 import { money } from '../../common/money';
+import { currentMonthlyPrice } from '../../common/platform-price';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { HealthService } from '../health/health.service';
@@ -93,10 +94,7 @@ export class PlatformMetricsService {
 
         // Calculate Monthly Recurring Revenue (MRR) based on active subscription prices
         const mrr = money(
-          activeSubs.reduce(
-            (acc: number, sub) => acc + money(sub.negotiatedPrice ?? sub.plan.priceMonthly),
-            0,
-          ),
+          activeSubs.reduce((acc: number, sub) => acc + currentMonthlyPrice(sub), 0),
         );
 
         return {

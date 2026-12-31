@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { InAppAnnouncements } from '@/features/announcements/components/InAppAnnouncements';
 import { usePathname } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -155,6 +156,7 @@ export function AppShellFrame({ children }: { children: React.ReactNode }) {
                 : 'contents'
             }
           >
+            {showFrame && <InAppAnnouncements />}
             {children}
           </div>
         </div>

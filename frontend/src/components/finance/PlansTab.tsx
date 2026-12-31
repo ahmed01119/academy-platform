@@ -55,6 +55,13 @@ export function PlansTab({ tenantSub, plans, onOpenCreatePlan }: PlansTabProps) 
               <span className="text-xl font-black text-[var(--accent-primary)]">
                 {tenantSub.currentPrice.toLocaleString()} {tenantSub.currency || `${currencyLabel}`}
               </span>
+              {tenantSub.discountPercent && tenantSub.discountEndsAt && (
+                <span className="block text-xs font-bold text-emerald-600">
+                  {isAr
+                    ? `بعد خصم ${tenantSub.discountPercent}% لحد ${tenantSub.discountEndsAt.slice(0, 10)}`
+                    : `${tenantSub.discountPercent}% off until ${tenantSub.discountEndsAt.slice(0, 10)}`}
+                </span>
+              )}
             </div>
           </div>
 

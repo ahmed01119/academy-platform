@@ -9,16 +9,19 @@ import { HealthModule } from '../health/health.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ApplicationReplyController } from './application-reply.controller';
 import { ApplicationReplyService } from './application-reply.service';
+import { AnnouncementsController } from './announcements.controller';
+import { AnnouncementsService } from './announcements.service';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [DatabaseModule, AuditModule, HealthModule, NotificationsModule, AuthModule],
-  controllers: [PlatformController, ApplicationReplyController],
+  controllers: [PlatformController, ApplicationReplyController, AnnouncementsController],
   providers: [
     PlatformService,
     PlatformMetricsService,
     PlatformDashboardService,
     ApplicationReplyService,
+    AnnouncementsService,
   ],
   exports: [PlatformService, PlatformMetricsService],
 })

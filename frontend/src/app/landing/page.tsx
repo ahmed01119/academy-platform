@@ -30,6 +30,9 @@ import {
   Zap,
   UserPlus,
 } from 'lucide-react';
+import { AnnouncementBanner } from '@/features/announcements/components/AnnouncementBanner';
+import { usePlatformInfo } from '@/features/announcements/usePlatformInfo';
+import { PlansSection } from '@/features/landing/components/PlansSection';
 import { PlayerJoinRequestModal } from '@/features/landing/components/PlayerJoinRequestModal';
 
 /**
@@ -61,6 +64,7 @@ export default function HomePage() {
   }, [showLanding]);
 
   const { t, locale, isRtl } = useLocale();
+  const platformInfo = usePlatformInfo();
   const [activePreviewTab, setActivePreviewTab] = useState<
     'attendance' | 'evaluations' | 'portals' | 'finance'
   >('attendance');
@@ -111,6 +115,18 @@ export default function HomePage() {
       <Navbar />
 
       <main className="flex-1 animate-fade-in">
+        {/* The platform's announcements and offers (owner decision 2026-12-31) */}
+        {platformInfo && platformInfo.announcements.length > 0 && (
+          <section
+            aria-label={locale === 'ar' ? 'إعلانات' : 'Announcements'}
+            className="mx-auto max-w-5xl space-y-3 px-4 pt-6 sm:px-6"
+          >
+            {platformInfo.announcements.map((item) => (
+              <AnnouncementBanner key={item.id} item={item} isAr={locale === 'ar'} />
+            ))}
+          </section>
+        )}
+
         {/* Hero Section */}
         <section className="relative overflow-hidden pt-12 pb-20 sm:pt-20 sm:pb-28 border-b border-(--border-subtle)">
           {/* Ambient Glowing Spheres */}
@@ -651,6 +667,8 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {platformInfo && <PlansSection info={platformInfo} isAr={locale === 'ar'} />}
 
         {/* Unified Academy Registration CTA Section */}
         <section

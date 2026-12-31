@@ -21,6 +21,7 @@ import {
   ClipboardCheck,
   Zap,
   HandCoins,
+  Megaphone,
   GitBranch,
   Settings,
   ChevronLeft,
@@ -196,6 +197,12 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
         label: locale === 'ar' ? 'باقات الاشتراك (SaaS)' : 'SaaS Plans',
         icon: Layers,
         id: 'sidebar-nav-platform-plans',
+      },
+      {
+        href: '/platform?tab=announcements',
+        label: locale === 'ar' ? 'الإعلانات والعروض' : 'Announcements & Offers',
+        icon: Megaphone,
+        id: 'sidebar-nav-platform-announcements',
       },
       {
         href: '/platform?tab=payouts',

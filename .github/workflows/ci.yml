@@ -134,6 +134,7 @@ jobs:
           -f packages/database/tests/expenses-and-staff-accounts.sql
           -f packages/database/tests/saas-plan-codes.sql
           -f packages/database/tests/platform-create-academy.sql
+          -f packages/database/tests/announcements-and-offers.sql
           -f packages/database/tests/academy-logos.sql
           -f packages/database/tests/rls-performance-boundaries.sql
 

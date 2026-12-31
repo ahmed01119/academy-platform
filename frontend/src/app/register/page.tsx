@@ -42,7 +42,10 @@ import {
   Clock,
   Home,
   LogIn,
+  Gift,
 } from 'lucide-react';
+import { offerText } from '@/features/announcements/offer-text';
+import { usePlatformInfo } from '@/features/announcements/usePlatformInfo';
 
 // Every sport the platform supports (one list for the whole product: @academy/shared SPORT_CODES).
 const SPORTS_OPTIONS = SPORT_CODES.map((code) => ({
@@ -56,6 +59,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const { user, register } = useAuth();
   const { locale } = useLocale();
+  const offer = usePlatformInfo()?.offer;
 
   const [academyName, setAcademyName] = useState('');
   const [logo, setLogo] = useState<string | null>(null);
@@ -300,6 +304,17 @@ export default function RegisterPage() {
                       : 'Manage branches, coaches, players, and attendance with multi-tenant data isolation'}
                   </p>
                 </div>
+
+                {offer && (
+                  <p
+                    data-testid="register-offer"
+                    className="mb-6 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 p-3 text-center text-xs font-bold text-white"
+                  >
+                    <Gift className="h-4 w-4 shrink-0" />
+                    {offerText(offer, locale === 'ar')}
+                    {locale === 'ar' ? ': هيتطبق على أكاديميتك.' : ': it applies to your academy.'}
+                  </p>
+                )}
 
                 {/* Error Message */}
                 {error && (

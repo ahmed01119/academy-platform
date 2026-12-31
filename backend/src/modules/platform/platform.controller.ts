@@ -27,6 +27,7 @@ import {
   type CreateSaaSPlanRequest,
   UpdateTenantSubscriptionRequestSchema,
   CreatePlatformAnnouncementRequestSchema,
+  UpdatePlatformAnnouncementRequestSchema,
   ReviewAcademyApplicationRequestSchema,
   ExecuteStorageMaintenanceRequestSchema,
   InvitePlatformSuperAdminRequestSchema,
@@ -40,7 +41,6 @@ import {
   EraseUserRequestSchema,
   type UpdateSaaSPlanRequest,
   type UpdateTenantSubscriptionRequest,
-  type CreatePlatformAnnouncementRequest,
   type ReviewAcademyApplicationRequest,
   type ExecuteStorageMaintenanceRequest,
   type InvitePlatformSuperAdminRequest,
@@ -48,6 +48,7 @@ import {
   type PlatformInviteUserRequest,
   type ApplicationStatus,
 } from '@academy/shared';
+import { AnnouncementsService } from './announcements.service';
 import { PlatformOwnerGuard } from '../auth/guards/platform-owner.guard';
 
 @Controller('platform')
@@ -55,6 +56,7 @@ import { PlatformOwnerGuard } from '../auth/guards/platform-owner.guard';
 export class PlatformController {
   constructor(
     @Inject(PlatformService) private readonly platformService: PlatformService,
+    @Inject(AnnouncementsService) private readonly announcements: AnnouncementsService,
     @Inject(PlatformDashboardService) private readonly dashboardService: PlatformDashboardService,
   ) {}
 
@@ -208,14 +210,28 @@ export class PlatformController {
 
   @Get('announcements')
   async listAnnouncements(@CurrentUser('id') actorUserId: string) {
-    return this.platformService.listAnnouncements(actorUserId);
+    return this.announcements.list(actorUserId);
   }
 
   @Post('announcements')
   async createAnnouncement(@CurrentUser('id') actorUserId: string, @Body() body: unknown) {
-    const dto: CreatePlatformAnnouncementRequest =
-      CreatePlatformAnnouncementRequestSchema.parse(body);
-    return this.platformService.createAnnouncement(actorUserId, dto);
+    return this.announcements.create(
+      actorUserId,
+      CreatePlatformAnnouncementRequestSchema.parse(body),
+    );
+  }
+
+  @Patch('announcements/:id')
+  async updateAnnouncement(
+    @CurrentUser('id') actorUserId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.announcements.update(
+      actorUserId,
+      UuidParamSchema.parse(id),
+      UpdatePlatformAnnouncementRequestSchema.parse(body),
+    );
   }
 
   @Get('audit-logs')

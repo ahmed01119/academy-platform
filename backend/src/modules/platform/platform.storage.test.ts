@@ -1,3 +1,4 @@
+import type { AnnouncementsService } from './announcements.service';
 import { describe, expect, it, vi } from 'vitest';
 import { PlatformController } from './platform.controller';
 import type { PlatformDashboardService } from './platform-dashboard.service';
@@ -35,6 +36,7 @@ describe('Platform Storage Routes & Contract Verification', () => {
 
     const controller = new PlatformController(
       mockPlatformService,
+      {} as unknown as AnnouncementsService,
       {} as unknown as PlatformDashboardService,
     );
 
