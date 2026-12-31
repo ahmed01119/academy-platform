@@ -1868,6 +1868,18 @@ page measures table sizes on every visit; the numbers come from one computer, no
   players with formulas, dates and numeric phones, the same sheet twice, an old .xls, and the three limits.
 - **Limits:** the first sheet only; .xls must be saved as .xlsx; only the first 100 groups of a branch are matched by name.
 
+## 9zze. A new hosting account with an empty database (owner decision 2026-12-31)
+
+- **Decision:** the owner moves to a new, free Railway account and starts today with an empty database, without waiting for
+  Neon. The old data stays in the old Neon project and is not merged.
+- **Setup:** `node scripts/setup-empty-database.js` reads `.env.railway` (ignored by git), creates the restricted role, applies
+  the migrations and the platform owner, and writes the variables of both services to `.env.railway.ready`. It refuses a
+  database that has users.
+- **Free account:** three services only, so no Redis (`ALLOW_IN_MEMORY_RATE_LIMIT=true`; one API instance, and
+  `/v1/health/ready` answers 503 without Redis: use `/v1/health` for health checks). Usage stops when the monthly credit ends.
+- **Verified:** on an empty local database: 58 migrations, API in production mode with the restricted role, sign-in with a
+  forced password change. Not yet run on Railway.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
