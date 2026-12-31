@@ -24,6 +24,7 @@ import {
   ApiError,
 } from '../api/client';
 import { offlineEngine } from '../utils/offline-engine';
+import { forgetRosterCopies } from '../features/attendance/offline-quick';
 import { forgetPushDevice } from '@/features/notifications/push';
 import { clearAuthContext, keepIfSame, readAuthContext, saveAuthContext } from './auth-cache';
 
@@ -91,6 +92,12 @@ function getInitialStoredSession(): {
   } catch {
     return { hasSession: false, cachedUser: null };
   }
+}
+
+/** The session ended: what this device knew of the account, the players' list for offline attendance included. */
+function forgetAccountOnDevice(): void {
+  clearAuthContext();
+  forgetRosterCopies();
 }
 
 interface AuthSyncPayload {
@@ -221,7 +228,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // Ignore
         }
-        clearAuthContext();
+        forgetAccountOnDevice();
       }
       if (err instanceof ApiError && err.statusCode !== 401) {
         setError(err.message);
@@ -271,7 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           } catch {
             // Ignore
           }
-          clearAuthContext();
+          forgetAccountOnDevice();
         }
         void offlineEngine.purgeAll().catch(() => undefined);
       } else if (payload.type === 'LOGIN' || payload.type === 'TENANT_SWITCH') {
@@ -314,7 +321,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setMemberships([]);
         setActiveTenantIdHeader(null);
         setAuthState('UNAUTHENTICATED');
-        clearAuthContext();
+        forgetAccountOnDevice();
       }
     });
 
@@ -391,7 +398,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore storage access errors
       }
-      clearAuthContext();
+      forgetAccountOnDevice();
     }
     offlineEngine.purgeAll().catch(() => undefined);
     broadcastAuthSync({ type: 'LOGOUT', timestamp: Date.now() });

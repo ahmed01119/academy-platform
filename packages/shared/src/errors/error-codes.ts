@@ -32,6 +32,8 @@ export const ErrorCode = {
   ATTENDANCE_NOT_OPEN_YET: 'ATTENDANCE_NOT_OPEN_YET',
   /** The session ended: attendance is closed for good (corrections only). */
   ATTENDANCE_CLOSED: 'ATTENDANCE_CLOSED',
+  /** Attendance finished without a connection reached the API too late (2026-12-31). */
+  OFFLINE_ATTENDANCE_TOO_LATE: 'OFFLINE_ATTENDANCE_TOO_LATE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   UserPlus,
   Users,
+  WifiOff,
   XCircle,
   Zap,
 } from 'lucide-react';
@@ -40,6 +41,20 @@ import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlaye
 import { SubscriptionFeeFields } from '@/features/attendance/components/SubscriptionFeeFields';
 import { PlayerCharges } from '@/features/finance/components/PlayerCharges';
 import { RecordExpenseModal } from '@/features/finance/components/RecordExpenseModal';
+import { WaitingAttendance } from '@/features/attendance/components/WaitingAttendance';
+import {
+  addWaiting,
+  isConnectionProblem,
+  isToSend,
+  loadRosterCopy,
+  readWaiting,
+  removeWaiting,
+  saveRosterCopy,
+  sendWaiting,
+  WAITING_CHANGED,
+  withWaiting,
+  type WaitingSheet,
+} from '@/features/attendance/offline-quick';
 import { QuickPaymentRow } from '@/features/attendance/components/QuickPaymentRow';
 import { QrCameraScanner } from '@/features/attendance/components/QrCameraScanner';
 import {
@@ -120,7 +135,8 @@ const STATUS_BUTTONS: Array<{
  * new players registered on the spot; "finish" saves one session with a section per group (2026-12-29) and records a
  * group's unmarked members absent. Another session can then be started on the same page (2026-12-30). The owner and the
  * admins may also type what a player pays, never required; finishing records what is still typed. Marks stay on the device until then, so leaving to the player form and
- * coming back keeps them, and the list reloads when the screen is shown again.
+ * coming back keeps them, and the list reloads when the screen is shown again. Without a connection (2026-12-31) the
+ * last list on the device is used, and a finished attendance waits on it until it can be sent.
  */
 export default function QuickBranchAttendancePage() {
   const { user, activeTenant, isLoading } = useAuth();
@@ -182,12 +198,23 @@ export default function QuickBranchAttendancePage() {
   }, []);
 
   const tenantId = activeTenant?.tenantId ?? '';
+  const userId = user?.id ?? '';
+  const owner = useMemo(() => ({ tenantId, userId }), [tenantId, userId]);
+  /** The last request did not reach the platform: the list is the one on the device. */
+  const [isOffline, setIsOffline] = useState(false);
+  /** When the list on the device was last updated, while it is the one on screen. */
+  const [copyFrom, setCopyFrom] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<WaitingSheet[]>([]);
+  const [isSending, setIsSending] = useState(false);
+  const isLoadingList = useRef(false);
+  const hasList = useRef(false);
   const storageKey = roster ? draftKey(tenantId, roster.date) : null;
 
   const load = useCallback(
     async (opts: { keepDraft?: boolean } = {}) => {
-      try {
-        const res = await apiClient.attendance.quickRoster();
+      const show = (list: QuickRosterResponse) => {
+        const res = withWaiting(list, readWaiting(owner));
+        hasList.current = true;
         setRoster(res);
         setLoadError(null);
         const key = draftKey(tenantId, res.date);
@@ -195,18 +222,80 @@ export default function QuickBranchAttendancePage() {
           const saved = opts.keepDraft ? prev : loadDraft(key);
           return mergeDraft((saved?.newSession ? asNewSession(res) : res).players, saved);
         });
+      };
+      isLoadingList.current = true;
+      try {
+        // What waits goes first, so the list that comes back already counts it.
+        if (readWaiting(owner).some(isToSend)) await sendWaiting(owner);
+        const res = await apiClient.attendance.quickRoster();
+        saveRosterCopy(owner, res);
+        setIsOffline(false);
+        setCopyFrom(null);
+        show(res);
+        // The page itself is kept too, so it opens without a connection.
+        navigator.serviceWorker?.controller?.postMessage({ type: 'KEEP_OFFLINE_PAGE' });
       } catch (err) {
+        if (isConnectionProblem(err)) {
+          setIsOffline(true);
+          // The list on screen is at least as new as the copy.
+          if (hasList.current) return;
+          const copy = loadRosterCopy(owner);
+          if (copy) {
+            setCopyFrom(copy.savedAt);
+            show(copy.roster);
+            return;
+          }
+        }
         setLoadError(
-          getErrorMessage(err, isAr ? 'تعذر تحميل اللاعيبة' : 'Could not load the players'),
+          getErrorMessage(
+            err,
+            isAr
+              ? 'مفيش نت، ومفيش قايمة محفوظة على الجهاز لسه. افتح الصفحة مرة والنت شغال.'
+              : 'You are offline and no list is kept on this device yet. Open this page once while online.',
+          ),
         );
+      } finally {
+        isLoadingList.current = false;
       }
     },
-    [tenantId, isAr],
+    [tenantId, owner, isAr],
   );
 
   useEffect(() => {
     if (user && activeTenant) void load();
   }, [user, activeTenant, load]);
+
+  // What waits on the device changes here, and wherever in the app it is sent from.
+  useEffect(() => {
+    let toSend = readWaiting(owner).filter(isToSend).length;
+    const refresh = () => {
+      const list = readWaiting(owner);
+      const left = list.filter(isToSend).length;
+      setWaiting(list);
+      if (left < toSend && !isLoadingList.current) void load({ keepDraft: true });
+      toSend = left;
+    };
+    refresh();
+    const onOffline = () => setIsOffline(true);
+    const onOnline = () => void load({ keepDraft: true });
+    window.addEventListener(WAITING_CHANGED, refresh);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener(WAITING_CHANGED, refresh);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [owner, load]);
+
+  // The platform may come back without the device noticing (its own connection never dropped).
+  useEffect(() => {
+    if (!isOffline) return;
+    const timer = window.setInterval(() => {
+      if (navigator.onLine && !isLoadingList.current) void load({ keepDraft: true });
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [isOffline, load]);
 
   // A player registered from the full form (another page or tab) shows up when the coach comes back.
   useEffect(() => {
@@ -398,8 +487,13 @@ export default function QuickBranchAttendancePage() {
         ok: true,
       });
     } catch (err) {
+      if (isConnectionProblem(err)) setIsOffline(true);
       setLastScan({
-        name: getErrorMessage(err, isAr ? 'كارت مش معروف' : 'Unknown card'),
+        name: isConnectionProblem(err)
+          ? isAr
+            ? 'مسح الكروت محتاج نت: حضّر من القايمة'
+            : 'Scanning needs a connection: mark on the list'
+          : getErrorMessage(err, isAr ? 'كارت مش معروف' : 'Unknown card'),
         status: '',
         ok: false,
       });
@@ -409,20 +503,26 @@ export default function QuickBranchAttendancePage() {
   const owedBy = (playerId: string) =>
     payableBy(players.find((p) => p.id === playerId)?.money, roster?.unifiedFee);
 
-  /** Records one player's payment; throws when it was not recorded (the amount stays typed). */
-  const recordPayment = async (playerId: string, amount: number, method: PaymentMethod) => {
+  /** Where a payment goes and its key, which a retry of the same payment keeps. */
+  const paymentTarget = (playerId: string, amount: number, method: PaymentMethod) => {
     const player = players.find((p) => p.id === playerId);
-    if (!player) return;
-    const groupId = groupForPlayer(player, groups, draft);
+    const groupId = player ? groupForPlayer(player, groups, draft) : null;
     const branchId = groups.find((g) => g.id === groupId)?.branchId;
     // Paid after his session was finished: counted in that session. Otherwise it joins the session on finish.
-    const sessionId = player.today?.locked ? player.today.sessionId : undefined;
+    const sessionId = player?.today?.locked ? player.today.sessionId || undefined : undefined;
     const attempt = saveAttempt(
       paymentAttempts.current.get(playerId),
       JSON.stringify([amount, method, branchId]),
       () => crypto.randomUUID(),
     );
     paymentAttempts.current.set(playerId, attempt);
+    return { branchId, sessionId, key: attempt.key };
+  };
+
+  /** Records one player's payment; throws when it was not recorded (the amount stays typed). */
+  const recordPayment = async (playerId: string, amount: number, method: PaymentMethod) => {
+    if (!players.some((p) => p.id === playerId)) return;
+    const { branchId, sessionId, key } = paymentTarget(playerId, amount, method);
     setSavingPayments((prev) => new Set(prev).add(playerId));
     try {
       const res = await apiClient.attendance.quickPayment({
@@ -431,7 +531,7 @@ export default function QuickBranchAttendancePage() {
         paymentMethod: method,
         branchId,
         sessionId,
-        idempotencyKey: attempt.key,
+        idempotencyKey: key,
       });
       paymentAttempts.current.delete(playerId);
       setPayments(({ [playerId]: _recorded, ...rest }) => rest);
@@ -458,6 +558,15 @@ export default function QuickBranchAttendancePage() {
           : `${typed.amount.toLocaleString()} ${currencyLabel} recorded from ${name}`,
       );
     } catch (err) {
+      if (isConnectionProblem(err)) {
+        setIsOffline(true);
+        toast.error(
+          isAr
+            ? 'مفيش نت: سيب المبلغ مكتوب وهيتسجل مع إنهاء التحضير'
+            : 'You are offline: leave the amount typed, it is recorded when you finish',
+        );
+        return;
+      }
       toast.error(
         getErrorMessage(err, isAr ? 'تعذر تسجيل المبلغ' : 'Could not record the payment'),
       );
@@ -466,22 +575,24 @@ export default function QuickBranchAttendancePage() {
     }
   };
 
-  /** Records every amount still typed, a few at a time. Returns the names of the players whose payment failed. */
-  const recordTypedPayments = async (): Promise<string[]> => {
+  /** Records every amount still typed, a few at a time. Returns those not recorded, and whether the connection failed. */
+  const recordTypedPayments = async () => {
     const queue = [...pendingPayments(payments, owedBy).ready];
-    const failed: string[] = [];
+    const failed: typeof queue = [];
+    let connectionLost = false;
     const worker = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const { playerId, amount, method } = next;
         try {
           await recordPayment(playerId, amount, method);
-        } catch {
-          failed.push(players.find((p) => p.id === playerId)?.name ?? '');
+        } catch (err) {
+          failed.push(next);
+          connectionLost ||= isConnectionProblem(err);
         }
       }
     };
     await Promise.all([worker(), worker(), worker()]);
-    return failed;
+    return { failed, connectionLost };
   };
 
   const startNewSession = () => {
@@ -508,25 +619,114 @@ export default function QuickBranchAttendancePage() {
     setDraft(mergeDraft(loaded?.players ?? [], null));
   };
 
+  /** Keeps the finished attendance on the device, with the payments still to record; it is sent by itself later. */
+  const finishOffline = (
+    attempt: SaveAttempt,
+    unrecorded: ReturnType<typeof pendingPayments>['ready'],
+  ) => {
+    if (!roster || !loaded) return;
+    const sheet: WaitingSheet = {
+      sheetId: attempt.key,
+      date: roster.date,
+      takenAt: new Date().toISOString(),
+      ...(isNewSession ? { newSession: true } : {}),
+      marks: plan.marks,
+      payments: unrecorded.map((p) => ({ ...p, ...paymentTarget(p.playerId, p.amount, p.method) })),
+    };
+    setIsOffline(true);
+    if (!addWaiting(owner, sheet)) {
+      toast.error(
+        isAr
+          ? 'مفيش نت، والجهاز مش قادر يحفظ التحضير. سيب الصفحة مفتوحة وجرّب تاني.'
+          : 'You are offline and this device cannot keep the attendance. Leave the page open and try again.',
+      );
+      return;
+    }
+    for (const p of unrecorded) paymentAttempts.current.delete(p.playerId);
+    if (storageKey) clearDraft(storageKey);
+    const seen = withWaiting(loaded, [sheet]);
+    setRoster(seen);
+    setPayments({});
+    setDraft(mergeDraft(seen.players, null));
+    setIsConfirmOpen(false);
+    document.querySelector('[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' });
+    toast.success(
+      isAr
+        ? 'مفيش نت: التحضير اتحفظ على الجهاز وهيتبعت لوحده'
+        : 'You are offline: the attendance is kept on this device and sent by itself',
+    );
+  };
+
+  const sendNow = async () => {
+    setIsSending(true);
+    await load({ keepDraft: true });
+    setIsSending(false);
+  };
+
+  /** Puts a refused attendance back on the list, to fix it and finish it again. */
+  const restoreWaiting = (sheet: WaitingSheet) => {
+    setDraft((prev) =>
+      mergeDraft(players, {
+        ...prev,
+        marks: {
+          ...prev.marks,
+          ...Object.fromEntries(sheet.marks.map((m) => [m.playerId, m.status])),
+        },
+        groups: {
+          ...prev.groups,
+          ...Object.fromEntries(sheet.marks.map((m) => [m.playerId, m.groupId])),
+        },
+        ...(sheet.newSession ? { newSession: true } : {}),
+      }),
+    );
+    removeWaiting(owner, sheet.sheetId);
+  };
+
+  const discardWaiting = async (sheet: WaitingSheet) => {
+    if (
+      sheet.problem &&
+      !(await confirm({
+        title: isAr ? 'مسح التحضير ده؟' : 'Delete this attendance?',
+        message: isAr
+          ? 'ماتحفظش على المنصة، ولو مسحته من الجهاز مش هيرجع.'
+          : 'It was not saved on the platform; once deleted here it cannot be recovered.',
+        confirmText: isAr ? 'امسحه' : 'Delete',
+        cancelText: isAr ? 'رجوع' : 'Back',
+        isDestructive: true,
+      }))
+    )
+      return;
+    removeWaiting(owner, sheet.sheetId);
+  };
+
   const finish = async () => {
     if (!roster) return;
     setFinishing(true);
+    const attempt = saveAttempt(draft.finish, JSON.stringify([isNewSession, plan.marks]), () =>
+      crypto.randomUUID(),
+    );
     try {
+      if (!navigator.onLine) {
+        finishOffline(attempt, pendingPayments(payments, owedBy).ready);
+        return;
+      }
       // First the money: a payment that fails stops here, so no session is closed without what was collected in it.
-      const failed = await recordTypedPayments();
+      const { failed, connectionLost } = await recordTypedPayments();
+      if (connectionLost) {
+        finishOffline(attempt, failed);
+        return;
+      }
       if (failed.length > 0) {
+        const names = failed.map((f) => players.find((p) => p.id === f.playerId)?.name ?? '');
         toast.error(
           isAr
-            ? `الحصة لسه متحفظتش: تعذر تسجيل المبلغ من ${failed.join('، ')}. جرّب تاني أو امسح المبلغ.`
-            : `The session is not saved yet: could not record the payment from ${failed.join(', ')}. Try again or clear the amount.`,
+            ? `الحصة لسه متحفظتش: تعذر تسجيل المبلغ من ${names.join('، ')}. جرّب تاني أو امسح المبلغ.`
+            : `The session is not saved yet: could not record the payment from ${names.join(', ')}. Try again or clear the amount.`,
         );
         setIsConfirmOpen(false);
         void load({ keepDraft: true });
         return;
       }
-      const attempt = saveAttempt(draft.finish, JSON.stringify([isNewSession, plan.marks]), () =>
-        crypto.randomUUID(),
-      );
       setDraft((prev) => ({ ...prev, finish: attempt }));
       const res = await apiClient.attendance.quickFinish({
         date: roster.date,
@@ -543,6 +743,11 @@ export default function QuickBranchAttendancePage() {
       toast.success(isAr ? 'اتحفظ التحضير في حصة واحدة' : 'Attendance saved in one session');
       void load({ keepDraft: false });
     } catch (err) {
+      // Whether it was saved is not known: sending it again with the same key never saves it twice.
+      if (isConnectionProblem(err)) {
+        finishOffline(attempt, []);
+        return;
+      }
       toast.error(
         getErrorMessage(err, isAr ? 'تعذر حفظ التحضير' : 'Could not save the attendance'),
       );
@@ -614,8 +819,9 @@ export default function QuickBranchAttendancePage() {
                 <button
                   type="button"
                   id="btn-quick-expense"
+                  disabled={isOffline}
                   onClick={() => setIsExpenseOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary) cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary) cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Receipt className="h-4 w-4" />
                   {isAr ? 'مصروف' : 'Expense'}
@@ -624,18 +830,55 @@ export default function QuickBranchAttendancePage() {
               <button
                 type="button"
                 id="btn-quick-add-player"
+                disabled={isOffline}
                 onClick={() => {
                   setNewPlayerFee(defaultFee(roster.unifiedFee));
                   setIsNewPlayerFeeOpen(false);
                   setIsAddOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <UserPlus className="h-4 w-4" />
                 {isAr ? 'لاعب جديد' : 'New player'}
               </button>
             </div>
           }
+        />
+
+        {isOffline && (
+          <p
+            role="status"
+            data-testid="quick-offline"
+            className="flex items-center gap-2 rounded-2xl border border-(--border-app) bg-(--bg-surface) p-3 text-xs font-semibold text-(--text-main)"
+          >
+            <WifiOff className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+            <span>
+              {isAr
+                ? 'مفيش نت. حضّر عادي وانهي، وهيتبعت لوحده. الكروت واللاعب الجديد والمصروفات محتاجين نت.'
+                : 'You are offline. Mark and finish as usual, it is sent later. Cards, new players and expenses need a connection.'}
+              {copyFrom && (
+                <span className="block font-normal text-(--text-muted)">
+                  {isAr ? 'القايمة من ' : 'List from '}
+                  {new Date(copyFrom).toLocaleString(isAr ? 'ar-EG' : 'en-GB', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </span>
+              )}
+            </span>
+          </p>
+        )}
+
+        <WaitingAttendance
+          sheets={waiting}
+          date={roster.date}
+          nameOf={(id) => players.find((p) => p.id === id)?.name ?? '—'}
+          isAr={isAr}
+          currencyLabel={currencyLabel}
+          isSending={isSending}
+          onSend={() => void sendNow()}
+          onRestore={restoreWaiting}
+          onRemove={(sheet) => void discardWaiting(sheet)}
         />
 
         {isNewSession && (
@@ -756,7 +999,7 @@ export default function QuickBranchAttendancePage() {
                   : 'Open camera'}
             </button>
           </div>
-          {isScanOpen && (
+          {isScanOpen && !isOffline && (
             <div className="mx-auto w-full max-w-md">
               <QrCameraScanner locale={locale} onCode={(code) => void onScan(code)} />
             </div>
@@ -903,6 +1146,7 @@ export default function QuickBranchAttendancePage() {
               const groupId = groupForPlayer(p, groups, draft);
               const needsGroup = Boolean(status) && !groupId;
               const locked = Boolean(p.today?.locked);
+              const isWaiting = locked && !p.today!.sessionId;
               const groupClosed =
                 !locked &&
                 Boolean(status) &&
@@ -980,39 +1224,45 @@ export default function QuickBranchAttendancePage() {
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-(--bg-surface-subtle) px-2.5 py-2 text-[11px]">
                       <span className="inline-flex items-center gap-1 font-semibold text-(--text-muted)">
                         <Lock className="h-3.5 w-3.5" />
-                        {locked
+                        {isWaiting
                           ? isAr
-                            ? 'حصته اتقفلت'
-                            : 'His session is closed'
-                          : isAr
-                            ? 'حصة المجموعة دي اتقفلت النهارده'
-                            : "This group's session is closed today"}
+                            ? 'محفوظ على الجهاز، مستني النت'
+                            : 'Kept on this device, waiting to be sent'
+                          : locked
+                            ? isAr
+                              ? 'حصته اتقفلت'
+                              : 'His session is closed'
+                            : isAr
+                              ? 'حصة المجموعة دي اتقفلت النهارده'
+                              : "This group's session is closed today"}
                       </span>
-                      <button
-                        type="button"
-                        data-testid={`request-change-${p.id}`}
-                        onClick={() => {
-                          const sessionId = locked
-                            ? p.today!.sessionId
-                            : groups.find((g) => g.id === groupId)?.closedSessionId;
-                          if (!sessionId) return;
-                          setRequesting({
-                            sessionId,
-                            playerId: p.id,
-                            playerName: p.name,
-                            status: locked ? p.today!.status : 'UNMARKED',
-                          });
-                        }}
-                        className="rounded-lg border border-(--accent-primary) px-2.5 py-1 font-bold text-(--accent-primary)"
-                      >
-                        {roster.canCorrectDirectly
-                          ? isAr
-                            ? 'تعديل'
-                            : 'Change'
-                          : isAr
-                            ? 'طلب تعديل'
-                            : 'Request change'}
-                      </button>
+                      {!isWaiting && (
+                        <button
+                          type="button"
+                          data-testid={`request-change-${p.id}`}
+                          onClick={() => {
+                            const sessionId = locked
+                              ? p.today!.sessionId
+                              : groups.find((g) => g.id === groupId)?.closedSessionId;
+                            if (!sessionId) return;
+                            setRequesting({
+                              sessionId,
+                              playerId: p.id,
+                              playerName: p.name,
+                              status: locked ? p.today!.status : 'UNMARKED',
+                            });
+                          }}
+                          className="rounded-lg border border-(--accent-primary) px-2.5 py-1 font-bold text-(--accent-primary)"
+                        >
+                          {roster.canCorrectDirectly
+                            ? isAr
+                              ? 'تعديل'
+                              : 'Change'
+                            : isAr
+                              ? 'طلب تعديل'
+                              : 'Request change'}
+                        </button>
+                      )}
                     </div>
                   )}
 

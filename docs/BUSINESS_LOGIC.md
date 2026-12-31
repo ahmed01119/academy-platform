@@ -423,6 +423,17 @@ Whoever creates an account for someone else types (or generates) its first passw
   session) that reaches the admins and the owner, and an admin or the owner approves or rejects it (the requester is
   notified). Every change goes through `attendance_corrections` + `attendance_events` + audit. Platform staff, who never
   take attendance, neither request nor change.
+- **Quick attendance without a connection (owner request 2026-12-31):** once the page was opened online on a device, it
+  opens and works there offline for a week with the last list of players. "Finish" keeps the attendance and the amounts
+  typed on the device; they are sent by themselves, once, when the connection is back, from any page of the app.
+  - The session counts from when it was taken: that moment picks its timetable slot and is the arrival time. It must arrive
+    the same day, or within 6 hours when that runs past midnight. A timetable session that ended by itself still takes it; one
+    finished by staff does not.
+  - A refused attendance stays on the device with the reason, to be put back on the list or deleted. A refused payment does
+    not hold the attendance back; it is shown to be collected again.
+  - Card scanning, new players, subscriptions, expenses and change requests need a connection.
+  - Signing out removes the players' list from the device. Attendance not sent yet stays (ids only, no names) and is sent when
+    the same user signs in again.
 - Marking requires the player to have an **ACTIVE enrollment in the session's branch**.
 - **Optimistic concurrency**: records carry `version`; mismatched `expectedVersion` → `CONCURRENCY_CONFLICT`.
 - **Idempotency**: mutation `idempotencyKey` unique per tenant; replays return the stored response.
@@ -435,6 +446,9 @@ Whoever creates an account for someone else types (or generates) its first passw
   late if check-in (in tenant timezone) is more than `tenant.latenessGraceMinutes` (default 15) after `startTime`.
 - **Offline sync**: device batches with observed times, flagged `isOfflineSync`.
 - **Reports** (`reports.read`): aggregated attendance statistics.
+- **Who may leave (owner request 2026-12-31, `reports.read`):** active players absent 3 times in a row or more in the last 90
+  days (an excused absence neither counts nor breaks the row), or whose oldest unpaid subscription started 15 days ago or
+  more, with whom to call. Both reasons first. Platform staff see the absences only, never the money.
 
 ### 2.9 Evaluations
 

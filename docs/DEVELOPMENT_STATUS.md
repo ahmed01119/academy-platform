@@ -1910,6 +1910,19 @@ page measures table sizes on every visit; the numbers come from one computer, no
   monthly revenue. A longer billing cycle is reduced only for the months that begin before the discount ends.
 - **Also fixed:** the `dark:` styles followed the device instead of the theme chosen in the app.
 
+## 9zzh. Quick attendance offline, and who may leave (owner request 2026-12-31)
+
+- **Rules:** `BUSINESS_LOGIC.md` §2.8. No database change.
+- **API:** `POST /v1/attendance/quick/finish` takes an optional `takenAt` (error code `OFFLINE_ATTENDANCE_TOO_LATE`); new
+  `GET /v1/reports/at-risk-players?branchId=`.
+- **Web:** `features/attendance/offline-quick.ts`, `WaitingAttendance`, `SyncStatus` (sends from any page),
+  `public/sw.js` (keeps `/attendance/branch` and the scripts of `/offline`, whose buttons did nothing offline before),
+  `features/reports/components/AtRiskPlayers` on the dashboard and the reports page.
+- **Checked** in a real browser with the restricted database role: page opened cold with the network off, three players and a
+  payment finished, reload, network back: sent once by itself, payment counted in the session.
+- **Known limits:** the day follows the device's clock while offline; an old copy of the list (another day) does not know which
+  groups train today, so a player of several groups needs his group chosen.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

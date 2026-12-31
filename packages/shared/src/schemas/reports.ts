@@ -67,3 +67,31 @@ export interface AcademyReport {
   academy: { activeGroups: number; current: ReportMetrics; previous: ReportMetrics };
   branches: BranchReport[];
 }
+
+/** Absences in a row (excused ones aside) after which a player is likely to leave (2026-12-31). */
+export const AT_RISK_ABSENCES = 3;
+/** Days his oldest unpaid subscription has been due after which he counts as having stopped paying (2026-12-31). */
+export const AT_RISK_UNPAID_DAYS = 15;
+
+export const AtRiskPlayersQuerySchema = z.object({ branchId: z.string().uuid().optional() });
+export type AtRiskPlayersQuery = z.infer<typeof AtRiskPlayersQuerySchema>;
+
+/** An active player who keeps missing training or stopped paying, so the academy calls before he leaves. */
+export interface AtRiskPlayer {
+  playerId: string;
+  name: string;
+  branches: string[];
+  /** Whom to call: his guardian, else the emergency contact. */
+  contactName: string | null;
+  contactPhone: string | null;
+  /** Absences since he last trained; 0 when that is not why he is listed. */
+  absencesInRow: number;
+  /** The last day he trained (YYYY-MM-DD) in the past months looked at; null when he did not. */
+  lastTrainedOn: string | null;
+  /** What he owes and since when; null when that is not why he is listed, or the viewer does not see money. */
+  unpaid: { amount: number; since: string; days: number } | null;
+}
+
+export interface AtRiskPlayersResponse {
+  players: AtRiskPlayer[];
+}

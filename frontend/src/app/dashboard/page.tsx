@@ -7,6 +7,7 @@ import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { useLocale } from '@/contexts/locale-context';
 import { PlatformDashboardView } from '@/features/platform/components/PlatformDashboardView';
+import { AtRiskPlayers } from '@/features/reports/components/AtRiskPlayers';
 import { AppShell } from '../../components/layout/AppShell';
 import { StatCard, StatusBadge } from '../../components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -368,6 +369,10 @@ export default function DashboardPage() {
             </Link>
           </div>
         }
+
+        {activeTenant && can(user, activeTenant, Permission.REPORTS_READ) && (
+          <AtRiskPlayers isAr={locale === 'ar'} />
+        )}
 
         {/* Main Content Grid: Recent Players & Operational Branches */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

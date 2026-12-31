@@ -1,6 +1,8 @@
 /* Sportexus PWA Service Worker.
  * Cache static shell and brand assets only.
  * NEVER cache /v1 API, /version.json, /sw.js, cookies, or authenticated HTML.
+ * The one page kept is quick attendance, to open it without a connection (2026-12-31): its HTML is the same for every
+ * user, the players come from the copy the page keeps on the device.
  */
 
 // If running on local development/host, self-unregister immediately to prevent stale chunk 404s
@@ -19,11 +21,39 @@ if (
 const VERSION = 'sportexus-shell-6e2f9b0d1d3a-mvu8sufe';
 const PRECACHE = ['/offline', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
 
+const OFFLINE_PAGE = '/attendance/branch';
+
+/** Keeps the page and the files it needs, so a refused or partial answer never replaces a working copy. */
+async function keepPage(path) {
+  const response = await fetch(path);
+  if (!response.ok || response.redirected) return;
+  const html = await response.clone().text();
+  const cache = await caches.open(VERSION);
+  // The page's data may cut a file name in two; its whole name is also in the page's tags.
+  const files = new Set(
+    (html.match(/static\/(?:chunks|css|media)\/[^"'\\\s?)]+\.(?:js|css|woff2)/g) || []).map(
+      (f) => `/_next/${f}`,
+    ),
+  );
+  await Promise.all(
+    [...files].map(async (file) => {
+      if (!(await cache.match(file))) await cache.add(file);
+    }),
+  );
+  await cache.put(path, response);
+}
+
 self.addEventListener('install', (event) => {
   // Pre-cache core offline assets.
   // DO NOT call self.skipWaiting() here — allow existing pages to finish their workflows.
   // skipWaiting will only be called when the user confirms the update prompt.
-  event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(PRECACHE)));
+  event.waitUntil(
+    caches
+      .open(VERSION)
+      .then((cache) => cache.addAll(PRECACHE))
+      // Its scripts too, or its buttons do nothing without a connection. Best effort.
+      .then(() => keepPage('/offline').catch(() => undefined)),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -95,7 +125,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request).catch(async () => {
         const cache = await caches.open(VERSION);
-        return (await cache.match('/offline')) || new Response('Offline', { status: 503 });
+        const page = url.pathname === OFFLINE_PAGE ? await cache.match(OFFLINE_PAGE) : undefined;
+        return page || (await cache.match('/offline')) || new Response('Offline', { status: 503 });
       }),
     );
   }
@@ -146,6 +177,10 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  }
+  if (event.data && event.data.type === 'KEEP_OFFLINE_PAGE') {
+    // Best effort: the next visit tries again.
+    event.waitUntil(keepPage(OFFLINE_PAGE).catch(() => undefined));
   }
   if (event.data && event.data.type === 'CLEAR_STATIC_CACHE') {
     event.waitUntil(

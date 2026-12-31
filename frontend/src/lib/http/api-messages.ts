@@ -8,6 +8,11 @@ const MESSAGES: Record<string, { ar: string; en: string }> = {
     ar: 'فيه عرض تاني شغال في نفس الفترة. وقّفه أو غيّر المواعيد.',
     en: 'Another offer runs in the same period. Stop it or change the dates.',
   },
+  // Attendance finished without a connection (owner request 2026-12-31).
+  OFFLINE_ATTENDANCE_TOO_LATE: {
+    ar: 'التحضير وصل متأخر: لازم يتبعت في نفس اليوم أو خلال 6 ساعات. سجّله تصحيح من كشف الحصة.',
+    en: 'It arrived too late: it must be sent the same day or within 6 hours. Record it as a correction on the session sheet.',
+  },
   SALARY_ALREADY_RECORDED: {
     ar: 'مرتب الشهر ده متسجل قبل كده. سيب خانة المرتب فاضية أو الغي القديم من كشف الحساب.',
     en: "This month's salary is already recorded. Leave the salary empty, or cancel it on the statement.",

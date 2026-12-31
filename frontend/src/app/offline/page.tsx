@@ -1,12 +1,15 @@
 'use client';
 
-import React from 'react';
-import { WifiOff, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { WifiOff, RefreshCw, Zap } from 'lucide-react';
 import { SportexusLogo } from '../../components/brand/SportexusLogo';
 import { useLocale } from '@/contexts/locale-context';
+import { hasRosterCopy } from '@/features/attendance/offline-quick';
 
 export default function OfflinePage() {
   const { locale } = useLocale();
+  const [canTakeAttendance, setCanTakeAttendance] = useState(false);
+  useEffect(() => setCanTakeAttendance(hasRosterCopy()), []);
 
   return (
     <div className="min-h-screen bg-(--bg-base) text-(--text-main) flex flex-col items-center justify-center p-4 relative overflow-hidden animate-fade-in">
@@ -42,6 +45,17 @@ export default function OfflinePage() {
             </p>
           </div>
 
+          {canTakeAttendance && (
+            // A full page load: the service worker answers it from the copy on the device.
+            // eslint-disable-next-line @next/next/no-html-link-for-pages
+            <a
+              href="/attendance/branch"
+              className="mb-3 w-full flex items-center justify-center gap-2 rounded-xl border border-(--accent-primary) px-5 py-3 text-sm font-bold text-(--accent-primary)"
+            >
+              <Zap className="h-4 w-4" />
+              <span>{locale === 'en' ? 'Take attendance offline' : 'سجّل الحضور من غير نت'}</span>
+            </a>
+          )}
           <button
             type="button"
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) px-5 py-3 text-sm font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"

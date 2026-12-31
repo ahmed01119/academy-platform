@@ -187,6 +187,28 @@ export function assertOfflineSyncAccepted(
   }
 }
 
+/**
+ * The moment a quick attendance finished without a connection counts from (2026-12-31). It is accepted all through the
+ * academy's day it was taken on, as quick attendance is, and for OFFLINE_SYNC_GRACE_HOURS when that runs past
+ * midnight. A device whose clock is ahead counts from now.
+ */
+export function offlineFinishTime(
+  takenAt: string,
+  timeZone: string | null | undefined,
+  now: Date = new Date(),
+): Date {
+  const taken = new Date(takenAt);
+  if (taken.getTime() >= now.getTime()) return now;
+  const withinHours = now.getTime() - taken.getTime() <= OFFLINE_SYNC_GRACE_HOURS * 60 * 60 * 1000;
+  if (!withinHours && todayIn(timeZone, taken) !== todayIn(timeZone, now)) {
+    throw new BadRequestException({
+      code: ErrorCode.OFFLINE_ATTENDANCE_TOO_LATE,
+      message: `Attendance finished offline must reach the platform the same day or within ${OFFLINE_SYNC_GRACE_HOURS} hours.`,
+    });
+  }
+  return taken;
+}
+
 /** A session closed by a person (not by its end) takes no more attendance, offline included. */
 export function closedByStaff(session: {
   status: string;

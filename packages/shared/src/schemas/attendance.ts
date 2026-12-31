@@ -414,6 +414,11 @@ export const QuickAttendanceFinishRequestSchema = z.object({
   newSession: z.boolean().optional(),
   /** The id the saved session gets. Sending the same id again returns that session instead of saving another. */
   sheetId: z.string().uuid().optional(),
+  /**
+   * When it was finished on a device without a connection (2026-12-31). The session counts from that moment; it must
+   * reach the API the same day, or within the hours offline attendance is accepted for.
+   */
+  takenAt: z.string().datetime().optional(),
 });
 export type QuickAttendanceFinishRequest = z.infer<typeof QuickAttendanceFinishRequestSchema>;
 

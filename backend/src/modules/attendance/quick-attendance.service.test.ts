@@ -459,6 +459,57 @@ describe('QuickAttendanceService.finish (owner decision 2026-12-28)', () => {
     expect(res.sessions.find((s) => s.groupId === G_FREE)).toMatchObject({ present: 1 });
   });
 
+  it('counts attendance finished offline from the moment it was taken (2026-12-31)', async () => {
+    // Taken at 23:30 in Cairo, sent at 01:00 the next day; the timetable session ended by itself meanwhile.
+    vi.setSystemTime(new Date('2026-12-10T23:00:00Z'));
+    tx.attendanceSession.findFirst.mockResolvedValue({
+      id: 'ended',
+      groupId: G_TODAY,
+      startTime: '17:00',
+      endTime: '19:00',
+      status: 'CLOSED',
+      closedByUserId: null,
+    });
+    const marks = [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' as const }];
+    const res = await service.finish(coach, {
+      date: TODAY,
+      marks,
+      takenAt: '2026-12-10T21:30:00.000Z',
+    });
+    expect(res).toMatchObject({ date: TODAY, sessions: [{ sessionId: 'ended', present: 1 }] });
+    expect(records.find((r) => r.playerId === P1)!.checkInTime).toEqual(
+      new Date('2026-12-10T21:30:00Z'),
+    );
+
+    // Without the time it was taken, yesterday is refused as before.
+    await expect(service.finish(coach, { date: TODAY, marks })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    // A session someone finished stays final.
+    tx.attendanceSession.findFirst.mockResolvedValue({
+      id: 'closed',
+      groupId: G_TODAY,
+      startTime: '17:00',
+      endTime: '19:00',
+      status: 'CLOSED',
+      closedByUserId: 'manager-1',
+    });
+    await expect(
+      service.finish(coach, { date: TODAY, marks, takenAt: '2026-12-10T21:30:00.000Z' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('refuses attendance finished offline on an earlier day more than 6 hours ago', async () => {
+    vi.setSystemTime(new Date('2026-12-11T06:00:00Z'));
+    await expect(
+      service.finish(coach, {
+        date: TODAY,
+        marks: [{ playerId: P1, groupId: G_TODAY, status: 'PRESENT' }],
+        takenAt: '2026-12-10T17:00:00.000Z',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'OFFLINE_ATTENDANCE_TOO_LATE' } });
+  });
+
   it('refuses an inactive or unknown group', async () => {
     tx.trainingGroup.findMany.mockResolvedValueOnce([]);
     await expect(

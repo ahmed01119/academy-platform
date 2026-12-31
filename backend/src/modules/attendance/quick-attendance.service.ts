@@ -58,6 +58,8 @@ import {
 import {
   attendanceWindow,
   attendanceWindowState,
+  closedByStaff,
+  offlineFinishTime,
   todayIn,
   zonedInstant,
 } from './attendance-window';
@@ -739,8 +741,10 @@ export class QuickAttendanceService {
       async (tx) => {
         const tenantId = tenantContext.tenantId;
         const timeZone = await this.timeZone(tx, tenantId);
-        const today = todayIn(timeZone);
-        if (dto.date !== today) {
+        const now = dto.takenAt ? offlineFinishTime(dto.takenAt, timeZone) : new Date();
+        const today = todayIn(timeZone, now);
+        // Finished offline: the day is the one it was taken on, whatever day the device wrote.
+        if (!dto.takenAt && dto.date !== today) {
           throw new BadRequestException({
             code: ErrorCode.VALIDATION_FAILED,
             message: 'Quick attendance can only be saved for today',
@@ -799,7 +803,6 @@ export class QuickAttendanceService {
         }
 
         const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
-        const now = new Date();
         const dayStart = zonedInstant(today, '00:00', timeZone);
         const result: QuickAttendanceFinishResponse['sessions'] = [];
 
@@ -847,7 +850,8 @@ export class QuickAttendanceService {
                 orderBy: { createdAt: 'desc' },
               });
           // A closed session is final (owner decision 2026-12-28): changes go through a change request.
-          if (session && session.status === 'CLOSED') {
+          // One that only ended by itself still takes what was marked offline (owner decision 2026-11-29).
+          if (session && session.status === 'CLOSED' && (!dto.takenAt || closedByStaff(session))) {
             throw new BadRequestException({
               code: ErrorCode.ATTENDANCE_CLOSED,
               message: `The session of ${group.name} is closed; send a change request instead`,
@@ -975,7 +979,7 @@ export class QuickAttendanceService {
             data: {
               status: 'CLOSED',
               sheetId,
-              closedAt: now,
+              closedAt: new Date(),
               closedByUserId: tenantContext.actorUserId,
               qrCodeSecret: null,
               qrCodeExpiresAt: null,
@@ -1017,6 +1021,7 @@ export class QuickAttendanceService {
                 startTime: session.startTime,
                 marked: marked.length,
                 closed: true,
+                ...(dto.takenAt ? { takenOfflineAt: now.toISOString() } : {}),
                 ...counts,
               },
             },

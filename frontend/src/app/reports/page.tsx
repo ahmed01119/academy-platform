@@ -21,6 +21,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useLocale } from '@/contexts/locale-context';
 import { api } from '@/api/client';
 import { getErrorMessage } from '@/lib/http/api-error';
+import { AtRiskPlayers } from '@/features/reports/components/AtRiskPlayers';
 import { ReportChange } from '@/features/reports/components/ReportChange';
 
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.REPORTS_READ] };
@@ -169,6 +170,10 @@ function ReportsContent() {
             </label>
           )}
         </div>
+
+        {user && activeTenant && (
+          <AtRiskPlayers isAr={isAr} branchId={branchId || undefined} initialRows={10} />
+        )}
 
         {error ? (
           <ErrorState message={error} onRetry={() => void load()} />

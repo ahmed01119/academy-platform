@@ -103,8 +103,13 @@ export const attendanceApi = {
   },
 
   /** What a player paid while attendance is taken (owner and admins, never required). */
-  async quickPayment(data: QuickPaymentRequest): Promise<QuickPaymentResponse> {
-    return request('/attendance/quick/payments', { method: 'POST', body: JSON.stringify(data) });
+  /** `tenantId`: the academy it was typed in, when it is sent later from the device. */
+  async quickPayment(data: QuickPaymentRequest, tenantId?: string): Promise<QuickPaymentResponse> {
+    return request('/attendance/quick/payments', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      tenantId,
+    });
   },
 
   /** One session with its players split into sections by group. */
@@ -121,8 +126,15 @@ export const attendanceApi = {
   },
 
   /** Saves the quick attendance as one session of today with a section per group. */
-  async quickFinish(data: QuickAttendanceFinishRequest): Promise<QuickAttendanceFinishResponse> {
-    return request('/attendance/quick/finish', { method: 'POST', body: JSON.stringify(data) });
+  async quickFinish(
+    data: QuickAttendanceFinishRequest,
+    tenantId?: string,
+  ): Promise<QuickAttendanceFinishResponse> {
+    return request('/attendance/quick/finish', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      tenantId,
+    });
   },
 
   /** A player card scanned on the quick attendance screen: who it is, present or late (nothing is saved). */
