@@ -1,5 +1,13 @@
 # Restore procedure
 
+## Daily backups of the hosted database (2026-12-31)
+
+A private repository, `sportexus-backups`, dumps the hosted database every night, encrypts it and proves that it restores.
+Its README has the setup (two secrets) and the restore steps. Nothing of it is kept in this repository, which is public.
+When the database moves to another host, change its `BACKUP_DATABASE_URL` secret.
+
+## Self-hosted compose project
+
 Restore **only** onto a separate database or a dedicated recovery compose project. Never `prisma migrate reset` against production.
 
 1. Provision an empty Postgres instance (new volume).

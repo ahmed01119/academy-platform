@@ -1923,6 +1923,18 @@ page measures table sizes on every visit; the numbers come from one computer, no
 - **Known limits:** the day follows the device's clock while offline; an old copy of the list (another day) does not know which
   groups train today, so a player of several groups needs his group chosen.
 
+## 9zzi. Daily backup (owner decision 2026-12-31)
+
+- **Where:** a private GitHub repository of the owner's, `sportexus-backups`; it runs daily at 01:23 UTC on GitHub's machines.
+- **What:** a full `pg_dump` of the `public` schema with the server's own version, plus the roles without passwords, encrypted
+  (AES-256, passphrase known to the owner only). Kept 30 days, Sunday's copy 90 days. Each copy is then restored into a
+  throwaway PostgreSQL; the run fails, and GitHub e-mails the owner, when that does not work.
+- **Checked** on this project's real migrations with made-up rows, PostgreSQL 16 and 18: all 43 tables identical row by row,
+  `security-catalog.sql` and `runtime-role-privileges.sql` pass on the copy, a wrong passphrase, a non-empty target and a
+  database user limited by row security are refused.
+- **Pending (owner):** the secrets `BACKUP_DATABASE_URL` and `BACKUP_PASSPHRASE`, then a first manual run. No copy of the real
+  database has been taken this way yet.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both
