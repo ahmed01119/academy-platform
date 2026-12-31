@@ -28,6 +28,7 @@ import type { TenantTransactionClient } from '@academy/database';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
+  accountNotifications,
   ErrorCode,
   Permission,
   hasPermission,
@@ -666,6 +667,25 @@ export class FinanceService {
           });
         }
 
+        // A player's expense he has started paying back: what he paid is reversed first, so no money is left hanging.
+        if (
+          transaction.type === 'SESSION_EXPENSE' &&
+          transaction.chargedToPerson &&
+          (await tx.academyFinancialTransaction.count({
+            where: {
+              tenantId: tenantContext.tenantId,
+              settlesTransactionId: transactionId,
+              status: 'COMPLETED',
+            },
+          })) > 0
+        ) {
+          throw new ConflictException({
+            code: ErrorCode.CONFLICT,
+            message:
+              'اللاعب دفع جزء من المصروف ده: اعكس الدفعة الأول (Reverse what the player paid for this expense first)',
+          });
+        }
+
         const now = new Date();
         const updated = await tx.academyFinancialTransaction.update({
           where: { id: transactionId },
@@ -763,6 +783,8 @@ export class FinanceService {
         : null,
       rejectionReason: t.rejectionReason ?? null,
       idempotencyKey: t.idempotencyKey ?? null,
+      expenseParty: t.expenseParty ?? null,
+      staffName: t.staffUser?.name ?? null,
       createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
     };
   }
@@ -1062,9 +1084,12 @@ export class FinanceService {
           senderUserId: tenantContext.actorUserId,
           tenantId: tenantContext.tenantId,
           type: 'EXPENSE_APPROVAL',
-          title: 'تم اعتماد المصروف التدريبي',
-          body: `تمت الموافقة على طلب المصروف التدريبي بقيمة ${result.amount} ${result.currency}.`,
-          href: '/coach',
+          ...accountNotifications.approved({
+            amount: result.amount,
+            currency: result.currency,
+            notes: result.notes ?? '',
+          }),
+          href: '/account/statement',
         });
       } catch {
         // Notification failure should not fail response
@@ -1114,6 +1139,14 @@ export class FinanceService {
           });
         }
 
+        // An approved expense is already counted, and may be partly paid back: it is reversed, not rejected.
+        if (transaction.status === 'COMPLETED') {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_FAILED,
+            message: 'An approved expense is reversed, not rejected',
+          });
+        }
+
         const updated = await tx.academyFinancialTransaction.update({
           where: { id: transactionId },
           data: {
@@ -1157,9 +1190,12 @@ export class FinanceService {
           senderUserId: tenantContext.actorUserId,
           tenantId: tenantContext.tenantId,
           type: 'EXPENSE_APPROVAL',
-          title: 'تم رفض طلب المصروف التدريبي',
-          body: `تم رفض طلب المصروف التدريبي بقيمة ${result.amount}. السبب: ${dto.reason}`,
-          href: '/coach',
+          ...accountNotifications.rejected({
+            amount: result.amount,
+            currency: result.currency,
+            reason: dto.reason,
+          }),
+          href: '/account/statement',
         });
       } catch {
         // Notification failure should not fail response
@@ -1386,6 +1422,7 @@ export class FinanceService {
             branch: { select: { name: true } },
             player: { select: { firstName: true, lastName: true } },
             recordedByUser: { select: { name: true } },
+            staffUser: { select: { name: true } },
           },
         });
 
@@ -1394,7 +1431,11 @@ export class FinanceService {
         const totals = await tx.$queryRaw<FinanceTotalsRow[]>`
           SELECT b.name AS branch_name,
                  t.payment_method::text AS payment_method,
-                 (t.type = 'SESSION_EXPENSE') AS is_expense,
+                 (t.type IN ('SESSION_EXPENSE', 'STAFF_PAYMENT')) AS is_expense,
+                 CASE t.type
+                   WHEN 'STAFF_PAYMENT' THEN 'SALARY'
+                   WHEN 'SESSION_EXPENSE' THEN COALESCE(t.expense_party::text, 'GENERAL')
+                 END AS category,
                  SUM(t.amount) AS total,
                  SUM(t.amount) FILTER (WHERE t.created_at >= ${startOfDay}) AS today,
                  SUM(t.amount) FILTER (WHERE t.session_id IS NOT NULL) AS at_sessions,
@@ -1403,15 +1444,17 @@ export class FinanceService {
           JOIN branches b ON b.tenant_id = t.tenant_id AND b.id = t.branch_id
           WHERE t.tenant_id = ${tenantContext.tenantId}::uuid
             AND t.status = 'COMPLETED'
-            AND t.type IN ('MEMBERSHIP_FEE', 'REGISTRATION_FEE', 'SESSION_EXPENSE')
+            AND t.type IN (
+              'MEMBERSHIP_FEE', 'REGISTRATION_FEE', 'EXPENSE_REPAYMENT', 'SESSION_EXPENSE', 'STAFF_PAYMENT'
+            )
             AND (${branchId ?? null}::uuid IS NULL OR t.branch_id = ${branchId ?? null}::uuid)
-          GROUP BY 1, 2, 3
+          GROUP BY 1, 2, 3, 4
           ORDER BY MAX(t.created_at) DESC`;
 
         let todayCollections = 0;
         let sessionCollections = 0;
         let monthlyRevenue = 0;
-        let totalExpenses = 0;
+        let monthlyExpenses = 0;
         const branchRevenue: Record<string, number> = {};
         const expensesByCategory: Record<string, number> = {};
         const paymentMethodBreakdown: Record<string, number> = {
@@ -1424,8 +1467,10 @@ export class FinanceService {
         for (const row of totals) {
           const total = money(row.total);
           if (row.is_expense) {
-            totalExpenses = money(totalExpenses + total);
-            expensesByCategory['تشغيل وتدريب'] = totalExpenses;
+            // The month's money out against the month's money in (it used to be every expense ever recorded).
+            monthlyExpenses = money(monthlyExpenses + money(row.this_month));
+            const category = row.category ?? 'GENERAL';
+            expensesByCategory[category] = money((expensesByCategory[category] ?? 0) + total);
             continue;
           }
           todayCollections = money(todayCollections + money(row.today));
@@ -1452,7 +1497,7 @@ export class FinanceService {
           .filter((b) => b.status === 'OVERDUE' || b.status === 'PARTIAL')
           .reduce((n, b) => n + b._count._all, 0);
 
-        const netCashMovement = money(monthlyRevenue - totalExpenses);
+        const netCashMovement = money(monthlyRevenue - monthlyExpenses);
 
         return {
           todayCollections,
@@ -1464,29 +1509,7 @@ export class FinanceService {
           branchRevenue,
           expensesByCategory,
           paymentMethodBreakdown,
-          recentTransactions: latest.map((t) => ({
-            id: t.id,
-            tenantId: t.tenantId,
-            branchId: t.branchId,
-            branchName: t.branch.name,
-            sessionId: t.sessionId,
-            playerId: t.playerId,
-            playerName: t.player ? `${t.player.firstName} ${t.player.lastName}` : null,
-            subscriptionId: t.subscriptionId,
-            recordedByUserId: t.recordedByUserId,
-            recordedByName: t.recordedByUser.name,
-            type: t.type as any,
-            amount: money(t.amount),
-            currency: t.currency,
-            paymentMethod: t.paymentMethod as any,
-            status: t.status as any,
-            receiptNumber: t.receiptNumber,
-            referenceNumber: t.referenceNumber,
-            notes: t.notes,
-            reversalReason: t.reversalReason,
-            reversedAt: t.reversedAt ? t.reversedAt.toISOString() : null,
-            createdAt: t.createdAt.toISOString(),
-          })),
+          recentTransactions: latest.map((t) => this.mapFinancialTransaction(t)),
         };
       },
     );
@@ -1500,6 +1523,7 @@ interface FinanceTotalsRow {
   branch_name: string;
   payment_method: string;
   is_expense: boolean;
+  category?: string | null;
   total: AmountColumn;
   today: AmountColumn;
   at_sessions: AmountColumn;
@@ -1530,7 +1554,7 @@ function assertSessionMoneyAccess(
  * K4 (owner decision 2026-11-16): money is recorded in the academy's own currency (`tenants.currency`, default EGP),
  * never a fixed one. Read under the caller's tenant context.
  */
-async function academyCurrency(
+export async function academyCurrency(
   tx: {
     tenant: {
       findUnique: (args: {

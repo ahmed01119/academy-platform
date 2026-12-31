@@ -84,6 +84,10 @@ export const Permission = {
   SESSION_EXPENSES_APPROVE: 'session_expenses.approve',
   /** Close (reconcile) a session's cashier; a closed cashier cannot be closed again (K8). */
   SESSION_CASHIER_CLOSE: 'session_cashier.close',
+  /** Record an expense and who it is for (2026-12-31). A coach's waits for the owner's approval. */
+  EXPENSES_RECORD: 'expenses.record',
+  /** Set staff salaries and record what staff are paid (2026-12-31). Everyone sees his own account without it. */
+  STAFF_ACCOUNTS_MANAGE: 'staff_accounts.manage',
   PLATFORM_MANAGE: 'platform.manage',
   PLAYER_APPLICATION_REVIEW: 'player.application.review',
 } as const;
@@ -130,6 +134,8 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
     Permission.SESSION_EXPENSES_CREATE,
     Permission.SESSION_EXPENSES_APPROVE,
     Permission.SESSION_CASHIER_CLOSE,
+    Permission.EXPENSES_RECORD,
+    Permission.STAFF_ACCOUNTS_MANAGE,
     Permission.REPORTS_READ,
     Permission.GROUPS_READ,
     Permission.GROUPS_MANAGE,
@@ -142,7 +148,8 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
   // Admin (إداري, owner decision 2026-11-24): runs the sporting side (branches, groups, players, sessions, attendance,
   // evaluations, join requests) and the staff; not the academy profile. No money (payments, refunds, session expenses
   // and the cashier are the owner's) except typing what a player pays on quick attendance (owner decision 2026-12-29)
-  // and setting the players' subscriptions (owner decision 2026-12-30).
+  // and setting the players' subscriptions (owner decision 2026-12-30), and
+  // recording expenses (owner decision 2026-12-31).
   [TenantRole.MANAGER]: [
     Permission.BRANCHES_MANAGE,
     Permission.BRANCHES_READ,
@@ -160,6 +167,7 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
     Permission.ATTENDANCE_CLOSE,
     Permission.PAYMENTS_QUICK_RECORD,
     Permission.SUBSCRIPTIONS_MANAGE,
+    Permission.EXPENSES_RECORD,
     Permission.REPORTS_READ,
     Permission.GROUPS_READ,
     Permission.GROUPS_MANAGE,
@@ -175,13 +183,15 @@ export const ROLE_PERMISSIONS: Record<TenantRole, readonly Permission[]> = {
   [TenantRole.BRANCH_MANAGER]: [],
   [TenantRole.RECEPTIONIST]: [],
   // Coach (owner decision 2026-11-24): only their own groups, those groups' sessions and players (narrowed in the
-  // services, common/coach-scope.ts); marks attendance and writes evaluations / comments. No money, no administration.
+  // services, common/coach-scope.ts); marks attendance and writes evaluations / comments. No money, no administration;
+  // an expense he records waits for the owner (owner decision 2026-12-31).
   [TenantRole.COACH]: [
     Permission.BRANCHES_READ,
     Permission.STAFF_READ,
     Permission.PLAYERS_READ,
     Permission.ATTENDANCE_READ,
     Permission.ATTENDANCE_MARK,
+    Permission.EXPENSES_RECORD,
     Permission.GROUPS_READ,
     Permission.SESSIONS_READ,
     Permission.EVALUATIONS_READ,
@@ -207,6 +217,8 @@ const PLATFORM_STAFF_EXCLUDED: readonly Permission[] = [
   Permission.SESSION_EXPENSES_CREATE,
   Permission.SESSION_EXPENSES_APPROVE,
   Permission.SESSION_CASHIER_CLOSE,
+  Permission.EXPENSES_RECORD,
+  Permission.STAFF_ACCOUNTS_MANAGE,
   Permission.EVALUATIONS_CREATE,
 ];
 

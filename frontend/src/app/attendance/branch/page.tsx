@@ -9,6 +9,7 @@ import {
   Clock,
   Lock,
   QrCode,
+  Receipt,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -37,6 +38,8 @@ import { EmptyState, ErrorState, Modal, PageHeader, useToast } from '@/component
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
 import { SubscriptionFeeFields } from '@/features/attendance/components/SubscriptionFeeFields';
+import { PlayerCharges } from '@/features/finance/components/PlayerCharges';
+import { RecordExpenseModal } from '@/features/finance/components/RecordExpenseModal';
 import { QuickPaymentRow } from '@/features/attendance/components/QuickPaymentRow';
 import { QrCameraScanner } from '@/features/attendance/components/QrCameraScanner';
 import {
@@ -162,6 +165,9 @@ export default function QuickBranchAttendancePage() {
     null,
   );
   const [requesting, setRequesting] = useState<CorrectionTarget | null>(null);
+  const [isExpenseOpen, setIsExpenseOpen] = useState(false);
+  /** The player whose expenses are open. */
+  const [chargesOf, setChargesOf] = useState<{ id: string; name: string } | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [result, setResult] = useState<QuickAttendanceFinishResponse | null>(null);
@@ -603,6 +609,18 @@ export default function QuickBranchAttendancePage() {
                   {isAr ? 'حصة جديدة' : 'New session'}
                 </button>
               )}
+              {/* Expenses (owner decisions 2026-12-31): a coach's waits for the owner's approval. */}
+              {roster.expenses && roster.expenses !== 'NO' && (
+                <button
+                  type="button"
+                  id="btn-quick-expense"
+                  onClick={() => setIsExpenseOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary) cursor-pointer"
+                >
+                  <Receipt className="h-4 w-4" />
+                  {isAr ? 'مصروف' : 'Expense'}
+                </button>
+              )}
               <button
                 type="button"
                 id="btn-quick-add-player"
@@ -1038,6 +1056,21 @@ export default function QuickBranchAttendancePage() {
                       onSave={() => void saveTypedPayment(p.id)}
                     />
                   )}
+                  {roster.canRecordPayments && Boolean(p.money?.charges) && (
+                    <button
+                      type="button"
+                      data-testid={`quick-charges-${p.id}`}
+                      onClick={() => setChargesOf({ id: p.id, name: p.name })}
+                      className="mt-1.5 flex w-full items-center justify-between rounded-xl bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300 cursor-pointer"
+                    >
+                      {isAr
+                        ? `عليه مصروفات ${p.money!.charges!.toLocaleString()} ${currencyLabel}`
+                        : `Owes ${p.money!.charges!.toLocaleString()} ${currencyLabel} for expenses`}
+                      <span className="font-bold underline">
+                        {isAr ? 'سجّل إنه دفع' : 'He paid'}
+                      </span>
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -1157,6 +1190,32 @@ export default function QuickBranchAttendancePage() {
             </li>
           ))}
         </ul>
+      </Modal>
+
+      <RecordExpenseModal
+        isOpen={isExpenseOpen}
+        onClose={() => setIsExpenseOpen(false)}
+        people={roster}
+        isAr={isAr}
+        currencyLabel={currencyLabel}
+        onRecorded={() => void load({ keepDraft: true })}
+      />
+      <Modal
+        isOpen={chargesOf !== null}
+        onClose={() => setChargesOf(null)}
+        title={isAr ? `مصروفات ${chargesOf?.name ?? ''}` : `Expenses of ${chargesOf?.name ?? ''}`}
+      >
+        {chargesOf && (
+          <PlayerCharges
+            playerId={chargesOf.id}
+            isAr={isAr}
+            currencyLabel={currencyLabel}
+            onChanged={(charges) => {
+              const money = players.find((p) => p.id === charges.playerId)?.money;
+              if (money) updateMoney(charges.playerId, { ...money, charges: charges.outstanding });
+            }}
+          />
+        )}
       </Modal>
 
       <AttendanceCorrectionDialog

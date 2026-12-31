@@ -2,7 +2,8 @@
 
 import { OnlineCollectionsCard } from '@/components/payments/OnlineCollectionsCard';
 import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useApiUpdates } from '@/hooks/useApiUpdates';
@@ -33,6 +34,7 @@ import type {
 import {
   Wallet,
   TrendingUp,
+  TrendingDown,
   Receipt,
   AlertCircle,
   PlusCircle,
@@ -40,6 +42,7 @@ import {
   XCircle,
   Users,
   Layers,
+  HandCoins,
   ShieldCheck,
   Printer,
   Download,
@@ -56,8 +59,13 @@ import {
   SubscriptionSettingsPanel,
   PlansTab,
 } from '@/components/finance';
+import { ExpensesTab } from '@/features/finance/components/ExpensesTab';
+import { StaffAccountsTab } from '@/features/finance/components/StaffAccountsTab';
 
-type FinanceTab = 'OVERVIEW' | 'SETTINGS' | 'SUBSCRIPTIONS' | 'PLANS';
+type FinanceTab = 'OVERVIEW' | 'EXPENSES' | 'STAFF' | 'SETTINGS' | 'SUBSCRIPTIONS' | 'PLANS';
+
+/** Tabs a link can open: /finance?tab=expenses (the approval notification) and ?tab=staff. */
+const LINKED_TABS: Record<string, FinanceTab> = { expenses: 'EXPENSES', staff: 'STAFF' };
 
 /** Who may open this page (permission matrix; the API enforces the same permissions). */
 // Every panel on this page is loaded from payments.read endpoints (a coach's session expenses live on the session page).
@@ -67,6 +75,14 @@ const PAGE_ACCESS: AccessRule = {
 };
 
 export default function FinancePage() {
+  return (
+    <Suspense fallback={null}>
+      <FinanceContent />
+    </Suspense>
+  );
+}
+
+function FinanceContent() {
   const { user, activeTenant, isLoading } = useAuth();
   // Ensure authorized staff
   useAccessGuard(PAGE_ACCESS);
@@ -108,7 +124,11 @@ function FinanceDashboard() {
   const isAr = locale === 'ar';
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<FinanceTab>('OVERVIEW');
+  const linkedTab = LINKED_TABS[useSearchParams().get('tab') ?? ''];
+  const [activeTab, setActiveTab] = useState<FinanceTab>(linkedTab ?? 'OVERVIEW');
+  useEffect(() => {
+    if (linkedTab) setActiveTab(linkedTab);
+  }, [linkedTab]);
 
   // Dashboard Data State
   const [metrics, setMetrics] = useState<AcademyFinancialDashboardMetrics | null>(null);
@@ -127,6 +147,7 @@ function FinanceDashboard() {
   const [isCreateSubOpen, setIsCreateSubOpen] = useState(false);
   const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
 
+  const canManageStaffAccounts = canAny(user, activeTenant, [Permission.STAFF_ACCOUNTS_MANAGE]);
   const canManageSubscriptions = canAny(user, activeTenant, [Permission.SUBSCRIPTIONS_MANAGE]);
 
   /** `quiet` keeps the page on screen while the numbers behind a saved change are refreshed. */
@@ -206,7 +227,7 @@ function FinanceDashboard() {
     const rows = metrics.recentTransactions.map((tx) => [
       tx.receiptNumber || tx.id.slice(0, 8),
       new Date(tx.createdAt).toLocaleDateString(isAr ? 'ar-EG' : 'en-US'),
-      tx.playerName || (isAr ? 'مصروف تشغيلي' : 'Operating Expense'),
+      tx.playerName || tx.staffName || (isAr ? 'مصروف عام' : 'General expense'),
       tx.branchName || (isAr ? 'الفرع الرئيسي' : 'Main Branch'),
       translateTransactionType(tx.type, lang),
       tx.amount,
@@ -386,8 +407,8 @@ function FinanceDashboard() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-(--border-subtle) bg-(--bg-surface) shadow-xs">
-              <div className="flex items-center justify-between text-(--text-muted)">
+            <div className="rounded-2xl border border-(--border-subtle) bg-(--bg-surface) p-4 shadow-xs">
+              <div className="flex items-center justify-between text-(--text-muted) mb-1">
                 <span className="text-[11px] font-semibold">
                   {isAr ? 'الأرصدة المستحقة' : 'Outstanding Receivables'}
                 </span>
@@ -433,6 +454,12 @@ function FinanceDashboard() {
             <TabTrigger value="OVERVIEW" icon={<Receipt className="h-4 w-4" />}>
               {isAr ? 'سجل العمليات والتحصيلات' : 'Transactions & Ledger'}
             </TabTrigger>
+            <TabTrigger value="EXPENSES" icon={<TrendingDown className="h-4 w-4" />}>
+              {isAr ? 'المصروفات' : 'Expenses'}
+            </TabTrigger>
+            <TabTrigger value="STAFF" icon={<HandCoins className="h-4 w-4" />}>
+              {isAr ? 'القبض والحسابات' : 'Pay & Accounts'}
+            </TabTrigger>
             {canManageSubscriptions && (
               <TabTrigger value="SETTINGS" icon={<Wallet className="h-4 w-4" />}>
                 {isAr ? 'تحديد الاشتراكات' : 'Set Subscriptions'}
@@ -460,6 +487,22 @@ function FinanceDashboard() {
               <OnlineCollectionsCard />
               <OverviewTab metrics={metrics} onReverseTransaction={setReversalTx} />
             </div>
+          </TabContent>
+
+          <TabContent value="EXPENSES">
+            <ExpensesTab
+              isAr={isAr}
+              currencyLabel={currencyLabel}
+              onChanged={() => void loadFinancialData(true)}
+            />
+          </TabContent>
+          <TabContent value="STAFF">
+            <StaffAccountsTab
+              isAr={isAr}
+              currencyLabel={currencyLabel}
+              canManage={canManageStaffAccounts}
+              onChanged={() => void loadFinancialData(true)}
+            />
           </TabContent>
 
           {canManageSubscriptions && (

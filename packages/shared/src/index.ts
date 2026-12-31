@@ -26,3 +26,4 @@ export * from './schemas/family-notifications';
 export * from './schemas/payments';
 export * from './schemas/reports';
 export * from './schemas/player-import';
+export * from './schemas/expenses';

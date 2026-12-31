@@ -11,6 +11,8 @@ const APP_DIR = path.resolve(__dirname, '../../app');
 
 const PAGE_RULES: Record<string, string> = {
   'account/page.tsx': 'authenticated',
+  // 2026-12-31: everyone's own pay and expenses; the API answers with the caller's own account only.
+  'account/statement/page.tsx': 'authenticated',
   'attendance/sessions/[id]/page.tsx': 'authenticated',
   'coach/page.tsx': 'authenticated',
   'groups/[id]/page.tsx': 'authenticated',

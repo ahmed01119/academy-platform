@@ -45,6 +45,22 @@ describe('FamilyAccountCard', () => {
     expect(render({}, 'ar')).toContain('مسدد');
   });
 
+  it('adds the expenses on his account to what is due (2026-12-31)', () => {
+    const charge = {
+      id: 'c1',
+      date: '2026-12-31T10:00:00Z',
+      description: 'Training kit',
+      amount: 200,
+      repaid: 50,
+      outstanding: 150,
+    };
+    const html = render({ state: 'OWES', outstanding: 100, charges: [charge] });
+    for (const text of ['Payment due', '250 EGP', 'Training kit', 'paid 50 EGP of 200 EGP']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('Pay now');
+  });
+
   it('lists every unpaid period, with online payment only where it is available', () => {
     const due = {
       subscriptionId: 's1',

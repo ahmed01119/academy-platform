@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TenantRoleSchema } from '../constants/roles-permissions';
 import { SportCodeSchema } from '../constants/sports';
 import { SubscriptionPlanChoiceSchema } from './player-subscriptions';
 
@@ -309,6 +310,8 @@ export const QuickPlayerMoneySchema = z.object({
   outstanding: z.number(),
   /** What he has already paid today. */
   paidToday: z.number(),
+  /** What he still owes for expenses on his account (2026-12-31), beside his subscriptions. */
+  charges: z.number().optional(),
   /** Null when he has none yet: its fee is entered before he pays. */
   subscription: z
     .object({
@@ -368,6 +371,12 @@ export const QuickRosterResponseSchema = z.object({
   plans: z.array(SubscriptionPlanChoiceSchema).optional(),
   /** The academy's unified monthly fee, when set; only with `canRecordPayments` (2026-12-30). */
   unifiedFee: z.number().nullish(),
+  /** The viewer may record expenses here; `NEEDS_APPROVAL`: they wait for the owner (2026-12-31). */
+  expenses: z.enum(['NO', 'NEEDS_APPROVAL', 'YES']).optional(),
+  /** Whom a staff expense can be for. */
+  staff: z
+    .array(z.object({ userId: z.string().uuid(), name: z.string(), role: TenantRoleSchema }))
+    .optional(),
   branches: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   groups: z.array(QuickRosterGroupSchema),
   players: z.array(QuickRosterPlayerSchema),

@@ -20,6 +20,7 @@ import {
   BarChart3,
   ClipboardCheck,
   Zap,
+  HandCoins,
   GitBranch,
   Settings,
   ChevronLeft,
@@ -306,6 +307,13 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
         id: 'sidebar-nav-finance',
         // The owner sees the whole page; an admin only the subscriptions part (owner decision 2026-12-30).
         anyOf: [Permission.PAYMENTS_READ, Permission.SUBSCRIPTIONS_MANAGE],
+      },
+      {
+        // Everyone who works in the academy sees his own pay and expenses (owner decision 2026-12-31).
+        href: '/account/statement',
+        label: locale === 'ar' ? 'حسابي المالي' : 'My account',
+        icon: HandCoins,
+        id: 'sidebar-nav-my-account',
       },
     ]);
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SaaSPlanCodeSchema } from './saas-plan-code';
 import { SportCodeSchema } from '../constants/sports';
+import { ExpensePartySchema } from './expenses';
 
 // ==========================================
 // 1. SaaS Subscriptions (Academy -> Platform)
@@ -147,7 +148,15 @@ export const FinancialTransactionItemSchema = z.object({
   subscriptionId: z.string().uuid().nullable().optional(),
   recordedByUserId: z.string().uuid(),
   recordedByName: z.string().nullable().optional(),
-  type: z.enum(['MEMBERSHIP_FEE', 'REGISTRATION_FEE', 'SESSION_EXPENSE', 'REFUND', 'ADJUSTMENT']),
+  type: z.enum([
+    'MEMBERSHIP_FEE',
+    'REGISTRATION_FEE',
+    'SESSION_EXPENSE',
+    'REFUND',
+    'ADJUSTMENT',
+    'STAFF_PAYMENT',
+    'EXPENSE_REPAYMENT',
+  ]),
   amount: z.number(),
   currency: z.string(),
   paymentMethod: z.enum(['CASH', 'BANK_TRANSFER', 'CARD', 'POS', 'ONLINE']),
@@ -162,6 +171,9 @@ export const FinancialTransactionItemSchema = z.object({
   approvedAt: z.string().or(z.date()).nullable().optional(),
   rejectionReason: z.string().nullable().optional(),
   idempotencyKey: z.string().nullable().optional(),
+  /** Who an expense is for, and the member of staff an expense or a payment is for (2026-12-31). */
+  expenseParty: ExpensePartySchema.nullable().optional(),
+  staffName: z.string().nullable().optional(),
   createdAt: z.string().or(z.date()),
 });
 
@@ -259,6 +271,7 @@ export const AcademyFinancialDashboardMetricsSchema = z.object({
   overdueSubscriptionsCount: z.number(),
   netCashMovement: z.number(),
   branchRevenue: z.record(z.number()),
+  /** By who the expense was for (`ExpenseParty`), and SALARY for what staff were paid. */
   expensesByCategory: z.record(z.number()),
   paymentMethodBreakdown: z.record(z.number()),
   recentTransactions: z.array(FinancialTransactionItemSchema),

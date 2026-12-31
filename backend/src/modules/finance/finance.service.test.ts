@@ -157,7 +157,7 @@ describe('FinanceService', () => {
         overdueSubscriptionsCount: 3,
         netCashMovement: 270.3,
         branchRevenue: { Main: 400.1, North: 50.2 },
-        expensesByCategory: { 'تشغيل وتدريب': 80 },
+        expensesByCategory: { GENERAL: 80 },
         paymentMethodBreakdown: { CASH: 300.1, CARD: 150.2, BANK_TRANSFER: 0, POS: 0, ONLINE: 0 },
         recentTransactions: [],
       });

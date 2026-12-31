@@ -12,6 +12,9 @@ export interface OverviewTabProps {
   onReverseTransaction: (tx: FinancialTransactionItem) => void;
 }
 
+const isMoneyOut = (tx: FinancialTransactionItem) =>
+  tx.type === 'SESSION_EXPENSE' || tx.type === 'STAFF_PAYMENT';
+
 export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps) {
   const { locale } = useLocale();
   const { label: currencyLabel } = useAcademyCurrency();
@@ -28,6 +31,7 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
         !q ||
         (tx.receiptNumber && tx.receiptNumber.toLowerCase().includes(q)) ||
         (tx.playerName && tx.playerName.toLowerCase().includes(q)) ||
+        (tx.staffName && tx.staffName.toLowerCase().includes(q)) ||
         (tx.notes && tx.notes.toLowerCase().includes(q));
 
       const matchesType = txTypeFilter === 'ALL' || tx.type === txTypeFilter;
@@ -163,9 +167,9 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
             >
               <option value="ALL">{isAr ? 'جميع الحركات' : 'All Types'}</option>
               <option value="MEMBERSHIP_FEE">{isAr ? 'رسوم اشتراك لاعب' : 'Membership Fee'}</option>
-              <option value="SESSION_EXPENSE">
-                {isAr ? 'مصروف حصة تشغيلي' : 'Session Expense'}
-              </option>
+              <option value="SESSION_EXPENSE">{isAr ? 'مصروف' : 'Expense'}</option>
+              <option value="STAFF_PAYMENT">{isAr ? 'قبض' : 'Staff pay'}</option>
+              <option value="EXPENSE_REPAYMENT">{isAr ? 'سداد مصروف' : 'Expense repaid'}</option>
               <option value="REGISTRATION_FEE">{isAr ? 'رسوم تسجيل' : 'Registration Fee'}</option>
             </select>
           </div>
@@ -212,14 +216,17 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
                       })}
                     </td>
                     <td className="py-3 px-3 font-bold text-(--text-main)">
-                      {tx.playerName || (isAr ? 'مصروف تشغيلي للحصة' : 'Session Expense')}
+                      {tx.playerName || tx.staffName || (isAr ? 'مصروف عام' : 'General expense')}
+                      {isMoneyOut(tx) && tx.notes && (
+                        <span className="block font-normal text-(--text-muted)">{tx.notes}</span>
+                      )}
                     </td>
                     <td className="py-3 px-3">
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                           tx.type === 'MEMBERSHIP_FEE'
                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            : tx.type === 'SESSION_EXPENSE'
+                            : isMoneyOut(tx)
                               ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                               : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
                         }`}
@@ -230,12 +237,12 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
                     <td className="py-3 px-3 font-mono font-extrabold">
                       <span
                         className={
-                          tx.type === 'SESSION_EXPENSE'
+                          isMoneyOut(tx)
                             ? 'text-rose-600 dark:text-rose-400'
                             : 'text-emerald-600 dark:text-emerald-400'
                         }
                       >
-                        {tx.type === 'SESSION_EXPENSE' ? '-' : '+'}
+                        {isMoneyOut(tx) ? '-' : '+'}
                         {tx.amount.toLocaleString()} {currencyLabel}
                       </span>
                     </td>

@@ -6,7 +6,7 @@ import type { FamilyAccount } from '@academy/shared';
 import { api, getErrorMessage } from '@/api/client';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useLocale } from '@/contexts/locale-context';
-import { FamilyAccountCard, formatAmount } from './FamilyAccountCard';
+import { FamilyAccountCard, formatAmount, totalDue } from './FamilyAccountCard';
 
 /** What the signed-in player, or a guardian's children, pay the academy: subscription, dues and payments made. */
 export function FamilyAccounts() {
@@ -50,7 +50,7 @@ export function FamilyAccounts() {
 
   if (accounts?.length === 0) return null;
 
-  const owing = accounts?.filter((a) => a.outstanding > 0) ?? [];
+  const owing = accounts?.filter((a) => totalDue(a) > 0) ?? [];
   const sameCurrency = new Set(owing.map((a) => a.currency)).size === 1;
   const canPayOnline = owing.some((a) => a.dues.some((d) => d.canPayOnline));
 
@@ -106,7 +106,7 @@ export function FamilyAccounts() {
         <p className="rounded-xl border border-(--border-subtle) bg-(--bg-surface) p-4 text-sm font-bold text-(--text-main)">
           {ar ? 'إجمالي المطلوب لكل الأبناء: ' : 'Total due for all children: '}
           {formatAmount(
-            owing.reduce((sum, a) => sum + a.outstanding, 0),
+            owing.reduce((sum, a) => sum + totalDue(a), 0),
             owing[0]!.currency,
             ar,
           )}

@@ -63,6 +63,25 @@ enum FinancialTransactionType {
   SESSION_EXPENSE
   REFUND
   ADJUSTMENT
+  /// Salary money handed to a member of staff (2026-12-31).
+  STAFF_PAYMENT
+  /// A player paying back an expense recorded on his account (2026-12-31).
+  EXPENSE_REPAYMENT
+}
+
+/// Who an expense is for (owner decision 2026-12-31); null on expenses recorded before it.
+enum ExpenseParty {
+  GENERAL
+  PLAYER
+  COACH
+  ADMIN
+  OWNER
+}
+
+enum StaffAccountEntryKind {
+  SALARY
+  BONUS
+  DEDUCTION
 }
 
 enum FinancialPaymentMethod {
@@ -278,6 +297,11 @@ model User {
   recordedTransactions AcademyFinancialTransaction[] @relation("RecordedByUser")
   reversedTransactions AcademyFinancialTransaction[] @relation("ReversedByUser")
   approvedExpenses     AcademyFinancialTransaction[] @relation("ExpenseApprovedByUser")
+  staffTransactions    AcademyFinancialTransaction[] @relation("StaffTransactionUser")
+  staffAccountEntries  StaffAccountEntry[]           @relation("StaffEntryUser")
+  recordedStaffEntries StaffAccountEntry[]           @relation("StaffEntryRecorder")
+  voidedStaffEntries   StaffAccountEntry[]           @relation("StaffEntryVoider")
+  staffSalaries        StaffSalary[]
   closedSessions       SessionCashierClosing[]       @relation("SessionClosedByUser")
   academyApplications  AcademyApplication[]          @relation("AcademyApplicant")
   reviewedApplications AcademyApplication[]          @relation("AcademyApplicationReviewer")
@@ -358,6 +382,8 @@ model Tenant {
   playerSubscriptions     PlayerSubscription[]
   financialTransactions   AcademyFinancialTransaction[]
   sessionCashierClosings  SessionCashierClosing[]
+  staffAccountEntries     StaffAccountEntry[]
+  staffSalaries           StaffSalary[]
   playerJoinRequests      PlayerRegistrationRequest[]
   notifications           AppNotification[]
 
@@ -1077,39 +1103,49 @@ model PlayerSubscription {
 
 /// Immutable, auditable financial transaction ledger for Academy operations.
 model AcademyFinancialTransaction {
-  id               String                     @id @default(uuid()) @db.Uuid
-  tenantId         String                     @map("tenant_id") @db.Uuid
-  branchId         String                     @map("branch_id") @db.Uuid
-  sessionId        String?                    @map("session_id") @db.Uuid
-  playerId         String?                    @map("player_id") @db.Uuid
-  subscriptionId   String?                    @map("subscription_id") @db.Uuid
-  recordedByUserId String                     @map("recorded_by_user_id") @db.Uuid
-  type             FinancialTransactionType   @default(MEMBERSHIP_FEE)
-  amount           Decimal                    @db.Decimal(12, 2)
-  currency         String                     @default("EGP") @db.Char(3)
-  paymentMethod    FinancialPaymentMethod     @default(CASH) @map("payment_method")
-  status           FinancialTransactionStatus @default(COMPLETED)
-  receiptNumber    String?                    @map("receipt_number")
-  referenceNumber  String?                    @map("reference_number")
-  notes            String?
-  reversalReason   String?                    @map("reversal_reason")
-  reversedAt       DateTime?                  @map("reversed_at") @db.Timestamptz(3)
-  reversedByUserId String?                    @map("reversed_by_user_id") @db.Uuid
-  approvedByUserId String?                    @map("approved_by_user_id") @db.Uuid
-  approvedAt       DateTime?                  @map("approved_at") @db.Timestamptz(3)
-  rejectionReason  String?                    @map("rejection_reason")
-  idempotencyKey   String?                    @map("idempotency_key")
-  createdAt        DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                   String                     @id @default(uuid()) @db.Uuid
+  tenantId             String                     @map("tenant_id") @db.Uuid
+  branchId             String                     @map("branch_id") @db.Uuid
+  sessionId            String?                    @map("session_id") @db.Uuid
+  playerId             String?                    @map("player_id") @db.Uuid
+  subscriptionId       String?                    @map("subscription_id") @db.Uuid
+  recordedByUserId     String                     @map("recorded_by_user_id") @db.Uuid
+  type                 FinancialTransactionType   @default(MEMBERSHIP_FEE)
+  amount               Decimal                    @db.Decimal(12, 2)
+  currency             String                     @default("EGP") @db.Char(3)
+  paymentMethod        FinancialPaymentMethod     @default(CASH) @map("payment_method")
+  status               FinancialTransactionStatus @default(COMPLETED)
+  receiptNumber        String?                    @map("receipt_number")
+  referenceNumber      String?                    @map("reference_number")
+  notes                String?
+  reversalReason       String?                    @map("reversal_reason")
+  reversedAt           DateTime?                  @map("reversed_at") @db.Timestamptz(3)
+  reversedByUserId     String?                    @map("reversed_by_user_id") @db.Uuid
+  approvedByUserId     String?                    @map("approved_by_user_id") @db.Uuid
+  approvedAt           DateTime?                  @map("approved_at") @db.Timestamptz(3)
+  rejectionReason      String?                    @map("rejection_reason")
+  idempotencyKey       String?                    @map("idempotency_key")
+  /// Expenses (2026-12-31): who it is for, and the member of staff it is for (also of a STAFF_PAYMENT).
+  expenseParty         ExpenseParty?              @map("expense_party")
+  staffUserId          String?                    @map("staff_user_id") @db.Uuid
+  /// On the person's account: a player owes it, a member of staff has it taken from his pay. Else the academy bears it.
+  chargedToPerson      Boolean                    @default(false) @map("charged_to_person")
+  /// EXPENSE_REPAYMENT: the expense it pays back.
+  settlesTransactionId String?                    @map("settles_transaction_id") @db.Uuid
+  createdAt            DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  branch         Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "academy_financial_transactions_branch_fkey")
-  session        AttendanceSession?  @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: SetNull, map: "academy_financial_transactions_session_fkey")
-  player         Player?             @relation(fields: [tenantId, playerId], references: [tenantId, id], onDelete: SetNull, map: "academy_financial_transactions_player_fkey")
-  subscription   PlayerSubscription? @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: SetNull, map: "academy_financial_transactions_sub_fkey")
-  recordedByUser User                @relation("RecordedByUser", fields: [recordedByUserId], references: [id], onDelete: Restrict)
-  reversedByUser User?               @relation("ReversedByUser", fields: [reversedByUserId], references: [id], onDelete: SetNull)
-  approvedByUser User?               @relation("ExpenseApprovedByUser", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  tenant         Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch         Branch                        @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "academy_financial_transactions_branch_fkey")
+  session        AttendanceSession?            @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: SetNull, map: "academy_financial_transactions_session_fkey")
+  player         Player?                       @relation(fields: [tenantId, playerId], references: [tenantId, id], onDelete: SetNull, map: "academy_financial_transactions_player_fkey")
+  subscription   PlayerSubscription?           @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: SetNull, map: "academy_financial_transactions_sub_fkey")
+  recordedByUser User                          @relation("RecordedByUser", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  reversedByUser User?                         @relation("ReversedByUser", fields: [reversedByUserId], references: [id], onDelete: SetNull)
+  approvedByUser User?                         @relation("ExpenseApprovedByUser", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  staffUser      User?                         @relation("StaffTransactionUser", fields: [staffUserId], references: [id], onDelete: Restrict)
+  settles        AcademyFinancialTransaction?  @relation("ExpenseRepayment", fields: [tenantId, settlesTransactionId], references: [tenantId, id], onDelete: Restrict, map: "academy_financial_transactions_settles_fkey")
+  repayments     AcademyFinancialTransaction[] @relation("ExpenseRepayment")
 
   @@unique([tenantId, id])
   /// K11: one receipt number per academy (NULLs never conflict).
@@ -1120,7 +1156,51 @@ model AcademyFinancialTransaction {
   @@index([playerId], map: "academy_fin_tx_player_id_idx")
   @@index([tenantId, createdAt], map: "academy_fin_tx_created_at_idx")
   @@index([tenantId, idempotencyKey])
+  @@index([tenantId, staffUserId], map: "academy_fin_tx_staff_user_idx")
+  @@index([tenantId, settlesTransactionId], map: "academy_fin_tx_settles_idx")
   @@map("academy_financial_transactions")
+}
+
+/// What a member of staff earns or loses without money moving (2026-12-31): the salary of a month, a bonus, a
+/// deduction. Money paid to him, and expenses on his account, are ledger transactions. Never deleted, only voided.
+model StaffAccountEntry {
+  id               String                @id @default(uuid()) @db.Uuid
+  tenantId         String                @map("tenant_id") @db.Uuid
+  userId           String                @map("user_id") @db.Uuid
+  kind             StaffAccountEntryKind
+  amount           Decimal               @db.Decimal(12, 2)
+  /// The month a salary is for (its first day); one salary per person and month (partial unique index in SQL).
+  month            DateTime?             @db.Date
+  note             String?
+  recordedByUserId String                @map("recorded_by_user_id") @db.Uuid
+  idempotencyKey   String?               @map("idempotency_key")
+  voidedAt         DateTime?             @map("voided_at") @db.Timestamptz(3)
+  voidedByUserId   String?               @map("voided_by_user_id") @db.Uuid
+  voidReason       String?               @map("void_reason")
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User   @relation("StaffEntryUser", fields: [userId], references: [id], onDelete: Restrict)
+  recordedBy User   @relation("StaffEntryRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  voidedBy   User?  @relation("StaffEntryVoider", fields: [voidedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, userId, createdAt])
+  @@map("staff_account_entries")
+}
+
+/// The agreed monthly salary of a member of staff (2026-12-31): fills in the pay form, changes nothing already recorded.
+model StaffSalary {
+  tenantId        String   @map("tenant_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  monthlyAmount   Decimal  @map("monthly_amount") @db.Decimal(12, 2)
+  updatedByUserId String   @map("updated_by_user_id") @db.Uuid
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, userId])
+  @@map("staff_salaries")
 }
 
 /// Daily or session cashier closing reconciliation summary.

@@ -4,6 +4,11 @@ import React, { use } from 'react';
 import Link from 'next/link';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
+import { useAuth } from '@/contexts/auth-context';
+import { Permission } from '@academy/shared';
+import { can } from '@/lib/auth/permissions';
+import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
+import { PlayerCharges } from '@/features/finance/components/PlayerCharges';
 import { AppShell } from '../../../components/layout/AppShell';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import {
@@ -19,6 +24,7 @@ import {
   Users,
   QrCode,
   Archive,
+  Receipt,
 } from 'lucide-react';
 import { PlayerQrCard } from '../../../components/player-qr-card';
 import { usePlayerProfile } from '@/features/players/hooks/usePlayerProfile';
@@ -42,6 +48,10 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
   const lang = isAr ? 'ar' : 'en';
 
   useAccessGuard('authenticated');
+  const { user, activeTenant } = useAuth();
+  const { label: currencyLabel } = useAcademyCurrency();
+  // Balances are for the owner and the admins, never a coach (as on quick attendance).
+  const canSeeCharges = can(user, activeTenant, Permission.PAYMENTS_QUICK_RECORD);
   const profile = usePlayerProfile(playerId, lang);
   const { player, permissions, transfer, edit, qr, archive } = profile;
 
@@ -294,6 +304,18 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                 </div>
               )}
             </section>
+
+            {canSeeCharges && (
+              <section className={`${CARD} space-y-4`} id="player-charges">
+                <div className="flex items-center gap-2 border-b border-(--border-subtle) pb-3">
+                  <Receipt aria-hidden="true" className="h-5 w-5 text-amber-500" />
+                  <h2 className="text-base font-bold text-(--text-main)">
+                    {isAr ? 'مصروفات على حسابه' : 'Expenses on his account'}
+                  </h2>
+                </div>
+                <PlayerCharges playerId={playerId} isAr={isAr} currencyLabel={currencyLabel} />
+              </section>
+            )}
 
             {/* Branch Enrollment History */}
             <section className={`${CARD} space-y-4`}>

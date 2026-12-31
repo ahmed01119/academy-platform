@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PlayerChargeItem } from './expenses';
 
 /** Online payment states (database enum OnlinePaymentStatus). */
 export const OnlinePaymentStatusSchema = z.enum(['PENDING', 'PAID', 'FAILED']);
@@ -61,6 +62,8 @@ export interface FamilyAccount {
   outstanding: number;
   /** One item for every unpaid period, oldest first. */
   dues: PaymentDueItem[];
+  /** Expenses the academy put on the player's account and that are not fully paid back (2026-12-31). */
+  charges?: PlayerChargeItem[];
   /** The latest payments (at most FAMILY_PAYMENTS_SHOWN), newest first. */
   payments: FamilyPaymentItem[];
 }

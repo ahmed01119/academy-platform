@@ -4,10 +4,12 @@ import {
   type FamilyAccount,
   type FamilyAccountState,
   type PaymentDueItem,
+  type PlayerChargeItem,
 } from '@academy/shared';
 import { money } from '../../common/money';
 import { todayIn } from '../attendance/attendance-window';
 import { PrismaService } from '../database/prisma.service';
+import { PLAYER_CHARGE_WHERE, REPAYMENTS, toPlayerCharge } from '../finance/player-charges';
 import { netFee, SUBSCRIPTION_ORDER } from '../finance/subscription-renewal';
 import { describeSubscriptions } from '../finance/subscription-settings.service';
 import type { PaymobClient } from './paymob.client';
@@ -15,8 +17,8 @@ import { PAYMOB_CLIENT } from './payments.service';
 
 /** Periods a family is never asked to pay. */
 const NOT_PAYABLE = new Set(['EXEMPT', 'PAUSED', 'EXPIRED']);
-/** What a family pays the academy; its expenses and corrections are not theirs to see. */
-const FAMILY_PAYMENT_TYPES = ['MEMBERSHIP_FEE', 'REGISTRATION_FEE'] as const;
+/** What a family pays the academy; its own expenses and corrections are not theirs to see. */
+const FAMILY_PAYMENT_TYPES = ['MEMBERSHIP_FEE', 'REGISTRATION_FEE', 'EXPENSE_REPAYMENT'] as const;
 const PLAN_SELECT = {
   id: true,
   name: true,
@@ -44,6 +46,10 @@ export class FamilyAccountsService {
   /** The user's own player record and the children they are guardian of, in active academies only (K3). */
   async listAccounts(userId: string): Promise<FamilyAccount[]> {
     const players = await this.readPlayers(userId);
+    const charges = await this.readCharges(
+      userId,
+      players.map((p) => p.id),
+    );
     const plans = await this.readPlans(userId, players);
     return players.map((player) => {
       const rows = player.subscriptions.map((s) => ({
@@ -69,6 +75,7 @@ export class FamilyAccountsService {
         }));
       const outstanding = money(dues.reduce((sum, d) => sum + d.outstandingBalance, 0));
       const { exemptFrom, next } = describeSubscriptions(rows);
+      const ownCharges = charges.get(player.id) ?? [];
       // A change still to come (an exemption from next month) does not count yet.
       const today = todayIn(player.tenant.timezone);
       const current = rows.filter((s) => day(s.startDate) <= today).at(-1) ?? rows.at(-1);
@@ -80,7 +87,7 @@ export class FamilyAccountsService {
         tenantId: player.tenantId,
         academyName,
         currency,
-        state: accountState(current?.status, outstanding),
+        state: accountState(current?.status, outstanding > 0 || ownCharges.length > 0),
         subscription: priced
           ? {
               planName: priced.plan?.name ?? null,
@@ -97,6 +104,7 @@ export class FamilyAccountsService {
           next && player.status === 'ACTIVE' ? { date: next.date, amount: next.feeAmount } : null,
         outstanding,
         dues,
+        charges: ownCharges,
         payments: player.financialTransactions.map((t) => ({
           id: t.id,
           paidAt: t.createdAt.toISOString(),
@@ -146,6 +154,35 @@ export class FamilyAccountsService {
     );
   }
 
+  /** Expenses put on the players' accounts that are not fully paid back, oldest first. */
+  private async readCharges(
+    userId: string,
+    playerIds: string[],
+  ): Promise<Map<string, PlayerChargeItem[]>> {
+    const out = new Map<string, PlayerChargeItem[]>();
+    if (playerIds.length === 0) return out;
+    const rows = await this.prisma.withPortalUserTransaction({ actorUserId: userId }, (tx) =>
+      tx.academyFinancialTransaction.findMany({
+        where: { ...PLAYER_CHARGE_WHERE, playerId: { in: playerIds } },
+        select: {
+          id: true,
+          playerId: true,
+          createdAt: true,
+          notes: true,
+          amount: true,
+          repayments: REPAYMENTS,
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
+    for (const row of rows) {
+      const charge = toPlayerCharge(row);
+      if (charge.outstanding > 0)
+        out.set(row.playerId!, [...(out.get(row.playerId!) ?? []), charge]);
+    }
+    return out;
+  }
+
   /**
    * The plans of those subscriptions, by id. Portal accounts cannot read an academy's plans (RLS), so they are read in
    * the academy's own context, and only the ones the user's own subscriptions name.
@@ -174,8 +211,8 @@ export class FamilyAccountsService {
   }
 }
 
-function accountState(status: string | undefined, outstanding: number): FamilyAccountState {
-  if (outstanding > 0) return 'OWES';
+function accountState(status: string | undefined, owes: boolean): FamilyAccountState {
+  if (owes) return 'OWES';
   if (!status) return 'NONE';
   if (status === 'EXEMPT') return 'EXEMPT';
   return NOT_PAYABLE.has(status) ? 'STOPPED' : 'PAID';

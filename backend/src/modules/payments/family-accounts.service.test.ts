@@ -37,6 +37,7 @@ const player = (over: Record<string, unknown> = {}) => ({
 
 describe('FamilyAccountsService', () => {
   let players: any[];
+  let charges: any[];
   let portalTx: any;
   let tenantTx: any;
   let prisma: any;
@@ -44,7 +45,11 @@ describe('FamilyAccountsService', () => {
 
   beforeEach(() => {
     players = [player()];
-    portalTx = { player: { findMany: vi.fn(async () => players) } };
+    charges = [];
+    portalTx = {
+      player: { findMany: vi.fn(async () => players) },
+      academyFinancialTransaction: { findMany: vi.fn(async () => charges) },
+    };
     tenantTx = {
       playerSubscriptionPlan: {
         findMany: vi.fn().mockResolvedValue([
@@ -74,7 +79,7 @@ describe('FamilyAccountsService', () => {
       OR: [{ userId: USER }, { guardians: { some: { userId: USER } } }],
     });
     expect(query.select.financialTransactions.where).toEqual({
-      type: { in: ['MEMBERSHIP_FEE', 'REGISTRATION_FEE'] },
+      type: { in: ['MEMBERSHIP_FEE', 'REGISTRATION_FEE', 'EXPENSE_REPAYMENT'] },
       status: { in: ['COMPLETED', 'REVERSED'] },
     });
     // In the academy's context: only the plans those subscriptions name.
@@ -94,6 +99,27 @@ describe('FamilyAccountsService', () => {
       next: { amount: 600 },
     });
     expect(JSON.stringify(account)).not.toContain('staff only');
+  });
+
+  it('an expense on his account is due until it is paid back (2026-12-31)', async () => {
+    const charge = (id: string, repaid: number) => ({
+      id,
+      playerId: players[0].id,
+      createdAt: new Date('2026-12-31T10:00:00Z'),
+      notes: 'Kit',
+      amount: 200,
+      repayments: repaid ? [{ amount: repaid }] : [],
+    });
+    charges = [charge('c1', 50), charge('c2', 200)];
+    const [account] = await service.listAccounts(USER);
+    expect(account).toMatchObject({ state: 'OWES', outstanding: 0, dues: [] });
+    expect(account!.charges).toMatchObject([{ id: 'c1', description: 'Kit', outstanding: 150 }]);
+    // Approved expenses on the account only: not the ones still waiting, nor what the academy bore.
+    expect(portalTx.academyFinancialTransaction.findMany.mock.calls[0][0].where).toMatchObject({
+      type: 'SESSION_EXPENSE',
+      status: 'COMPLETED',
+      chargedToPerson: true,
+    });
   });
 
   it('adds up the unpaid months, oldest first, with the discount', async () => {

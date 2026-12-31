@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { FamilyNotificationsService } from '../notifications/family-notifications.service';
 import {
+  ACTIVE_TENANT_ROLES,
   ErrorCode,
   hasPermission,
   Permission,
@@ -45,6 +46,7 @@ import {
   renewSubscriptions,
   SUBSCRIPTION_ORDER,
 } from '../finance/subscription-renewal';
+import { chargesOwed } from '../finance/player-charges';
 import { money } from '../../common/money';
 import { isCoachContext } from '../../common/coach-scope';
 import {
@@ -149,6 +151,13 @@ export function canRecordQuickPayments(tenantContext: TenantContext): boolean {
     Boolean(tenantContext.role) &&
     hasPermission(tenantContext.role!, Permission.PAYMENTS_QUICK_RECORD)
   );
+}
+
+/** Who records expenses on this screen (2026-12-31): everyone who takes attendance; a coach's wait for the owner. */
+export function expenseRecording(tenantContext: TenantContext): 'NO' | 'NEEDS_APPROVAL' | 'YES' {
+  if (tenantContext.platformView || !tenantContext.role) return 'NO';
+  if (!hasPermission(tenantContext.role, Permission.EXPENSES_RECORD)) return 'NO';
+  return tenantContext.role === 'COACH' ? 'NEEDS_APPROVAL' : 'YES';
 }
 
 /**
@@ -264,6 +273,19 @@ export class QuickAttendanceService {
         const branchOfGroup = new Map(groups.map((g) => [g.id, g.branchId]));
 
         const occurrences = await this.todayOccurrences(tx, tenantId, groups, today);
+        const expenses = expenseRecording(tenantContext);
+        const staff =
+          expenses === 'NO'
+            ? []
+            : await tx.tenantMembership.findMany({
+                where: {
+                  tenantId,
+                  status: 'ACTIVE',
+                  role: { in: [...ACTIVE_TENANT_ROLES] },
+                },
+                select: { userId: true, role: true, user: { select: { name: true } } },
+                orderBy: { createdAt: 'asc' },
+              });
         const canRecordPayments = canRecordQuickPayments(tenantContext);
         if (canRecordPayments) await renewSubscriptions(tx, tenantId);
         const moneyOf = canRecordPayments
@@ -337,6 +359,8 @@ export class QuickAttendanceService {
             tenantContext.role === 'MANAGER' ||
             Boolean(ownMembership?.canCorrectAttendance),
           canRecordPayments,
+          expenses,
+          staff: staff.map((m) => ({ userId: m.userId, name: m.user.name, role: m.role })),
           ...(choices ? { plans: choices.plans, unifiedFee: choices.unifiedFee } : {}),
           branches,
           groups: groups.map((g) => {
@@ -659,7 +683,7 @@ export class QuickAttendanceService {
     playerId?: string,
   ): Promise<(playerId: string) => QuickPlayerMoney> {
     const tenantId = tenantContext.tenantId;
-    const [subscriptions, payments] = await Promise.all([
+    const [subscriptions, payments, charges] = await Promise.all([
       tx.playerSubscription.findMany({
         where: { tenantId, ...(playerId ? { playerId } : {}) },
         select: RENEWAL_SELECT,
@@ -676,6 +700,7 @@ export class QuickAttendanceService {
         },
         _sum: { amount: true },
       }),
+      chargesOwed(tx, tenantId, playerId),
     ]);
     const byPlayer = groupByPlayer(subscriptions);
     const paid = new Map(payments.map((p) => [p.playerId, money(p._sum.amount)]));
@@ -684,6 +709,7 @@ export class QuickAttendanceService {
       return {
         outstanding: state.outstanding,
         paidToday: paid.get(id) ?? 0,
+        charges: charges.get(id) ?? 0,
         subscription: state.latest
           ? {
               feeAmount: state.feeAmount!,

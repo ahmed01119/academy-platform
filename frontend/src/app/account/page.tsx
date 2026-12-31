@@ -23,10 +23,11 @@ import {
   Loader2,
   Clock,
   Sparkles,
+  HandCoins,
 } from 'lucide-react';
 
 export default function AccountPage() {
-  const { user, isLoading, refreshUser } = useAuth();
+  const { user, activeTenant, isLoading, refreshUser } = useAuth();
   const { locale } = useLocale();
 
   // The e-mail may have been confirmed from the link (this tab or another) since the session was loaded: read it again
@@ -229,6 +230,21 @@ export default function AccountPage() {
             </div>
           )}
 
+          {activeTenant && (
+            <Link
+              href="/account/statement"
+              id="link-my-statement"
+              className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) p-3 text-xs font-bold text-(--text-main) hover:border-(--accent-primary)"
+            >
+              <span className="flex items-center gap-2">
+                <HandCoins className="h-4 w-4 text-(--accent-primary)" />
+                {locale === 'ar'
+                  ? 'حسابي المالي: القبض والمصروفات'
+                  : 'My account: pay and expenses'}
+              </span>
+              <span className="text-(--accent-primary)">{locale === 'ar' ? 'افتح' : 'Open'}</span>
+            </Link>
+          )}
           <form onSubmit={handleSaveProfile} className="space-y-4">
             {/* Email (read-only) */}
             <div>

@@ -26,8 +26,6 @@ import {
   ReverseTransactionRequestSchema,
   RecordSessionExpenseRequestSchema,
   CloseSessionCashierRequestSchema,
-  ApproveExpenseRequestSchema,
-  RejectExpenseRequestSchema,
   SetPlayerSubscriptionRequestSchema,
   SetUnifiedSubscriptionRequestSchema,
   UuidParamSchema,
@@ -38,8 +36,6 @@ import {
   type ReverseTransactionRequest,
   type RecordSessionExpenseRequest,
   type CloseSessionCashierRequest,
-  type ApproveExpenseRequest,
-  type RejectExpenseRequest,
 } from '@academy/shared';
 
 @Controller('finance')
@@ -190,34 +186,6 @@ export class FinanceController {
       .tenantContext;
     const dto: RecordSessionExpenseRequest = RecordSessionExpenseRequestSchema.parse(body);
     return this.financeService.recordSessionExpense(tenantContext, sessionId, dto);
-  }
-
-  @Post('expenses/:id/approve')
-  @RequirePermissions(Permission.SESSION_EXPENSES_APPROVE)
-  async approveSessionExpense(
-    @Param('id') rawId: string,
-    @Body() body: unknown,
-    @Req() req: Request,
-  ) {
-    const transactionId = UuidParamSchema.parse(rawId);
-    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
-      .tenantContext;
-    const dto: ApproveExpenseRequest = ApproveExpenseRequestSchema.parse(body || {});
-    return this.financeService.approveSessionExpense(tenantContext, transactionId, dto);
-  }
-
-  @Post('expenses/:id/reject')
-  @RequirePermissions(Permission.SESSION_EXPENSES_APPROVE)
-  async rejectSessionExpense(
-    @Param('id') rawId: string,
-    @Body() body: unknown,
-    @Req() req: Request,
-  ) {
-    const transactionId = UuidParamSchema.parse(rawId);
-    const tenantContext: TenantContext = (req as Request & { tenantContext: TenantContext })
-      .tenantContext;
-    const dto: RejectExpenseRequest = RejectExpenseRequestSchema.parse(body);
-    return this.financeService.rejectSessionExpense(tenantContext, transactionId, dto);
   }
 
   /** K8: management (owner, manager, branch manager) and the accountant close a session cashier, once. */

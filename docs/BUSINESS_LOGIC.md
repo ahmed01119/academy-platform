@@ -487,6 +487,23 @@ Whoever creates an account for someone else types (or generates) its first passw
 - **Cashier close**: upserts one `SessionCashierClosing` per session (re-closing overwrites), marked reconciled; audited.
 - **Dashboard**: academy financial metrics (optional branch filter).
 
+### 2.10a Expenses and staff accounts (owner decisions 2026-12-31)
+
+- **Who an expense is for:** a player, a coach, an admin, the academy owner, or general. It always keeps what it was spent
+  on and who recorded it.
+- **Player:** the amount becomes his debt, shown to him and his guardian beside the subscription. Owner and admins record
+  what he pays back, in full or in part, never more than is left. It is paid at the academy, not online.
+- **Staff:** whoever records it chooses: taken from the person's pay, or borne by the academy. Both show on the person's
+  statement; only the first changes the balance.
+- **Who records:** everyone who takes attendance, from quick attendance. Owner and admins at once; a coach's expense waits
+  for the owner and counts only after approval. Platform staff never record money.
+- **Staff account:** salary (once per month) + bonuses − deductions − expenses on the account − money received. The balance
+  is added up from the rows, never stored. Only the owner sets salaries and records pay, never more than is owed: an advance
+  is an expense on the account. Each person sees only their own account (`/account/statement`), and the database enforces it.
+- **Corrections:** nothing is deleted. Money and expenses are reversed, salary lines are voided, both with a reason. An
+  expense that was partly paid back is reversed only after its repayments. An approved expense is reversed, not rejected.
+- **Net cash on the finance page** is this month's income minus this month's expenses and pay.
+
 ### 2.10b Online payments (phase A, 2026-11-22)
 
 - A player, or a guardian for their children, sees **dues**: subscriptions with an outstanding balance > 0, not

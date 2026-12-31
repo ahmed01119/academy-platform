@@ -52,6 +52,8 @@ own children and their progress).
 | `session_expenses.create`   | Submit session expense claims              |  ✅   |   ❌    |     ❌     |
 | `session_expenses.approve`  | Approve and disburse session payouts       |  ✅   |   ❌    |     ❌     |
 | `session_cashier.close`     | Close (reconcile) a session cashier once   |  ✅   |   ❌    |     ❌     |
+| `expenses.record`           | Record an expense (a coach asks)           |  ✅   |   ✅    |     ✅     |
+| `staff_accounts.manage`     | Set salaries and record staff pay          |  ✅   |   ❌    |     ❌     |
 | `reports.read`              | View attendance and operational reports    |  ✅   |   ✅    |     ❌     |
 | `groups.read`               | View squads, rosters, and age categories   |  ✅   |   ✅    |     ✅     |
 | `groups.manage`             | Create squads, assign coaches/players      |  ✅   |   ✅    |     ❌     |

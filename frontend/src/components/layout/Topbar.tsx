@@ -193,6 +193,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
       guardian: t('nav.guardianPortal', 'بوابة ولي الأمر'),
       coach: t('nav.coachWorkspace', 'مساحة المدرب'),
       account: locale === 'ar' ? 'حسابي' : 'Account',
+      statement: locale === 'ar' ? 'حسابي المالي' : 'My pay & expenses',
       new: locale === 'ar' ? 'إضافة جديد' : 'New',
       import: locale === 'ar' ? 'رفع من إكسيل' : 'Import',
     };

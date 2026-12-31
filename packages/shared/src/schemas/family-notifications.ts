@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACCOUNT_BODIES_AR, ACCOUNT_TITLES_AR } from './expenses';
 
 /*
  * What a guardian is told about his child (owner decision 2026-12-31). Notifications are stored in one language
@@ -96,9 +97,12 @@ export function familyNotificationIn(
   stored: FamilyNotificationText,
 ): FamilyNotificationText {
   if (locale !== 'ar') return stored;
-  for (const [pattern, toArabic] of FAMILY_BODIES_AR) {
+  for (const [pattern, toArabic] of [...FAMILY_BODIES_AR, ...ACCOUNT_BODIES_AR]) {
     const m = pattern.exec(stored.body);
-    if (m) return { title: FAMILY_TITLES_AR[stored.title] ?? stored.title, body: toArabic(m) };
+    if (m) {
+      const title = FAMILY_TITLES_AR[stored.title] ?? ACCOUNT_TITLES_AR[stored.title];
+      return { title: title ?? stored.title, body: toArabic(m) };
+    }
   }
   return stored;
 }

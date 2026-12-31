@@ -442,7 +442,10 @@ export function translateTransactionType(
   if (!type) return '';
   const labels: Record<string, [ar: string, en: string]> = {
     MEMBERSHIP_FEE: ['سداد اشتراك', 'Subscription'],
-    SESSION_EXPENSE: ['مصروف حصة', 'Expense'],
+    REGISTRATION_FEE: ['رسوم تسجيل', 'Registration'],
+    SESSION_EXPENSE: ['مصروف', 'Expense'],
+    STAFF_PAYMENT: ['قبض', 'Staff pay'],
+    EXPENSE_REPAYMENT: ['سداد مصروف', 'Expense repaid'],
   };
   const label = labels[type];
   return label ? (locale === 'ar' ? label[0] : label[1]) : type;

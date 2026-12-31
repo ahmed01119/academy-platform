@@ -1880,6 +1880,23 @@ page measures table sizes on every visit; the numbers come from one computer, no
 - **Verified:** on an empty local database: 58 migrations, API in production mode with the restricted role, sign-in with a
   forced password change. Not yet run on Railway.
 
+## 9zzf. Expenses and staff accounts (owner decisions 2026-12-31)
+
+- **Rules:** `BUSINESS_LOGIC.md` §2.10a.
+- **Database:** migrations `20261231120000_expense_types` and `20261231121000_expenses_and_staff_accounts` (additive): ledger
+  columns `expense_party`, `staff_user_id`, `charged_to_person`, `settles_transaction_id`; tables `staff_account_entries` and
+  `staff_salaries` with forced row-level security. SQL suite `packages/database/tests/expenses-and-staff-accounts.sql`.
+- **API (`/v1/finance`):** `expenses` (POST, GET, `/:id/approve|reject|repay`), `players/:id/charges`, `my-account`,
+  `staff-accounts` (list, statement, salary, pay, void). Permissions `expenses.record` and `staff_accounts.manage`.
+- **Screens:** expense button and player expenses on quick attendance; finance tabs "Expenses" (`?tab=expenses`) and "Pay &
+  Accounts" (`?tab=staff`); `/account/statement`; player profile; family accounts.
+- **Changed behaviour:** "net cash" used to subtract every expense ever recorded from this month's income; it is now this
+  month only. An approved expense can no longer be rejected (it is reversed).
+- **Backups:** the scripts now include the new tables, and tables that were missing before: online payments, payouts,
+  attendance change requests, schedule exceptions, report deliveries. Logos and push subscriptions are still not in
+  `db-backup.js`.
+- **Verified:** unit tests, SQL suites, and the whole flow in a real browser against the restricted database role.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

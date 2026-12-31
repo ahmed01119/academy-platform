@@ -37,6 +37,11 @@ const STATES: Record<FamilyAccountState, { ar: string; en: string; style: string
   },
 };
 
+/** Subscriptions and the expenses on the player's account together. */
+export function totalDue(account: FamilyAccount): number {
+  return (account.charges ?? []).reduce((sum, c) => sum + c.outstanding, account.outstanding);
+}
+
 export function formatAmount(amount: number, currency: string, ar: boolean): string {
   const number = amount.toLocaleString(ar ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 });
   return `${number} ${ar ? (CURRENCY_ARABIC_SYMBOLS[currency] ?? currency) : currency}`;
@@ -65,6 +70,7 @@ export function FamilyAccountCard({ account, locale, payingId, onPay }: FamilyAc
   const ar = locale === 'ar';
   const { subscription, next, exemptFrom, dues, payments, currency } = account;
   const state = STATES[account.state];
+  const charges = account.charges ?? [];
   const amount = (value: number) => formatAmount(value, currency, ar);
   const planLabel = subscription?.isUnified
     ? ar
@@ -85,11 +91,7 @@ export function FamilyAccountCard({ account, locale, payingId, onPay }: FamilyAc
       </header>
 
       <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-        <Fact
-          label={ar ? 'المطلوب دلوقتي' : 'Due now'}
-          value={amount(account.outstanding)}
-          strong
-        />
+        <Fact label={ar ? 'المطلوب دلوقتي' : 'Due now'} value={amount(totalDue(account))} strong />
         {subscription && account.state !== 'EXEMPT' && (
           <Fact
             label={`${planLabel} (${translateBillingCycle(subscription.billingPeriod, locale)})`}
@@ -132,6 +134,41 @@ export function FamilyAccountCard({ account, locale, payingId, onPay }: FamilyAc
                 payingId={payingId}
                 onPay={onPay}
               />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {charges.length > 0 && (
+        <div className="space-y-1">
+          <h4 className="text-xs font-bold text-(--text-main)">
+            {ar ? 'مصروفات على حساب اللاعب' : "Expenses on the player's account"}
+          </h4>
+          <ul className="divide-y divide-(--border-subtle)">
+            {charges.map((charge) => (
+              <li
+                key={charge.id}
+                className="py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-(--text-main) break-words">
+                    {charge.description}
+                  </div>
+                  <div className="text-(--text-muted)">
+                    {formatDate(charge.date, ar)}
+                    {charge.repaid > 0 &&
+                      ` · ${ar ? 'اتدفع' : 'paid'} ${amount(charge.repaid)} ${ar ? 'من' : 'of'} ${amount(charge.amount)}`}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-bold text-(--text-main)">
+                    {amount(charge.outstanding)}
+                  </span>
+                  <span className="text-(--text-muted)">
+                    {ar ? 'السداد لدى الأكاديمية' : 'Pay at the academy'}
+                  </span>
+                </div>
+              </li>
             ))}
           </ul>
         </div>

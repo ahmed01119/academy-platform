@@ -20,8 +20,29 @@ import type {
   SetPlayerSubscriptionResponse,
   SetUnifiedSubscriptionRequest,
   SubscriptionSettings,
+  ExpenseItem,
+  ExpenseListResponse,
+  ExpenseQuery,
+  MyAccountResponse,
+  PayStaffRequest,
+  PlayerChargesResponse,
+  RecordExpenseRequest,
+  RepayExpenseRequest,
+  SetStaffSalaryRequest,
+  StaffAccountsResponse,
+  StaffStatement,
+  StatementQuery,
+  VoidStaffEntryRequest,
 } from '@academy/shared';
 import { request } from '@/lib/http/request';
+
+const queryOf = (params: object): string => {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  return query.size > 0 ? `?${query.toString()}` : '';
+};
 
 export const financeApi = {
   async getTenantSubscription(): Promise<TenantSubscriptionItem> {
@@ -146,6 +167,58 @@ export const financeApi = {
     data: RejectExpenseRequest,
   ): Promise<FinancialTransactionItem> {
     return request(`/finance/expenses/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Expenses and staff accounts (owner decisions 2026-12-31).
+  async recordExpense(data: RecordExpenseRequest): Promise<ExpenseItem> {
+    return request('/finance/expenses', { method: 'POST', body: JSON.stringify(data) });
+  },
+
+  async listExpenses(params: ExpenseQuery = {}): Promise<ExpenseListResponse> {
+    return request(`/finance/expenses${queryOf(params)}`, { method: 'GET' });
+  },
+
+  async getPlayerCharges(playerId: string): Promise<PlayerChargesResponse> {
+    return request(`/finance/players/${playerId}/charges`, { method: 'GET' });
+  },
+
+  async repayExpense(id: string, data: RepayExpenseRequest): Promise<PlayerChargesResponse> {
+    return request(`/finance/expenses/${id}/repay`, { method: 'POST', body: JSON.stringify(data) });
+  },
+
+  async getMyAccount(period: StatementQuery = {}): Promise<MyAccountResponse> {
+    return request(`/finance/my-account${queryOf(period)}`, { method: 'GET' });
+  },
+
+  async listStaffAccounts(): Promise<StaffAccountsResponse> {
+    return request('/finance/staff-accounts', { method: 'GET' });
+  },
+
+  async getStaffStatement(userId: string, period: StatementQuery = {}): Promise<StaffStatement> {
+    return request(`/finance/staff-accounts/${userId}/statement${queryOf(period)}`, {
+      method: 'GET',
+    });
+  },
+
+  async setStaffSalary(userId: string, data: SetStaffSalaryRequest): Promise<StaffStatement> {
+    return request(`/finance/staff-accounts/${userId}/salary`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async payStaff(userId: string, data: PayStaffRequest): Promise<StaffStatement> {
+    return request(`/finance/staff-accounts/${userId}/pay`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async voidStaffEntry(id: string, data: VoidStaffEntryRequest): Promise<StaffStatement> {
+    return request(`/finance/staff-accounts/entries/${id}/void`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
