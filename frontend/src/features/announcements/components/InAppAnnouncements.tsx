@@ -12,8 +12,7 @@ const STORAGE_KEY = 'academy_dismissed_announcements';
 const REMEMBERED = 30;
 
 /** An announcement whose words change is news again. */
-const keyOf = (a: AnnouncementView) =>
-  `${a.id}:${a.title}:${a.message}`;
+const keyOf = (a: AnnouncementView) => `${a.id}:${a.title}:${a.message}`;
 
 function readDismissed(): string[] {
   try {
