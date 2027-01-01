@@ -116,7 +116,7 @@ export function StaffStatementView({
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <table className="w-full min-w-[34rem] text-start text-xs">
             <thead>
               <tr className="border-b border-(--border-subtle) text-(--text-muted)">
                 <Th>{isAr ? 'التاريخ' : 'Date'}</Th>

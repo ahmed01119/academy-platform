@@ -33,7 +33,7 @@ export function PlansSection({ info, isAr }: { info: PublicPlatformInfo; isAr: b
               <Gift className="h-4 w-4" />
               {offerText(info.offer, isAr)}
               {isAr ? ' لو سجلت قبل ' : ' if you register before '}
-              {new Date(info.offer.endsAt).toLocaleDateString(isAr ? 'ar-EG' : 'en-GB', {
+              {new Date(info.offer.endsAt).toLocaleDateString(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
                 day: 'numeric',
                 month: 'long',
               })}

@@ -251,10 +251,10 @@ export const EVALUATION_CATEGORY_TRANSLATIONS: Record<SupportedLocale, Record<st
 
 export const PLAN_CODE_TRANSLATIONS: Record<SupportedLocale, Record<string, string>> = {
   ar: {
-    STARTER: 'الباقة الأساسية (Starter)',
-    PRO: 'الباقة المتقدمة (Pro)',
-    ENTERPRISE: 'باقة المؤسسات (Enterprise)',
-    CUSTOM: 'باقة مخصصة (Custom)',
+    STARTER: 'الباقة الأساسية',
+    PRO: 'الباقة المتقدمة',
+    ENTERPRISE: 'باقة المؤسسات',
+    CUSTOM: 'باقة مخصصة',
   },
   en: {
     STARTER: 'Starter Plan',

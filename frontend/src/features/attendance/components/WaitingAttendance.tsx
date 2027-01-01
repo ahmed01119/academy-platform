@@ -41,7 +41,7 @@ export function WaitingAttendance({
   onRemove,
 }: WaitingAttendanceProps) {
   const time = (s: WaitingSheet) =>
-    new Intl.DateTimeFormat(isAr ? 'ar-EG' : 'en-GB', {
+    new Intl.DateTimeFormat(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
       day: 'numeric',
       month: 'long',
       hour: 'numeric',

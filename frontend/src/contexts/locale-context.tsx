@@ -157,7 +157,10 @@ export function LocaleProvider({
           ...options,
         };
 
-        return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', defaultOpts).format(d);
+        return new Intl.DateTimeFormat(
+          locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US',
+          defaultOpts,
+        ).format(d);
       } catch {
         return String(dateInput);
       }
@@ -171,7 +174,7 @@ export function LocaleProvider({
         const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
         if (isNaN(d.getTime())) return String(dateInput);
 
-        return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
+        return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
           timeZone: DEFAULT_TIMEZONE,
           hour: '2-digit',
           minute: '2-digit',
@@ -190,7 +193,7 @@ export function LocaleProvider({
         const code = currencyCode.toUpperCase();
         if (locale === 'ar') {
           const symbol = CURRENCY_ARABIC_SYMBOLS[code] || code;
-          return `${new Intl.NumberFormat('ar-EG').format(amount)} ${symbol}`;
+          return `${new Intl.NumberFormat('ar-EG-u-nu-latn').format(amount)} ${symbol}`;
         }
         return new Intl.NumberFormat('en-US', {
           style: 'currency',
@@ -207,7 +210,7 @@ export function LocaleProvider({
   const formatNumber = useCallback(
     (num: number): string => {
       try {
-        return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(num);
+        return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(num);
       } catch {
         return String(num);
       }

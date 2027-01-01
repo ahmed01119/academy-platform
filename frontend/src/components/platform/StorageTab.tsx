@@ -237,7 +237,7 @@ export function StorageTab() {
                 ? 'جاري الفحص...'
                 : 'Evaluating...'
               : locale === 'ar'
-                ? 'فحص تجريبي (Dry-Run)'
+                ? 'فحص تجريبي'
                 : 'Dry-Run Preview'}
           </button>
 
@@ -271,7 +271,7 @@ export function StorageTab() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-start">
+          <table className="w-full min-w-[44rem] text-xs text-start">
             <thead className="bg-(--bg-surface-subtle) border-b border-(--border-subtle) text-(--text-muted) font-semibold uppercase">
               <tr>
                 <th className="px-4 py-3 text-start">

@@ -290,7 +290,7 @@ function VerifyEmailContent() {
           <form onSubmit={handleManualSubmit} className="space-y-4">
             <div>
               <label className={AUTH_LABEL} htmlFor="token">
-                {locale === 'ar' ? 'رمز التحقق (Token)' : 'Verification Token'}
+                {locale === 'ar' ? 'رمز التحقق' : 'Verification Token'}
               </label>
               <input
                 id="token"

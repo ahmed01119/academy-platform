@@ -318,7 +318,8 @@ function QuickAttendanceContent() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
-          title={locale === 'ar' ? 'التحضير السريع (Quick Attendance)' : 'Quick Attendance'}
+          icon={Zap}
+          title={locale === 'ar' ? 'التحضير السريع' : 'Quick Attendance'}
           description={
             locale === 'ar'
               ? 'تسجيل فوري لحضور اللاعبين بنقرة واحدة، ودعم كامل للعمل دون اتصال بالإنترنت.'
@@ -513,7 +514,7 @@ function QuickAttendanceContent() {
                     ? 'جارٍ التحضير...'
                     : 'Marking...'
                   : locale === 'ar'
-                    ? 'تحضير الكل كحاضر (1-Tap)'
+                    ? 'تحضير الكل كحاضر'
                     : 'Mark All Present (1-Tap)'}
               </span>
             </button>

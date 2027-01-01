@@ -39,7 +39,7 @@ export function PlatformSecurityTab({ securityEvents }: PlatformSecurityTabProps
         <div className="p-4 rounded-2xl border border-amber-500/20 bg-amber-500/10">
           <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 text-sm font-semibold mb-1">
             <AlertTriangle className="w-4 h-4" />
-            {isAr ? 'تجاوز حدود الطلبات (Rate Limit)' : 'Rate Limit Triggers'}
+            {isAr ? 'تجاوز حدود الطلبات' : 'Rate Limit Triggers'}
           </div>
           <div className="text-2xl font-bold text-amber-700 dark:text-amber-300">
             {securityEvents.filter((e) => e.type === 'RATE_LIMIT_TRIGGERED').length}
@@ -97,7 +97,7 @@ export function PlatformSecurityTab({ securityEvents }: PlatformSecurityTabProps
                   )}
                 </div>
                 <div className="text-xs text-(--text-muted) whitespace-nowrap font-mono">
-                  {new Date(evt.timestamp).toLocaleString(isAr ? 'ar-EG' : 'en-US')}
+                  {new Date(evt.timestamp).toLocaleString(isAr ? 'ar-EG-u-nu-latn' : 'en-US')}
                 </div>
               </div>
             ))

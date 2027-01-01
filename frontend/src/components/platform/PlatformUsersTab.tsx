@@ -64,7 +64,7 @@ export function PlatformUsersTab({
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)]">
-        <table className="w-full text-sm text-start rtl:text-right ltr:text-left">
+        <table className="w-full min-w-[48rem] text-sm text-start rtl:text-right ltr:text-left">
           <thead className="bg-(--bg-surface-subtle) border-b border-(--border-subtle) text-xs text-(--text-muted)">
             <tr>
               <th className="px-4 py-3">{isAr ? 'المستخدم' : 'User'}</th>

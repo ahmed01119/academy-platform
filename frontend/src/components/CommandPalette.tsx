@@ -256,7 +256,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     baseNavigation.unshift({
       id: 'nav-platform',
       category: 'navigation',
-      title: locale === 'ar' ? 'مركز إدارة المنصة (Super Admin)' : 'Platform Control Center',
+      title: locale === 'ar' ? 'مركز إدارة المنصة' : 'Platform Control Center',
       subtitle:
         locale === 'ar'
           ? 'الأكاديميات، الطلبات، التخزين، والحوكمة'

@@ -194,7 +194,7 @@ export function Sidebar({ isMobileOpen = false, onCloseMobile }: SidebarProps) {
       },
       {
         href: '/platform?tab=plans',
-        label: locale === 'ar' ? 'باقات الاشتراك (SaaS)' : 'SaaS Plans',
+        label: locale === 'ar' ? 'باقات الاشتراك' : 'SaaS Plans',
         icon: Layers,
         id: 'sidebar-nav-platform-plans',
       },

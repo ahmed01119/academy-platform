@@ -53,6 +53,7 @@ export default function ImportPlayersPage() {
     <AppShell>
       <div className="space-y-5">
         <PageHeader
+          icon={FileSpreadsheet}
           title={ar ? 'رفع اللاعيبة من إكسيل' : 'Import players from Excel'}
           description={
             ar

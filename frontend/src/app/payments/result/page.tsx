@@ -60,7 +60,7 @@ function PaymentResult() {
 
   const home = user ? getRoleHomeRoute(user, activeTenant) : '/';
   const amount = payment
-    ? `${payment.amount.toLocaleString(ar ? 'ar-EG' : 'en-US')} ${payment.currency}`
+    ? `${payment.amount.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-US')} ${payment.currency}`
     : '';
 
   let icon = <Loader2 className="h-12 w-12 animate-spin text-[var(--accent-primary)]" />;

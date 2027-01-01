@@ -273,13 +273,13 @@ export function ApplicationsTab({
                 </div>
                 <div className="flex items-center gap-2 text-(--text-muted)">
                   <Phone className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                  <span>{app.contactPhone || '-'}</span>
+                  <bdi dir="ltr">{app.contactPhone || '-'}</bdi>
                 </div>
                 <div className="flex items-center gap-2 text-(--text-muted)">
                   <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span>
                     {new Date(app.createdAt).toLocaleDateString(
-                      locale === 'ar' ? 'ar-EG' : 'en-US',
+                      locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US',
                       { dateStyle: 'medium' },
                     )}
                   </span>
@@ -319,11 +319,14 @@ export function ApplicationsTab({
                   <bdi className="font-semibold text-(--text-main)">{app.reviewedByName}</bdi>
                   {locale === 'ar' ? '، ' : ', '}
                   <bdi>
-                    {new Date(app.reviewedAt).toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                      numberingSystem: 'latn',
-                    })}
+                    {new Date(app.reviewedAt).toLocaleString(
+                      locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB',
+                      {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                        numberingSystem: 'latn',
+                      },
+                    )}
                   </bdi>
                 </p>
               )}
@@ -497,7 +500,7 @@ function ApplicantReply({ app, locale }: { app: AcademyApplicationItem; locale: 
         {app.applicantRepliedAt && (
           <span className="font-normal text-(--text-muted)">
             {' · '}
-            {new Date(app.applicantRepliedAt).toLocaleString(isAr ? 'ar-EG' : 'en-US', {
+            {new Date(app.applicantRepliedAt).toLocaleString(isAr ? 'ar-EG-u-nu-latn' : 'en-US', {
               dateStyle: 'medium',
               timeStyle: 'short',
             })}

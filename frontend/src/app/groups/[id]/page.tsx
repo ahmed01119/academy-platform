@@ -31,6 +31,7 @@ import {
   X,
   UserPlus,
 } from 'lucide-react';
+import { TabList, Tabs, TabTrigger } from '@/components/ui/Tabs';
 import { localDateString } from '@/lib/dates';
 import { getErrorMessage } from '@/lib/http/api-error';
 import { QuickNewPlayerModal } from '@/features/players/components/QuickNewPlayerModal';
@@ -469,66 +470,42 @@ export default function GroupDetailsPage() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-2 border-b border-(--border-subtle)">
-          <button
-            type="button"
-            id="tab-btn-members"
-            onClick={() => setActiveTab('members')}
-            className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'members'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-(--bg-surface-subtle)'
-                : 'border-transparent text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            <Users className="h-4 w-4" />
-            <span>
-              {isAr
-                ? `قائمة اللاعبين (${group.members.length})`
-                : `Athletes Roster (${group.members.length})`}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            id="tab-btn-coaches"
-            onClick={() => setActiveTab('coaches')}
-            className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'coaches'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-(--bg-surface-subtle)'
-                : 'border-transparent text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span>
-              {isAr
-                ? `الكادر التدريبي (${group.coaches.length})`
-                : `Coaching Staff (${group.coaches.length})`}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            id="tab-btn-schedules"
-            onClick={() => setActiveTab('schedules')}
-            className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'schedules'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-(--bg-surface-subtle)'
-                : 'border-transparent text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            <Clock className="h-4 w-4" />
-            <span>
-              {isAr
-                ? `جدول المواعيد الأسبوعية (${group.schedules.length})`
-                : `Weekly Schedule (${group.schedules.length})`}
-            </span>
-          </button>
-        </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={(tab) => setActiveTab(tab as 'members' | 'coaches' | 'schedules')}
+        >
+          <TabList>
+            <TabTrigger
+              value="members"
+              id="tab-btn-members"
+              icon={<Users className="h-4 w-4" />}
+              badge={group.members.length}
+            >
+              {isAr ? 'اللاعبين' : 'Athletes'}
+            </TabTrigger>
+            <TabTrigger
+              value="coaches"
+              id="tab-btn-coaches"
+              icon={<ShieldCheck className="h-4 w-4" />}
+              badge={group.coaches.length}
+            >
+              {isAr ? 'المدربين' : 'Coaches'}
+            </TabTrigger>
+            <TabTrigger
+              value="schedules"
+              id="tab-btn-schedules"
+              icon={<Clock className="h-4 w-4" />}
+              badge={group.schedules.length}
+            >
+              {isAr ? 'المواعيد الأسبوعية' : 'Weekly Schedule'}
+            </TabTrigger>
+          </TabList>
+        </Tabs>
 
         {/* TAB 1: MEMBERS */}
         {activeTab === 'members' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-base font-bold text-(--text-main)">
                   {locale === 'ar' ? 'اللاعبين المقيدين بالمجموعة' : 'Players in this group'}
@@ -539,7 +516,7 @@ export default function GroupDetailsPage() {
                     : 'These players are added to the attendance roster automatically whenever a session of this group starts.'}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:*:grow max-sm:*:justify-center">
                 {canRegisterIntoGroup && (
                   <button
                     type="button"
@@ -984,7 +961,7 @@ export default function GroupDetailsPage() {
                   className="rounded border-(--border-subtle) bg-(--bg-surface-subtle) text-[var(--accent-primary)] focus:ring-(--accent-primary)"
                 />
                 <label htmlFor="checkbox-head-coach" className="text-xs text-(--text-main)">
-                  {isAr ? 'تعيين كمدرب رئيسي للمجموعة (Head Coach)' : 'Assign as Head Coach'}
+                  {isAr ? 'تعيين كمدرب رئيسي للمجموعة' : 'Assign as Head Coach'}
                 </label>
               </div>
 

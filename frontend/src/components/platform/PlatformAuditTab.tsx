@@ -14,7 +14,7 @@ export function PlatformAuditTab({ auditLogs }: PlatformAuditTabProps) {
 
   return (
     <div className="rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] overflow-x-auto shadow-xs">
-      <table className="w-full text-sm text-start rtl:text-right ltr:text-left">
+      <table className="w-full min-w-[48rem] text-sm text-start rtl:text-right ltr:text-left">
         <thead className="bg-(--bg-surface-subtle) border-b border-(--border-subtle) text-xs text-(--text-muted)">
           <tr>
             <th className="px-4 py-3">{t('common.date', isAr ? 'التاريخ' : 'Date')}</th>
@@ -35,7 +35,7 @@ export function PlatformAuditTab({ auditLogs }: PlatformAuditTabProps) {
             auditLogs.map((log) => (
               <tr key={log.id} className="hover:bg-(--bg-surface-subtle)/50 transition-colors">
                 <td className="px-4 py-3 text-xs text-(--text-muted) font-mono whitespace-nowrap">
-                  {new Date(log.createdAt).toLocaleString(isAr ? 'ar-EG' : 'en-US')}
+                  {new Date(log.createdAt).toLocaleString(isAr ? 'ar-EG-u-nu-latn' : 'en-US')}
                 </td>
                 <td className="px-4 py-3 font-semibold text-xs text-(--text-main) font-mono">
                   {log.action}

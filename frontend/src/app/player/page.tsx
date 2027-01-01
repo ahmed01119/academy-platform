@@ -14,6 +14,7 @@ import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import {
+  User,
   CalendarCheck,
   Award,
   Clock,
@@ -192,7 +193,7 @@ export default function PlayerPortalPage() {
               </h1>
               <p className="text-sm text-(--text-muted) mt-2 leading-relaxed">
                 {ar
-                  ? 'لم يتم ربط حسابك بملف لاعب حتى الآن. يرجى إدخال رمز المطالبة (Claim Code) الممنوح لك من قِبل إدارة الأكاديمية.'
+                  ? 'لم يتم ربط حسابك بملف لاعب حتى الآن. يرجى إدخال رمز المطالبة الممنوح لك من قِبل إدارة الأكاديمية.'
                   : 'Your account is not linked to an athlete record yet. Enter the activation token provided by the coaching staff.'}
               </p>
             </div>
@@ -212,7 +213,7 @@ export default function PlayerPortalPage() {
             <form onSubmit={handleClaimAccount} className="space-y-4 text-start">
               <div>
                 <label className="block text-xs font-semibold text-(--text-muted) mb-1.5">
-                  {ar ? 'رمز المطالبة (Claim Code):' : 'Claim Token / Code:'}
+                  {ar ? 'رمز المطالبة:' : 'Claim Token / Code:'}
                 </label>
                 <input
                   type="text"
@@ -262,14 +263,15 @@ export default function PlayerPortalPage() {
     <AppShell>
       <div className="space-y-8">
         <PageHeader
+          icon={User}
           breadcrumbs={[
             { label: ar ? 'لوحة التحكم' : 'Dashboard', href: '/dashboard' },
             { label: ar ? 'بوابة اللاعب' : 'Player Portal' },
           ]}
           title={
             ar
-              ? `أهلاً بك، ${profile.firstName} ${profile.lastName} 🏅`
-              : `Welcome, ${profile.firstName} ${profile.lastName} 🏅`
+              ? `أهلاً بك، ${profile.firstName} ${profile.lastName}`
+              : `Welcome, ${profile.firstName} ${profile.lastName}`
           }
           description={profile.tenantName}
           actions={
@@ -281,7 +283,7 @@ export default function PlayerPortalPage() {
                 className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
               >
                 <QrCode className="h-4 w-4" />
-                <span>{ar ? 'بطاقة العضوية الذكية (QR Card)' : 'Digital QR Pass'}</span>
+                <span>{ar ? 'بطاقة العضوية الذكية' : 'Digital QR Pass'}</span>
               </button>
             ) : undefined
           }
@@ -321,7 +323,9 @@ export default function PlayerPortalPage() {
               <p className="text-xs text-(--text-muted)">
                 {ar ? 'تاريخ الميلاد: ' : 'Date of Birth: '}
                 {profile.dateOfBirth
-                  ? new Date(profile.dateOfBirth).toLocaleDateString(ar ? 'ar-EG' : 'en-US')
+                  ? new Date(profile.dateOfBirth).toLocaleDateString(
+                      ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                    )
                   : ar
                     ? 'غير محدد'
                     : 'N/A'}

@@ -43,13 +43,15 @@ export function totalDue(account: FamilyAccount): number {
 }
 
 export function formatAmount(amount: number, currency: string, ar: boolean): string {
-  const number = amount.toLocaleString(ar ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 });
+  const number = amount.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-US', {
+    maximumFractionDigits: 2,
+  });
   return `${number} ${ar ? (CURRENCY_ARABIC_SYMBOLS[currency] ?? currency) : currency}`;
 }
 
 /** A calendar day (YYYY-MM-DD) is shown as written; a moment is shown on the reader's clock. */
 function formatDate(value: string, ar: boolean): string {
-  return new Date(value).toLocaleDateString(ar ? 'ar-EG' : 'en-GB', {
+  return new Date(value).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -177,7 +179,7 @@ export function FamilyAccountCard({ account, locale, payingId, onPay }: FamilyAc
       <details className="border-t border-(--border-subtle) pt-3">
         <summary className="cursor-pointer text-xs font-bold text-(--text-main)">
           {ar ? 'سجل الدفعات' : 'Payment history'} (
-          {payments.length.toLocaleString(ar ? 'ar-EG' : 'en-US')})
+          {payments.length.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-US')})
         </summary>
         {payments.length === 0 ? (
           <p className="pt-3 text-xs text-(--text-muted)">

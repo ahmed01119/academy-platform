@@ -261,6 +261,7 @@ function SessionsContent() {
       <div className="space-y-6">
         {/* Page Header */}
         <PageHeader
+          icon={CalendarCheck}
           title={t('nav.sessions', 'الحصص التدريبية')}
           description={
             locale === 'ar'
@@ -274,7 +275,7 @@ function SessionsContent() {
                   type="button"
                   id="btn-create-session"
                   onClick={() => setIsCreateModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
                   <span>{locale === 'ar' ? 'إنشاء حصة تدريبية' : 'New Session'}</span>
@@ -286,7 +287,7 @@ function SessionsContent() {
 
         {/* Filter Bar */}
         <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-4 shadow-sm">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1fr_1.1fr_1.4fr]">
             {/* Branch Filter */}
             <select
               id="select-filter-branch"
@@ -325,7 +326,7 @@ function SessionsContent() {
               aria-label={locale === 'ar' ? 'تصفية حسب الحالة' : 'Filter by status'}
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value as SessionStatus | '')}
-              className="rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-2 text-xs text-(--text-main) focus:border-(--accent-primary) focus:bg-[var(--bg-surface)] transition-all outline-none"
+              className="col-span-2 sm:col-span-1 rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-2 text-xs text-(--text-main) focus:border-(--accent-primary) focus:bg-[var(--bg-surface)] transition-all outline-none"
             >
               <option value="">{locale === 'ar' ? 'جميع الحالات' : 'All Statuses'}</option>
               <option value="SCHEDULED">{locale === 'ar' ? 'مجدولة' : 'Scheduled'}</option>
@@ -334,7 +335,7 @@ function SessionsContent() {
             </select>
 
             {/* Date Range From. A visible label: an empty date field on iPhone shows no hint at all. */}
-            <label className="flex items-center gap-2">
+            <label className="col-span-2 flex items-center gap-2 sm:col-span-1">
               <span className="shrink-0 text-xs font-semibold text-(--text-muted)">
                 {locale === 'ar' ? 'من' : 'From'}
               </span>
@@ -348,7 +349,7 @@ function SessionsContent() {
             </label>
 
             {/* Date Range To & Reset */}
-            <div className="flex items-center gap-2">
+            <div className="col-span-2 flex items-center gap-2 sm:col-span-1">
               <label className="flex flex-1 items-center gap-2">
                 <span className="shrink-0 text-xs font-semibold text-(--text-muted)">
                   {locale === 'ar' ? 'إلى' : 'To'}

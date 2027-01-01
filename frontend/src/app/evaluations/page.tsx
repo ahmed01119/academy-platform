@@ -13,6 +13,7 @@ import { translateDataString } from '@/utils/data-translator';
 import { offlineEngine } from '@/utils/offline-engine';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TabList, Tabs, TabTrigger } from '../../components/ui/Tabs';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import {
   Award,
@@ -213,6 +214,7 @@ function EvaluationsCenterContent() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
+          icon={Award}
           breadcrumbs={[
             { label: ar ? 'لوحة التحكم' : 'Dashboard', href: '/dashboard' },
             { label: ar ? 'مركز التقييم والذكاء الرياضي' : 'Evaluation Center' },
@@ -256,41 +258,18 @@ function EvaluationsCenterContent() {
         />
 
         {/* Tab Navigation */}
-        <div className="border-b border-(--border-subtle) flex items-center gap-6 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab('rankings')}
-            className={`pb-3 text-sm font-semibold transition-all relative cursor-pointer whitespace-nowrap ${
-              activeTab === 'rankings'
-                ? 'text-[var(--accent-primary)] border-b-2 border-[var(--accent-primary)]'
-                : 'text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            {ar ? 'لوحة الترتيب والتصنيف العادل' : 'Fair Leaderboard & Rankings'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('new-eval')}
-            className={`pb-3 text-sm font-semibold transition-all relative cursor-pointer whitespace-nowrap ${
-              activeTab === 'new-eval'
-                ? 'text-[var(--accent-primary)] border-b-2 border-[var(--accent-primary)]'
-                : 'text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            {ar ? 'إضافة تقييم أداء للاعب' : 'New Player Evaluation'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('templates')}
-            className={`pb-3 text-sm font-semibold transition-all relative cursor-pointer whitespace-nowrap ${
-              activeTab === 'templates'
-                ? 'text-[var(--accent-primary)] border-b-2 border-[var(--accent-primary)]'
-                : 'text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            {ar ? 'نماذج ومعايير التقييم' : 'Evaluation Templates'} ({templates.length})
-          </button>
-        </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={(tab) => setActiveTab(tab as 'rankings' | 'new-eval' | 'templates')}
+        >
+          <TabList>
+            <TabTrigger value="rankings">{ar ? 'ترتيب اللاعبين' : 'Rankings'}</TabTrigger>
+            <TabTrigger value="new-eval">{ar ? 'تقييم جديد' : 'New Evaluation'}</TabTrigger>
+            <TabTrigger value="templates" badge={templates.length}>
+              {ar ? 'نماذج التقييم' : 'Evaluation Templates'}
+            </TabTrigger>
+          </TabList>
+        </Tabs>
 
         {/* TAB 1: RANKINGS */}
         {activeTab === 'rankings' && (
@@ -352,7 +331,7 @@ function EvaluationsCenterContent() {
 
             {/* Rankings Table */}
             <div className="overflow-x-auto rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)]">
-              <table className="w-full text-start text-xs">
+              <table className="w-full min-w-[44rem] text-start text-xs">
                 <thead className="bg-(--bg-surface-subtle) text-(--text-muted) border-b border-(--border-subtle)">
                   <tr>
                     <th className="p-3.5 text-center w-16">
@@ -498,8 +477,8 @@ function EvaluationsCenterContent() {
               <div
                 className={`p-4 rounded-xl border text-xs flex items-center gap-2 ${
                   formStatus.type === 'success'
-                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
-                    : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
                 }`}
               >
                 {formStatus.type === 'success' ? (

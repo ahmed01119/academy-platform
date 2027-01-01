@@ -198,6 +198,7 @@ export default function GroupsPage() {
       <div className="space-y-6">
         {/* Page Header */}
         <PageHeader
+          icon={Layers}
           title={t('nav.groups', 'المجموعات التدريبية')}
           description={
             locale === 'ar'
@@ -209,7 +210,7 @@ export default function GroupsPage() {
               type="button"
               id="btn-create-group"
               onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>{locale === 'ar' ? 'مجموعة تدريبية جديدة' : 'New Training Group'}</span>
@@ -221,10 +222,10 @@ export default function GroupsPage() {
         <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-4 shadow-sm">
           <form
             onSubmit={handleSearchSubmit}
-            className="flex flex-col md:flex-row items-center gap-3"
+            className="grid grid-cols-2 items-center gap-3 md:flex"
           >
             {/* Search Input */}
-            <div className="relative flex-1 w-full">
+            <div className="relative col-span-2 w-full flex-1">
               <Search className="absolute inset-s-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-(--text-muted) pointer-events-none" />
               <input
                 type="text"
@@ -285,7 +286,7 @@ export default function GroupsPage() {
             </div>
 
             {/* Submit & Reset */}
-            <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="col-span-2 flex w-full items-center gap-2 md:w-auto">
               <button
                 type="submit"
                 id="btn-filter-submit"

@@ -187,9 +187,7 @@ export function GovernanceTab({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-(--text-main)">
-                {locale === 'ar'
-                  ? 'حوكمة ملاك المنصة (Platform Governance)'
-                  : 'Platform Owner Governance'}
+                {locale === 'ar' ? 'حوكمة ملاك المنصة' : 'Platform Owner Governance'}
               </h3>
               {isCurrentPlatformOwner && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
@@ -238,7 +236,7 @@ export function GovernanceTab({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-start">
+          <table className="w-full min-w-[44rem] text-xs text-start">
             <thead className="bg-(--bg-surface-subtle) border-b border-(--border-subtle) text-(--text-muted) font-semibold uppercase">
               <tr>
                 <th className="px-4 py-3 text-start">{locale === 'ar' ? 'المسؤول' : 'Admin'}</th>
@@ -503,7 +501,7 @@ export function GovernanceTab({
                   onChange={(e) => setUserRole(e.target.value as 'OWNER' | 'MANAGER')}
                   className="w-full px-3 py-2 rounded-xl bg-(--bg-surface-subtle) border border-(--border-subtle) text-xs text-(--text-main)"
                 >
-                  <option value="MANAGER">{locale === 'ar' ? 'إداري (MANAGER)' : 'Admin'}</option>
+                  <option value="MANAGER">{locale === 'ar' ? 'إداري' : 'Admin'}</option>
                   <option value="OWNER">{locale === 'ar' ? 'مالك (OWNER)' : 'Owner'}</option>
                 </select>
                 {/* A coach needs a branch (owner decision 2026-11-29): added from inside the academy. */}

@@ -17,10 +17,10 @@ export interface AuthAlertProps {
 
 const TONE = {
   error: {
-    box: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+    box: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
     icon: 'text-rose-400',
-    title: 'text-rose-300',
-    body: 'text-rose-300',
+    title: 'text-rose-700 dark:text-rose-300',
+    body: 'text-rose-700 dark:text-rose-300',
     Icon: AlertCircle,
   },
   success: {

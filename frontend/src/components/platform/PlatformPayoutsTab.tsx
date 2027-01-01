@@ -67,7 +67,7 @@ export function PlatformPayoutsTab() {
   }, [load]);
 
   const fmt = (n: number, currency: string) =>
-    `${n.toLocaleString(ar ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 })} ${currency}`;
+    `${n.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 2 })} ${currency}`;
 
   const openPayout = (row: AcademyPayoutBalanceItem) => {
     setTarget(row);
@@ -156,7 +156,7 @@ export function PlatformPayoutsTab() {
       </div>
 
       <div className="rounded-2xl border border-(--border-subtle) bg-(--bg-surface) overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[44rem] text-sm">
           <thead className="bg-(--bg-surface-subtle) text-xs text-(--text-muted)">
             <tr>
               <th className="p-3 text-start">{ar ? 'الأكاديمية' : 'Academy'}</th>

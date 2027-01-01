@@ -57,7 +57,7 @@ export function PlatformSubscriptionPay() {
     }
   };
 
-  const amount = `${quote.amount.toLocaleString(ar ? 'ar-EG' : 'en-US')} ${quote.currency}`;
+  const amount = `${quote.amount.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-US')} ${quote.currency}`;
   const next = quote.nextRenewalDate.slice(0, 10);
   const period = ar
     ? (CYCLE_AR[quote.billingCycle] ?? `${quote.months} شهر`)

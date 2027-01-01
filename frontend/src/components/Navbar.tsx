@@ -65,7 +65,7 @@ export function Navbar() {
                   type="button"
                   onClick={() => setIsTourOpen(true)}
                   aria-label={t('common.requestDemo')}
-                  className="flex items-center gap-1 sm:gap-1.5 rounded-lg bg-(--accent-primary) px-2 sm:px-3.5 py-1.5 text-xs font-semibold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:opacity-90 transition-all whitespace-nowrap cursor-pointer"
+                  className="flex items-center gap-1 sm:gap-1.5 rounded-lg bg-(--accent-primary) px-2 sm:px-3.5 py-1.5 text-xs font-semibold text-(--accent-primary-fg) shadow-sm hover:opacity-90 transition-all whitespace-nowrap cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   {/* Phones get the short label so the header never runs past the screen edge. */}

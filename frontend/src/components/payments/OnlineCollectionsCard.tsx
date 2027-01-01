@@ -32,7 +32,7 @@ export function OnlineCollectionsCard() {
   if (!summary || (summary.paymentsCount === 0 && summary.payouts.length === 0)) return null;
 
   const fmt = (n: number) =>
-    `${n.toLocaleString(ar ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 })} ${summary.currency}`;
+    `${n.toLocaleString(ar ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 2 })} ${summary.currency}`;
   const stats = [
     {
       icon: CreditCard,

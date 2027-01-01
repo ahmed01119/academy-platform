@@ -20,7 +20,6 @@ import {
   Calendar,
   User,
   RefreshCw,
-  ChevronDown,
   MessageSquare,
   ShieldAlert,
   GitBranch,
@@ -240,10 +239,10 @@ export function PlayerJoinRequestsTab() {
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-start gap-3">
           <ShieldAlert className="h-5 w-5 text-amber-400 mt-0.5 shrink-0" />
           <div>
-            <h4 className="text-xs font-bold text-amber-300">
+            <h4 className="text-xs font-bold text-amber-700 dark:text-amber-300">
               {ar ? 'وضع المشاهدة فقط (غير مفوض للاعتماد)' : 'Read-only Mode (Delegation Required)'}
             </h4>
-            <p className="text-xs text-amber-300/80 mt-0.5">
+            <p className="text-xs text-amber-700/80 dark:text-amber-300/80 mt-0.5">
               {ar
                 ? 'يمكنك الاطلاع على طلبات الانضمام وبيانات اللاعبين. لاعتماد الطلبات أو رفضها وتسكين اللاعبين، يلزم الحصول على تفويض مراجعة الطلبات من مالك الأكاديمية.'
                 : 'You can inspect join requests. To approve, reject, or assign players, delegation must be granted by the academy owner.'}
@@ -275,7 +274,7 @@ export function PlayerJoinRequestsTab() {
             value={statusFilter}
             aria-label={locale === 'ar' ? 'تصفية حسب الحالة' : 'Filter by status'}
             onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            className="rounded-xl border border-(--border-app) bg-[var(--bg-surface)] ps-8 pe-8 py-2.5 text-sm text-(--text-main) focus:outline-none focus:border-(--accent-primary)/60 appearance-none"
+            className="rounded-xl border border-(--border-app) bg-[var(--bg-surface)] w-full ps-8 pe-8 py-2.5 text-sm text-(--text-main) focus:outline-none focus:border-(--accent-primary)/60"
           >
             <option value="ALL">{ar ? 'جميع الطلبات' : 'All Requests'}</option>
             <option value="PENDING_REVIEW">{ar ? 'قيد المراجعة' : 'Pending Review'}</option>
@@ -283,7 +282,6 @@ export function PlayerJoinRequestsTab() {
             <option value="REJECTED">{ar ? 'مرفوضة' : 'Rejected'}</option>
             <option value="MORE_INFO_REQUESTED">{ar ? 'بانتظار معلومات' : 'More Info'}</option>
           </select>
-          <ChevronDown className="absolute end-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-(--text-muted) pointer-events-none" />
         </div>
       </div>
 
@@ -338,7 +336,7 @@ export function PlayerJoinRequestsTab() {
                     {ar ? 'الهاتف للتواصل:' : 'Phone:'}
                   </span>
                   <span className="font-medium text-(--text-main)">
-                    {selectedRequest.contactPhone || '—'}
+                    <bdi dir="ltr">{selectedRequest.contactPhone || '—'}</bdi>
                   </span>
                 </div>
                 <div>
@@ -413,7 +411,9 @@ export function PlayerJoinRequestsTab() {
               )}
               <div className="pt-2 text-[10px] text-(--text-muted)">
                 {ar ? 'تاريخ تقديم الطلب:' : 'Submitted at:'}{' '}
-                {new Date(selectedRequest.createdAt).toLocaleString(ar ? 'ar-EG' : 'en-US')}
+                {new Date(selectedRequest.createdAt).toLocaleString(
+                  ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                )}
               </div>
             </div>
 
@@ -577,10 +577,10 @@ export function PlayerJoinRequestsTab() {
                     disabled={isSubmitting || needsMatchAnswer}
                     className={`flex-1 rounded-xl py-2.5 text-xs font-bold text-white disabled:opacity-50 transition-all shadow-md ${
                       reviewAction === 'APPROVED'
-                        ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110'
+                        ? 'bg-emerald-600 hover:brightness-110'
                         : reviewAction === 'REJECTED'
-                          ? 'bg-gradient-to-r from-rose-600 to-red-600 hover:brightness-110'
-                          : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110'
+                          ? 'bg-rose-600 hover:brightness-110'
+                          : 'bg-blue-600 hover:brightness-110'
                     }`}
                   >
                     {isSubmitting
@@ -678,13 +678,15 @@ export function PlayerJoinRequestsTab() {
                       {req.contactPhone && (
                         <span className="flex items-center gap-1 font-mono">
                           <Phone className="h-3 w-3 text-(--text-muted)" />
-                          {req.contactPhone}
+                          <bdi dir="ltr">{req.contactPhone}</bdi>
                         </span>
                       )}
                       {req.dateOfBirth && (
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3 text-(--text-muted)" />
-                          {new Date(req.dateOfBirth).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
+                          {new Date(req.dateOfBirth).toLocaleDateString(
+                            ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                          )}
                         </span>
                       )}
                     </div>
@@ -696,9 +698,12 @@ export function PlayerJoinRequestsTab() {
                         {cfg ? (ar ? cfg.ar : cfg.en) : req.status}
                       </span>
                       <span className="text-[10px] text-(--text-muted)">
-                        {new Date(req.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US', {
-                          dateStyle: 'medium',
-                        })}
+                        {new Date(req.createdAt).toLocaleDateString(
+                          ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                          {
+                            dateStyle: 'medium',
+                          },
+                        )}
                       </span>
                     </div>
                   </div>
@@ -712,7 +717,7 @@ export function PlayerJoinRequestsTab() {
                         setReviewAction('APPROVED');
                         setReviewNotes('');
                       }}
-                      className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all"
+                      className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:brightness-110 transition-all"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       {ar ? 'مراجعة واتخاذ قرار' : 'Review & Decide'}

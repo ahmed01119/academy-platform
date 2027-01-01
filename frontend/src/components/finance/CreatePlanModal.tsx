@@ -123,14 +123,12 @@ export function CreatePlanModal({ isOpen, onClose, onSuccess }: CreatePlanModalP
               }
               className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3.5 py-2 text-xs font-semibold text-(--text-main) focus:border-(--accent-primary) focus:outline-none cursor-pointer"
             >
-              <option value="MONTHLY">{isAr ? 'شهري (Monthly)' : 'Monthly'}</option>
+              <option value="MONTHLY">{isAr ? 'شهري' : 'Monthly'}</option>
               <option value="QUARTERLY">
                 {isAr ? 'ربع سنوي (3 أشهر)' : 'Quarterly (3 months)'}
               </option>
               <option value="ANNUAL">{isAr ? 'سنوي (12 شهر)' : 'Annual (12 months)'}</option>
-              <option value="PER_SESSION">
-                {isAr ? 'حسب الحصة (Per Session)' : 'Per Session'}
-              </option>
+              <option value="PER_SESSION">{isAr ? 'حسب الحصة' : 'Per Session'}</option>
             </select>
           </div>
         </div>

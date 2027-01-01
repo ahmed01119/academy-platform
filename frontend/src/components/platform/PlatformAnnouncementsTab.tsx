@@ -61,7 +61,7 @@ export function PlatformAnnouncementsTab() {
   };
 
   const day = (iso: string | Date) =>
-    new Date(iso).toLocaleString(isAr ? 'ar-EG' : 'en-GB', {
+    new Date(iso).toLocaleString(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
       dateStyle: 'medium',
       timeStyle: 'short',
     });

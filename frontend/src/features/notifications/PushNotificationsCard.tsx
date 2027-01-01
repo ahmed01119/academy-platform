@@ -67,13 +67,13 @@ export function PushNotificationsCard({
       data-testid="push-card"
       data-variant={variant}
       data-state={state}
-      className="flex flex-wrap items-center gap-3 rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] p-4 shadow-sm print:hidden"
+      className="relative flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-4 shadow-sm print:hidden"
     >
       <BellRing
         className={`h-5 w-5 shrink-0 ${isGuardian ? 'text-(--guardian-accent-text)' : 'text-(--accent-primary)'}`}
         aria-hidden
       />
-      <div className="min-w-0 flex-1">
+      <div className={`min-w-0 flex-1 ${onClose ? 'max-sm:pe-6' : ''}`}>
         <h2 className="text-sm font-bold text-(--text-main)">
           {ar ? 'إشعارات على الموبايل' : 'Phone notifications'}
         </h2>
@@ -85,7 +85,7 @@ export function PushNotificationsCard({
           data-testid="push-toggle"
           onClick={() => void toggle()}
           disabled={isSaving}
-          className={`rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50 ${
+          className={`rounded-xl px-4 py-2 text-xs font-bold max-sm:w-full disabled:opacity-50 ${
             state === 'on'
               ? 'border border-(--border-subtle) text-(--text-muted) hover:text-(--text-main)'
               : isGuardian
@@ -111,7 +111,7 @@ export function PushNotificationsCard({
           type="button"
           onClick={onClose}
           aria-label={ar ? 'مش دلوقتي' : 'Not now'}
-          className="rounded-lg p-1.5 text-(--text-muted) hover:text-(--text-main)"
+          className="rounded-lg p-1.5 text-(--text-muted) hover:text-(--text-main) max-sm:absolute max-sm:end-2 max-sm:top-2"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>

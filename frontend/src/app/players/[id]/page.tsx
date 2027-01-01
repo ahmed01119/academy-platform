@@ -192,7 +192,7 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                 ) : (
                   <QrCode aria-hidden="true" className="h-4 w-4 text-(--accent-primary)" />
                 )}
-                <span>{isAr ? 'بطاقة العضوية (QR Card)' : 'Membership QR Card'}</span>
+                <span>{isAr ? 'بطاقة العضوية' : 'Membership QR Card'}</span>
               </button>
 
               <button
@@ -443,7 +443,9 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                     <div className="text-xs text-(--text-muted) space-y-1">
                       <div className="flex items-center gap-1.5">
                         <Phone aria-hidden="true" className="h-3.5 w-3.5 text-(--accent-primary)" />
-                        <span className="font-mono text-(--text-main)">{g.phone}</span>
+                        <bdi dir="ltr" className="font-mono text-(--text-main)">
+                          {g.phone}
+                        </bdi>
                       </div>
                       {g.email && <div className="text-[11px] truncate">{g.email}</div>}
                     </div>

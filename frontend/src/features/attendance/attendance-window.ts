@@ -43,7 +43,7 @@ export function useAttendanceWindow(times: WindowTimes | null | undefined): Atte
 /** HH:MM of an instant, in the viewer's clock. */
 export function clockTime(iso: string | undefined, locale: string): string {
   if (!iso) return '';
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(iso));

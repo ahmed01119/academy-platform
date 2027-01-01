@@ -77,9 +77,9 @@ export function EditPlayerModal({ edit, canViewSensitive, isAr }: EditPlayerModa
               onChange={(e) => setField('status', e.target.value as PlayerStatus)}
               className={FIELD}
             >
-              <option value="ACTIVE">{isAr ? 'نشط (Active)' : 'Active'}</option>
-              <option value="INACTIVE">{isAr ? 'غير نشط (Inactive)' : 'Inactive'}</option>
-              <option value="SUSPENDED">{isAr ? 'موقوف (Suspended)' : 'Suspended'}</option>
+              <option value="ACTIVE">{isAr ? 'نشط' : 'Active'}</option>
+              <option value="INACTIVE">{isAr ? 'غير نشط' : 'Inactive'}</option>
+              <option value="SUSPENDED">{isAr ? 'موقوف' : 'Suspended'}</option>
             </select>
           </div>
 

@@ -121,7 +121,9 @@ export function MyJoinRequests({ ar, requesterType }: MyJoinRequestsProps) {
                   <p className="truncate text-[11px] text-(--text-muted)">
                     {request.tenantName ?? (ar ? 'أكاديمية' : 'Academy')}
                     {ar ? '، ' : ' · '}
-                    {new Date(request.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
+                    {new Date(request.createdAt).toLocaleDateString(
+                      ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                    )}
                   </p>
                   {request.reviewNotes && (
                     <p className="mt-1 text-[11px] text-(--text-muted)">{request.reviewNotes}</p>

@@ -30,7 +30,7 @@ export function ArchivePlayerModal({ archive, isAr }: ArchivePlayerModalProps) {
           <div className="flex items-center gap-2.5 text-rose-500 font-bold text-base">
             <ShieldAlert aria-hidden="true" className="h-5 w-5" />
             <span id="archive-player-title">
-              {isAr ? 'تأكيد أرشفة اللاعب (Safe Player Archive)' : 'Confirm Athlete Safe Archive'}
+              {isAr ? 'تأكيد أرشفة اللاعب' : 'Confirm Athlete Safe Archive'}
             </span>
           </div>
           <button

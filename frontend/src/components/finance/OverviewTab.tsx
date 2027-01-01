@@ -1,7 +1,7 @@
 'use client';
 
 import { useAcademyCurrency } from '@/hooks/useAcademyCurrency';
-import { translateTransactionType } from '@/utils/data-translator';
+import { translatePaymentMethod, translateTransactionType } from '@/utils/data-translator';
 import React, { useMemo, useState } from 'react';
 import { useLocale } from '@/contexts/locale-context';
 import type { AcademyFinancialDashboardMetrics, FinancialTransactionItem } from '@academy/shared';
@@ -63,23 +63,7 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
                   <div key={method} className="space-y-1">
                     <div className="flex justify-between text-xs">
                       <span className="font-semibold text-(--text-main)">
-                        {method === 'CASH'
-                          ? isAr
-                            ? 'نقدي (كاش)'
-                            : 'Cash'
-                          : method === 'POS'
-                            ? isAr
-                              ? 'نقاط البيع (شبكة / مدى)'
-                              : 'POS / Mada'
-                            : method === 'CARD'
-                              ? isAr
-                                ? 'بطاقة بنكية / فيزا'
-                                : 'Card / Visa'
-                              : method === 'BANK_TRANSFER'
-                                ? isAr
-                                  ? 'تحويل بنكي'
-                                  : 'Bank Transfer'
-                                : method}
+                        {translatePaymentMethod(method, isAr ? 'ar' : 'en')}
                       </span>
                       <span className="font-mono text-(--text-muted)">
                         {amount.toLocaleString()} {currencyLabel} ({percentage}%)
@@ -183,7 +167,7 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-right rtl:text-right ltr:text-left text-xs">
+            <table className="w-full min-w-[56rem] text-right rtl:text-right ltr:text-left text-xs">
               <thead>
                 <tr className="border-b border-(--border-subtle) text-(--text-muted)">
                   <th className="py-2.5 px-3">{isAr ? 'رقم الإيصال' : 'Receipt No.'}</th>
@@ -204,16 +188,19 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
               <tbody className="divide-y divide-(--border-subtle)">
                 {filteredTransactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-(--bg-surface-subtle)/50 transition-colors">
-                    <td className="py-3 px-3 font-mono font-bold text-(--accent-primary)">
+                    <td className="whitespace-nowrap py-3 px-3 font-mono font-bold text-(--accent-primary)">
                       {tx.receiptNumber || tx.id.slice(0, 8)}
                     </td>
-                    <td className="py-3 px-3 text-(--text-muted) font-mono">
-                      {new Date(tx.createdAt).toLocaleDateString(isAr ? 'ar-EG' : 'en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                    <td className="whitespace-nowrap py-3 px-3 text-(--text-muted)">
+                      {new Date(tx.createdAt).toLocaleDateString(
+                        isAr ? 'ar-EG-u-nu-latn' : 'en-US',
+                        {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        },
+                      )}
                     </td>
                     <td className="py-3 px-3 font-bold text-(--text-main)">
                       {tx.playerName || tx.staffName || (isAr ? 'مصروف عام' : 'General expense')}
@@ -223,7 +210,7 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
                     </td>
                     <td className="py-3 px-3">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold ${
                           tx.type === 'MEMBERSHIP_FEE'
                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                             : isMoneyOut(tx)
@@ -234,7 +221,7 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
                         {translateTransactionType(tx.type, isAr ? 'ar' : 'en')}
                       </span>
                     </td>
-                    <td className="py-3 px-3 font-mono font-extrabold">
+                    <td className="whitespace-nowrap py-3 px-3 font-extrabold tabular-nums">
                       <span
                         className={
                           isMoneyOut(tx)
@@ -242,17 +229,22 @@ export function OverviewTab({ metrics, onReverseTransaction }: OverviewTabProps)
                             : 'text-emerald-600 dark:text-emerald-400'
                         }
                       >
-                        {isMoneyOut(tx) ? '-' : '+'}
-                        {tx.amount.toLocaleString()} {currencyLabel}
+                        <bdi dir="ltr">
+                          {isMoneyOut(tx) ? '-' : '+'}
+                          {tx.amount.toLocaleString()}
+                        </bdi>{' '}
+                        {currencyLabel}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-(--text-muted)">{tx.paymentMethod}</td>
+                    <td className="py-3 px-3 text-(--text-muted)">
+                      {translatePaymentMethod(tx.paymentMethod, isAr ? 'ar' : 'en')}
+                    </td>
                     <td className="py-3 px-3 text-(--text-muted)">
                       {tx.recordedByName || (isAr ? 'النظام' : 'System')}
                     </td>
                     <td className="py-3 px-3">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold ${
                           tx.status === 'COMPLETED'
                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                             : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'

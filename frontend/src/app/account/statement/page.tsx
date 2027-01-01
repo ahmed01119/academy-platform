@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { HandCoins } from 'lucide-react';
 import type { MyAccountResponse, StatementQuery } from '@academy/shared';
 import { apiClient } from '@/api/client';
 import { AppShell } from '@/components/layout/AppShell';
@@ -67,6 +68,7 @@ export default function MyStatementPage() {
       <div className="space-y-5">
         <div className="print:hidden">
           <PageHeader
+            icon={HandCoins}
             title={isAr ? 'حسابي المالي' : 'My account'}
             description={
               isAr

@@ -186,7 +186,7 @@ export function CoOwnerTab() {
       {!isPlatformOwner && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-start gap-3">
           <AlertTriangle className="h-4 w-4 text-amber-400 mt-0.5 shrink-0" />
-          <p className="text-xs text-amber-300">
+          <p className="text-xs text-amber-700 dark:text-amber-300">
             {ar
               ? 'إجراءات الدعوة والإلغاء محجوزة للمالك الأساسي للمنصة فقط. يمكنك الاطلاع على القائمة.'
               : 'Invite and revoke actions are restricted to the Primary Platform Owner. You can view the list.'}
@@ -212,7 +212,7 @@ export function CoOwnerTab() {
             </div>
 
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 mb-4">
-              <p className="text-[11px] text-amber-300">
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
                 {ar
                   ? '⚠️ سيحصل هذا المستخدم على صلاحيات مدير المنصة الكاملة بما فيها الوصول لبيانات جميع الأكاديميات.'
                   : '⚠️ This user will receive full Platform Super Admin privileges including access to all academy data.'}
@@ -264,7 +264,7 @@ export function CoOwnerTab() {
                     onClick={() => setInviteRole('PLATFORM_CO_OWNER')}
                     className={`rounded-xl border p-3 text-start transition-all ${
                       inviteRole === 'PLATFORM_CO_OWNER'
-                        ? 'border-amber-500 bg-amber-500/10 text-amber-300 ring-2 ring-amber-500/30'
+                        ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-2 ring-amber-500/30'
                         : 'border-(--border-app) bg-(--bg-base) text-(--text-muted) hover:border-(--border-subtle)'
                     }`}
                   >
@@ -357,7 +357,7 @@ export function CoOwnerTab() {
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className={`h-10 w-10 rounded-xl flex items-center justify-center text-sm font-bold ${isOwner ? 'bg-amber-500/20 text-amber-300' : 'bg-blue-500/20 text-blue-300'}`}
+                    className={`h-10 w-10 rounded-xl flex items-center justify-center text-sm font-bold ${isOwner ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-blue-500/20 text-blue-300'}`}
                   >
                     {admin.name.slice(0, 2).toUpperCase()}
                   </div>
@@ -429,7 +429,7 @@ export function CoOwnerTab() {
                               void handleUpdateRole(admin.id, admin.name, 'PLATFORM_OWNER')
                             }
                             disabled={actionLoading === `role-${admin.id}`}
-                            className="flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
+                            className="flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
                             title={
                               ar
                                 ? 'ترقية المستخدم لمالك مشارك للمنصة'
@@ -444,7 +444,7 @@ export function CoOwnerTab() {
                         <button
                           onClick={() => void handleUpdateRole(admin.id, admin.name, 'REVOKE')}
                           disabled={actionLoading === `role-${admin.id}`}
-                          className="flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 transition-colors"
+                          className="flex items-center gap-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 transition-colors"
                           title={
                             ar
                               ? 'سحب جميع صلاحيات إدارة المنصة'

@@ -53,7 +53,7 @@ export function CoachWeekSchedule({ groups, locale }: CoachWeekScheduleProps) {
   }, [groups]);
 
   const dayLabel = (date: string) =>
-    new Intl.DateTimeFormat(isAr ? 'ar-EG' : 'en-GB', {
+    new Intl.DateTimeFormat(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
       weekday: 'long',
       day: 'numeric',
       month: 'short',

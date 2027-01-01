@@ -79,7 +79,7 @@ export function SubscriptionsTab({ subscriptions, onCollectPayment }: Subscripti
       ) : (
         <div className="rounded-2xl border border-(--border-subtle) bg-(--bg-surface) overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-right rtl:text-right ltr:text-left text-xs">
+            <table className="w-full min-w-[48rem] text-right rtl:text-right ltr:text-left text-xs">
               <thead>
                 <tr className="border-b border-(--border-subtle) bg-(--bg-surface-subtle)/50 text-(--text-muted)">
                   <th className="py-3 px-4">{isAr ? 'اللاعب' : 'Athlete'}</th>

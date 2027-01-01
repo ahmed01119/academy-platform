@@ -100,6 +100,7 @@ function SubscriptionsOnly() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
+          icon={Wallet}
           breadcrumbs={[
             { label: t('nav.dashboard', 'لوحة التحكم'), href: '/dashboard' },
             { label: isAr ? 'الاشتراكات' : 'Subscriptions' },
@@ -226,7 +227,7 @@ function FinanceDashboard() {
     const lang = isAr ? 'ar' : 'en';
     const rows = metrics.recentTransactions.map((tx) => [
       tx.receiptNumber || tx.id.slice(0, 8),
-      new Date(tx.createdAt).toLocaleDateString(isAr ? 'ar-EG' : 'en-US'),
+      new Date(tx.createdAt).toLocaleDateString(isAr ? 'ar-EG-u-nu-latn' : 'en-US'),
       tx.playerName || tx.staffName || (isAr ? 'مصروف عام' : 'General expense'),
       tx.branchName || (isAr ? 'الفرع الرئيسي' : 'Main Branch'),
       translateTransactionType(tx.type, lang),
@@ -310,17 +311,18 @@ function FinanceDashboard() {
             <div className="text-left rtl:text-left text-xs text-black">
               <p>
                 {isAr ? 'تاريخ الطباعة: ' : 'Print Date: '}
-                {new Date().toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}
+                {new Date().toLocaleDateString(isAr ? 'ar-EG-u-nu-latn' : 'en-US')}
               </p>
               <p>
                 {isAr ? 'الوقت: ' : 'Time: '}
-                {new Date().toLocaleTimeString(isAr ? 'ar-EG' : 'en-US')}
+                {new Date().toLocaleTimeString(isAr ? 'ar-EG-u-nu-latn' : 'en-US')}
               </p>
             </div>
           </div>
         </div>
 
         <PageHeader
+          icon={Wallet}
           breadcrumbs={[
             { label: t('nav.dashboard', 'لوحة التحكم'), href: '/dashboard' },
             { label: t('finance.title', 'العمليات المالية والاشتراكات') },

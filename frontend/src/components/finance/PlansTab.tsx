@@ -50,7 +50,7 @@ export function PlansTab({ tenantSub, plans, onOpenCreatePlan }: PlansTabProps) 
 
             <div className="text-left rtl:text-left ltr:text-right font-mono">
               <span className="text-xs text-(--text-muted) block">
-                {isAr ? 'قيمة الاشتراك الشهري (MRR)' : 'Monthly SaaS Tier (MRR)'}
+                {isAr ? 'قيمة الاشتراك الشهري' : 'Monthly SaaS Tier (MRR)'}
               </span>
               <span className="text-xl font-black text-[var(--accent-primary)]">
                 {tenantSub.currentPrice.toLocaleString()} {tenantSub.currency || `${currencyLabel}`}

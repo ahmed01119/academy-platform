@@ -84,7 +84,7 @@ function ReportsContent() {
   }, [user, activeTenant]);
 
   const fmt = (d: string) =>
-    new Intl.DateTimeFormat(isAr ? 'ar-EG' : 'en-GB', {
+    new Intl.DateTimeFormat(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
       day: 'numeric',
       month: 'long',
       timeZone: 'UTC',

@@ -132,8 +132,8 @@ export default function CoachWorkspacePage() {
         <PageHeader
           title={
             locale === 'ar'
-              ? `مساحة المدرب: ${withCoachTitle(user?.name)} 🏅`
-              : `Coach Workspace: ${user?.name || ''} 🏅`
+              ? `مساحة المدرب: ${withCoachTitle(user?.name)}`
+              : `Coach Workspace: ${user?.name || ''}`
           }
           description={
             locale === 'ar'
@@ -243,7 +243,7 @@ export default function CoachWorkspacePage() {
         <CoachWeekSchedule groups={assignedGroups} locale={locale} />
 
         {/* Quick Stat Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
           <StatCard
             title={locale === 'ar' ? 'حصص اليوم الميدانية' : "Today's Sessions"}
             value={todaySessions.length}

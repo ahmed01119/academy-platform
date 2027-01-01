@@ -1996,6 +1996,18 @@ page measures table sizes on every visit; the numbers come from one computer, no
   the player, who signs in and lands on `/player`; a guardian links through the API; another phone gives an ordinary
   request; still 34 players.
 
+## 9zzn. One look on every page (owner request 2027-01-01)
+
+- **Shared pieces:** `PageHeader` (an icon on every page, buttons fill the row on phones), `Tabs` (now also on players,
+  settings, evaluations and group pages), `StatCard` (two per row on phones), one arrow for every drop-down and the font
+  of codes and amounts in `globals.css`. New pages use these instead of their own styles.
+- **Phones:** players are a list with a call button instead of a cut-off table (`PlayerCardList`); filters take two
+  columns; wide tables scroll instead of squeezing their text; the notifications offer is shorter.
+- **Text:** Arabic screens no longer repeat labels in English, and show one kind of digits (`ar-EG-u-nu-latn`, 0-9).
+  Payment methods are translated; phone numbers and signed amounts keep their sign in front.
+- **Fixed:** pale alert text in light mode; "requests" in the Arabic breadcrumb.
+- **No change** to the API, the database, permissions or what each page can do.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

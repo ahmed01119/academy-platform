@@ -48,7 +48,7 @@ export function TabList({ children, className = '' }: TabListProps) {
   return (
     <div
       role="tablist"
-      className={`flex items-center gap-2 p-1.5 rounded-2xl bg-(--bg-surface-subtle) border border-(--border-subtle) overflow-x-auto no-scrollbar ${className}`}
+      className={`flex w-fit max-w-full items-center gap-1 p-1 rounded-2xl bg-(--bg-surface-subtle) border border-(--border-subtle) overflow-x-auto no-scrollbar ${className}`}
     >
       {children}
     </div>
@@ -62,6 +62,7 @@ export interface TabTriggerProps {
   badge?: React.ReactNode | number | string;
   disabled?: boolean;
   className?: string;
+  id?: string;
 }
 
 export function TabTrigger({
@@ -71,6 +72,7 @@ export function TabTrigger({
   badge,
   disabled = false,
   className = '',
+  id,
 }: TabTriggerProps) {
   const context = useContext(TabsContext);
   if (!context) {
@@ -83,13 +85,14 @@ export function TabTrigger({
     <button
       type="button"
       role="tab"
+      id={id}
       aria-selected={isActive}
       disabled={disabled}
       onClick={() => context.onChange(value)}
-      className={`flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 shrink-0 select-none ${
+      className={`flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 shrink-0 whitespace-nowrap select-none ${
         isActive
           ? 'bg-(--bg-surface) text-(--accent-primary) shadow-sm border border-(--border-app)'
-          : 'text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface)/50'
+          : 'border border-transparent text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-surface)/50'
       } disabled:opacity-40 disabled:cursor-not-allowed ${className}`}
     >
       {icon && <span className="shrink-0">{icon}</span>}

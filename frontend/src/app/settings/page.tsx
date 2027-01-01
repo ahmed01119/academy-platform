@@ -9,9 +9,15 @@ import { useAuth } from '@/contexts/auth-context';
 import { useAccessGuard } from '@/hooks/useAccessGuard';
 import { useLocale } from '@/contexts/locale-context';
 import { useTheme, type ThemeMode } from '@/contexts/theme-context';
-import { SPORT_ICONS, translateRole, translateSport } from '@/utils/data-translator';
+import {
+  SPORT_ICONS,
+  translateRole,
+  translateSport,
+  translateStatus,
+} from '@/utils/data-translator';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { TabList, Tabs, TabTrigger } from '../../components/ui/Tabs';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { api, apiClient } from '@/api/client';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
@@ -25,6 +31,7 @@ import {
   accountCreationErrorMessage,
 } from '@/features/auth/account-creation';
 import {
+  Settings,
   Building2,
   Globe,
   Save,
@@ -469,6 +476,7 @@ function SettingsContent() {
     <AppShell>
       <div className="max-w-4xl space-y-6">
         <PageHeader
+          icon={Settings}
           breadcrumbs={[
             { label: t('nav.dashboard', 'لوحة التحكم'), href: '/dashboard' },
             { label: t('nav.settings', 'الإعدادات') },
@@ -483,63 +491,36 @@ function SettingsContent() {
 
         {/* Alerts */}
         {errorMessage && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300 flex items-start gap-3">
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-3">
             <AlertCircle className="h-5 w-5 shrink-0 text-rose-500" />
             <div className="flex-1 font-medium">{errorMessage}</div>
           </div>
         )}
 
         {successMessage && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300 flex items-start gap-3">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-3">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
             <div className="flex-1 font-medium">{successMessage}</div>
           </div>
         )}
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-1 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-lg transition-colors border-b-2 whitespace-nowrap cursor-pointer ${
-              activeTab === 'profile'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--bg-surface)]'
-                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>{ar ? 'بيانات وهوية الأكاديمية' : 'Academy Profile & Identity'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('staff')}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-lg transition-colors border-b-2 whitespace-nowrap cursor-pointer ${
-              activeTab === 'staff'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--bg-surface)]'
-                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>{ar ? 'الكادر التدريبي والصلاحيات' : 'Staff & Permissions'}</span>
-            <span className="px-1.5 py-0.2 rounded-full text-xs bg-[var(--badge-bg)] font-mono">
-              {staffList.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('preferences')}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-lg transition-colors border-b-2 whitespace-nowrap cursor-pointer ${
-              activeTab === 'preferences'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--bg-surface)]'
-                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
-            }`}
-          >
-            <Palette className="w-4 h-4" />
-            <span>{ar ? 'اللغة ومظهر النظام (المود)' : 'Language & Display Mode'}</span>
-          </button>
-        </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={(tab) => setActiveTab(tab as 'profile' | 'staff' | 'preferences')}
+        >
+          <TabList>
+            <TabTrigger value="profile" icon={<Building2 className="h-4 w-4" />}>
+              {ar ? 'بيانات الأكاديمية' : 'Academy Profile'}
+            </TabTrigger>
+            <TabTrigger value="staff" icon={<Users className="h-4 w-4" />} badge={staffList.length}>
+              {ar ? 'الموظفين والصلاحيات' : 'Staff & Permissions'}
+            </TabTrigger>
+            <TabTrigger value="preferences" icon={<Palette className="h-4 w-4" />}>
+              {ar ? 'اللغة والمظهر' : 'Language & Display'}
+            </TabTrigger>
+          </TabList>
+        </Tabs>
 
         {/* Tab 1: Profile Settings */}
         {activeTab === 'profile' && (
@@ -566,14 +547,18 @@ function SettingsContent() {
                   <span className="text-[10px] text-[var(--text-muted)] block">
                     {ar ? 'حالة الأكاديمية' : 'Status'}
                   </span>
-                  <span className="text-xs font-bold text-emerald-500">{profile.status}</span>
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                    {translateStatus(profile.status, locale === 'ar' ? 'ar' : 'en')}
+                  </span>
                 </div>
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-center">
                   <span className="text-[10px] text-[var(--text-muted)] block">
                     {ar ? 'تاريخ الانضمام' : 'Member Since'}
                   </span>
                   <span className="text-xs font-mono text-[var(--text-muted)]">
-                    {new Date(profile.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
+                    {new Date(profile.createdAt).toLocaleDateString(
+                      ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                    )}
                   </span>
                 </div>
               </div>
@@ -832,7 +817,7 @@ function SettingsContent() {
               <h3 className="text-sm font-bold text-[var(--text-main)] flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-emerald-500" />
                 <span>
-                  {ar ? 'تفويض صلاحيات الكادر التدريبي (RBAC)' : 'Staff Role & Delegation (RBAC)'}
+                  {ar ? 'تفويض صلاحيات الكادر التدريبي' : 'Staff Role & Delegation (RBAC)'}
                 </span>
               </h3>
               <p className="text-xs text-[var(--text-muted)]">
@@ -1080,7 +1065,9 @@ function SettingsContent() {
                             <div className="text-[11px] text-[var(--text-muted)] mt-0.5 flex items-center gap-2">
                               <span>
                                 {ar ? 'أُرسلت في: ' : 'Sent: '}
-                                {new Date(inv.createdAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
+                                {new Date(inv.createdAt).toLocaleDateString(
+                                  ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                                )}
                               </span>
                               <span>•</span>
                               <span className={inv.isExpired ? 'text-rose-400 font-bold' : ''}>
@@ -1088,7 +1075,7 @@ function SettingsContent() {
                                   ? ar
                                     ? 'منتهية الصلاحية'
                                     : 'Expired'
-                                  : `${ar ? 'تنتهي في: ' : 'Expires: '}${new Date(inv.expiresAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}`}
+                                  : `${ar ? 'تنتهي في: ' : 'Expires: '}${new Date(inv.expiresAt).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-US')}`}
                               </span>
                             </div>
                           </div>
@@ -1216,7 +1203,7 @@ function SettingsContent() {
                 {[
                   {
                     id: 'light' as ThemeMode,
-                    title: ar ? 'المظهر النهاري (Light)' : 'Light Mode',
+                    title: ar ? 'المظهر النهاري' : 'Light Mode',
                     desc: ar
                       ? 'خلفيات بيضاء ناصعة وتباين عالي'
                       : 'Clean white surfaces with high contrast',
@@ -1225,7 +1212,7 @@ function SettingsContent() {
                   },
                   {
                     id: 'dark' as ThemeMode,
-                    title: ar ? 'المظهر الليلي (Dark)' : 'Dark Mode',
+                    title: ar ? 'المظهر الليلي' : 'Dark Mode',
                     desc: ar
                       ? 'سماء ليلية وألوان مريحة للعين'
                       : 'Deep stadium navy with reduced eye strain',
@@ -1234,7 +1221,7 @@ function SettingsContent() {
                   },
                   {
                     id: 'system' as ThemeMode,
-                    title: ar ? 'تلقائي (System)' : 'System Mode',
+                    title: ar ? 'تلقائي' : 'System Mode',
                     desc: ar
                       ? 'يتطابق تلقائياً مع نظام جهازك'
                       : 'Automatically adapts to OS preference',
@@ -1387,7 +1374,7 @@ function SettingsContent() {
                   onChange={(e) => setInviteRole(e.target.value as 'OWNER' | 'MANAGER' | 'COACH')}
                   className="w-full rounded-xl border border-[var(--border-app)] bg-[var(--bg-base)] px-3 py-2.5 text-xs text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/20 transition-all cursor-pointer"
                 >
-                  <option value="COACH">{ar ? 'مدرب (COACH)' : 'Coach'}</option>
+                  <option value="COACH">{ar ? 'مدرب' : 'Coach'}</option>
                   <option value="MANAGER">
                     {ar
                       ? 'إداري (الفروع والمجاميع واللاعبين والحصص، بدون الخزنة)'

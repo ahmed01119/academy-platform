@@ -222,7 +222,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
             </div>
             <div className="mt-1 text-[10px] text-[#8ca89a] print:text-gray-600">
               {ar ? 'تاريخ الإصدار: ' : 'Issued: '}
-              {new Date(card.issuedAt).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
+              {new Date(card.issuedAt).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-US')}
             </div>
           </div>
         </div>
@@ -291,7 +291,7 @@ export function PlayerQrCard({ card, isAdmin = false, onCardUpdated, onClose }: 
             className="flex items-center gap-2 rounded-xl bg-[#2a2416] border border-[#59492b] px-4 py-2.5 text-xs font-bold text-amber-200 hover:border-amber-400 hover:bg-[#382f1b] transition-colors cursor-pointer"
           >
             <RotateCw className="h-4 w-4 text-amber-400" />
-            <span>{ar ? 'استبدال / تدوير الرمز (Lost Card)' : 'Rotate / Renew QR Code'}</span>
+            <span>{ar ? 'استبدال / تدوير الرمز' : 'Rotate / Renew QR Code'}</span>
           </button>
         )}
 

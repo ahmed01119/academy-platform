@@ -21,6 +21,7 @@ import type {
   UpdateBranchRequest,
 } from '@academy/shared';
 import {
+  GitBranch,
   Plus,
   MapPin,
   Phone,
@@ -199,6 +200,7 @@ export default function BranchesPage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
+          icon={GitBranch}
           breadcrumbs={[
             { label: t('nav.dashboard', 'لوحة التحكم'), href: '/dashboard' },
             { label: t('nav.branches', 'الفروع') },
@@ -229,14 +231,14 @@ export default function BranchesPage() {
 
         {/* Alerts */}
         {errorMessage && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-300 flex items-start gap-3">
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-3">
             <AlertCircle className="h-5 w-5 shrink-0 text-rose-500" />
             <div className="flex-1 font-medium">{errorMessage}</div>
           </div>
         )}
 
         {successMessage && (
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs text-emerald-300 flex items-start gap-3">
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-3">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
             <div className="flex-1 font-medium">{successMessage}</div>
           </div>
@@ -314,7 +316,7 @@ export default function BranchesPage() {
                     {b.phone && (
                       <div className="text-xs text-(--text-muted) flex items-center gap-1.5 font-mono">
                         <Phone className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                        <span>{b.phone}</span>
+                        <bdi dir="ltr">{b.phone}</bdi>
                       </div>
                     )}
 
@@ -427,7 +429,7 @@ export default function BranchesPage() {
                       htmlFor="input-create-branch-code"
                       className="block text-xs font-semibold text-(--text-muted) mb-1"
                     >
-                      {ar ? 'كود الفرع (Code)' : 'Branch Code'}
+                      {ar ? 'كود الفرع' : 'Branch Code'}
                     </label>
                     <input
                       type="text"
@@ -582,7 +584,7 @@ export default function BranchesPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-(--text-muted) mb-1">
-                      {ar ? 'كود الفرع (Code)' : 'Branch Code'}
+                      {ar ? 'كود الفرع' : 'Branch Code'}
                     </label>
                     <input
                       type="text"

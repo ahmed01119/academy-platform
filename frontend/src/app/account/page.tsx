@@ -325,11 +325,14 @@ export default function AccountPage() {
               <span className="flex items-center gap-1">
                 <Clock className="h-3 w-3" />
                 {locale === 'ar' ? 'تم الإنشاء: ' : 'Created: '}
-                {new Date(user.createdAt).toLocaleDateString(locale === 'ar' ? 'ar-EG' : 'en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
+                {new Date(user.createdAt).toLocaleDateString(
+                  locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US',
+                  {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                  },
+                )}
               </span>
               {(user.isPlatformSuperAdmin || user.isPlatformOwner) && (
                 <span className="flex items-center gap-1 text-amber-400 font-bold">
@@ -342,7 +345,7 @@ export default function AccountPage() {
             <button
               type="submit"
               disabled={isSavingProfile}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-(--brand-mark-from) to-(--brand-mark-to) py-3 text-sm font-bold text-white shadow-lg shadow-(color:--brand-mark-from)/20 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) py-3 text-sm font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               {isSavingProfile ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

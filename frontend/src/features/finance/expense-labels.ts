@@ -49,7 +49,7 @@ export function balanceText(balance: number, isAr: boolean): string {
 }
 
 export function shortDate(iso: string, isAr: boolean): string {
-  return new Date(iso).toLocaleDateString(isAr ? 'ar-EG' : 'en-GB', {
+  return new Date(iso).toLocaleDateString(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -57,7 +57,7 @@ export function shortDate(iso: string, isAr: boolean): string {
 }
 
 export function monthName(month: string, isAr: boolean): string {
-  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString(isAr ? 'ar-EG' : 'en-GB', {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

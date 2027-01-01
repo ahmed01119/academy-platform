@@ -5,6 +5,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  /* Codes, phones and amounts. Arabic letters beside them keep the app's own font: Courier New used to draw them. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'IBM Plex Sans Arabic', monospace;
+
   --color-bg-base: var(--bg-base);
   --color-bg-surface: var(--bg-surface);
   --color-bg-surface-subtle: var(--bg-surface-subtle);
@@ -51,7 +54,6 @@
   --accent-primary-fg: #ffffff;
   --brand-primary: #0a3bff;
   --brand-primary-hover: #002ecc;
-  --accent-gradient-to: var(--color-emerald-500);
   /* Initials and other marks drawn in the brand's colour (white text). */
   --brand-mark-from: var(--color-emerald-600);
   --brand-mark-to: var(--color-teal-700);
@@ -150,7 +152,6 @@
   --accent-primary-fg: var(--ab-light-fg);
   --brand-primary: var(--ab-light);
   --brand-primary-hover: var(--ab-light-hover);
-  --accent-gradient-to: var(--accent-primary-hover);
   --brand-mark-from: var(--ab-light);
   --brand-mark-to: var(--ab-light-hover);
   --guardian-accent: var(--accent-primary);
@@ -252,6 +253,32 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+
+/* A row of tabs scrolls sideways with a swipe; its bar only added a grey line under the tabs. */
+.no-scrollbar,
+[role='tablist'] {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar,
+[role='tablist']::-webkit-scrollbar {
+  display: none;
+}
+
+/* Every drop-down shows the same arrow, clear of the edge, in both directions and themes. Outside the layers on
+   purpose: the padding classes on the fields would otherwise put the text under the arrow. */
+select:not([multiple], [size]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  padding-inline-end: 2.25rem;
+  text-overflow: ellipsis;
+}
+
+[dir='rtl'] select:not([multiple], [size]) {
+  background-position: left 0.75rem center;
 }
 
 /* Accessible focus outline */

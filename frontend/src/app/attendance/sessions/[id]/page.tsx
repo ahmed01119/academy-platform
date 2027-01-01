@@ -37,6 +37,7 @@ import type {
 import { Permission } from '@academy/shared';
 import { can } from '@/lib/auth/permissions';
 import {
+  ClipboardCheck,
   Calendar,
   Clock,
   Building2,
@@ -485,6 +486,7 @@ export default function SessionAttendancePage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
+          icon={ClipboardCheck}
           breadcrumbs={[
             { label: t('nav.dashboard', 'لوحة التحكم'), href: '/dashboard' },
             { label: locale === 'en' ? 'Sessions' : 'الحصص التدريبية', href: '/sessions' },
@@ -535,7 +537,7 @@ export default function SessionAttendancePage() {
                 className="flex items-center gap-2 rounded-xl border border-(--border-subtle) bg-(--bg-surface) px-4 py-2 text-xs font-semibold text-(--text-muted) hover:text-(--text-main) hover:border-(--accent-primary) transition-all cursor-pointer"
               >
                 <History className="h-4 w-4" />
-                <span>{locale === 'en' ? 'Audit Log' : 'سجل العمليات (Audit)'}</span>
+                <span>{locale === 'en' ? 'Audit Log' : 'سجل العمليات'}</span>
               </button>
 
               {!isClosed && canCloseSheet && (
@@ -609,7 +611,7 @@ export default function SessionAttendancePage() {
 
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
               <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block mb-1 font-semibold">
-                {locale === 'en' ? 'Present' : 'حاضر (Present)'}
+                {locale === 'en' ? 'Present' : 'حاضر'}
               </span>
               <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
                 {session.totalPresent}
@@ -618,7 +620,7 @@ export default function SessionAttendancePage() {
 
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-center">
               <span className="text-[11px] text-amber-600 dark:text-amber-400 block mb-1 font-semibold">
-                {locale === 'en' ? 'Late' : 'متأخر (Late)'}
+                {locale === 'en' ? 'Late' : 'متأخر'}
               </span>
               <span className="text-xl font-extrabold text-amber-600 dark:text-amber-400">
                 {session.totalLate}
@@ -627,7 +629,7 @@ export default function SessionAttendancePage() {
 
             <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-3 text-center">
               <span className="text-[11px] text-rose-600 dark:text-rose-400 block mb-1 font-semibold">
-                {locale === 'en' ? 'Absent' : 'غائب (Absent)'}
+                {locale === 'en' ? 'Absent' : 'غائب'}
               </span>
               <span className="text-xl font-extrabold text-rose-600 dark:text-rose-400">
                 {session.totalAbsent}
@@ -636,7 +638,7 @@ export default function SessionAttendancePage() {
 
             <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-center">
               <span className="text-[11px] text-sky-600 dark:text-sky-400 block mb-1 font-semibold">
-                {locale === 'en' ? 'Excused' : 'معذور (Excused)'}
+                {locale === 'en' ? 'Excused' : 'معذور'}
               </span>
               <span className="text-xl font-extrabold text-sky-600 dark:text-sky-400">
                 {session.totalExcused}
@@ -645,7 +647,7 @@ export default function SessionAttendancePage() {
 
             <div className="rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-center">
               <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-1 font-semibold">
-                {locale === 'en' ? 'Unmarked' : 'غير محدد (Unmarked)'}
+                {locale === 'en' ? 'Unmarked' : 'غير محدد'}
               </span>
               <span className="text-xl font-extrabold text-slate-600 dark:text-slate-300">
                 {session.totalUnmarked}
@@ -665,7 +667,7 @@ export default function SessionAttendancePage() {
                 <h3 className="text-sm font-bold text-(--text-main)">
                   {locale === 'en'
                     ? 'Session Cashier & Reconciliation'
-                    : 'صندوق الحصة التدريبية والإغلاق المالي (Session Cashier & Reconciliation)'}
+                    : 'صندوق الحصة التدريبية والإغلاق المالي'}
                 </h3>
                 <p className="text-xs text-(--text-muted)">
                   {locale === 'en'
@@ -935,7 +937,7 @@ export default function SessionAttendancePage() {
                             <div className="text-[10px] text-(--text-muted)">
                               {tx.createdAt
                                 ? new Date(tx.createdAt).toLocaleTimeString(
-                                    locale === 'en' ? 'en-US' : 'ar-EG',
+                                    locale === 'en' ? 'en-US' : 'ar-EG-u-nu-latn',
                                     {
                                       hour: '2-digit',
                                       minute: '2-digit',

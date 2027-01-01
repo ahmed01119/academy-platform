@@ -171,7 +171,7 @@ function AcceptInviteContent() {
 
           <div>
             <label className={AUTH_LABEL} htmlFor="token">
-              {locale === 'ar' ? 'رمز الدعوة (Invitation Token)' : 'Invitation Token'}
+              {locale === 'ar' ? 'رمز الدعوة' : 'Invitation Token'}
             </label>
             <input
               id="token"

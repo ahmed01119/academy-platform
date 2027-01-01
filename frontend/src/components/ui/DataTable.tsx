@@ -64,7 +64,7 @@ export function DataTable<T>({
     return (
       <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
+          <table className="w-full min-w-[44rem] text-start text-xs">
             <thead className="bg-(--bg-surface-subtle)/75 border-b border-(--border-subtle)">
               <tr>
                 {columns.map((c, idx) => (
@@ -98,7 +98,7 @@ export function DataTable<T>({
   return (
     <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
-        <table className="w-full text-start text-xs border-collapse">
+        <table className="w-full min-w-[44rem] text-start text-xs border-collapse">
           <thead className="bg-(--bg-surface-subtle)/75 border-b border-(--border-subtle)">
             <tr>
               {columns.map((c, idx) => (

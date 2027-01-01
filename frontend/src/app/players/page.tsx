@@ -12,6 +12,7 @@ import { ExportPlayersButton } from '@/features/players/components/ExportPlayers
 import { usePlayersList } from '@/features/players/hooks/usePlayersList';
 import { canViewSensitivePlayerData } from '@/features/players/player-permissions';
 import { useLocale } from '@/contexts/locale-context';
+import { PlayerCardList } from '@/features/players/components/PlayerCardList';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader, StatusBadge } from '../../components/ui';
 import { PageSkeleton, TableSkeleton } from '@/components/ui/skeleton';
@@ -31,6 +32,7 @@ import {
   X,
   Inbox,
 } from 'lucide-react';
+import { TabList, Tabs, TabTrigger } from '@/components/ui/Tabs';
 
 /** Who may open this page (permission matrix; the API enforces the same permissions). */
 const PAGE_ACCESS: AccessRule = { anyOf: [Permission.PLAYERS_READ] };
@@ -75,6 +77,7 @@ function PlayersPageContent() {
       <div className="space-y-6">
         {/* Page Header */}
         <PageHeader
+          icon={Users}
           title={t('nav.players', 'اللاعبين والناشئين')}
           description={
             locale === 'ar'
@@ -96,7 +99,7 @@ function PlayersPageContent() {
                 <Link
                   href="/players/new"
                   id="btn-register-new-player"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'Enroll New Player'}</span>
@@ -107,36 +110,19 @@ function PlayersPageContent() {
         />
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-(--border-subtle) overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('roster')}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-lg transition-colors border-b-2 whitespace-nowrap ${
-              activeTab === 'roster'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--bg-surface)]'
-                : 'border-transparent text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>{locale === 'ar' ? 'سجل اللاعبين المعتمدين' : 'Active Player Roster'}</span>
-            <span className="px-1.5 py-0.2 rounded-full text-xs bg-(--badge-bg) font-mono">
-              {total}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('applications')}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-lg transition-colors border-b-2 whitespace-nowrap ${
-              activeTab === 'applications'
-                ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--bg-surface)]'
-                : 'border-transparent text-(--text-muted) hover:text-(--text-main)'
-            }`}
-          >
-            <Inbox className="w-4 h-4" />
-            <span>{locale === 'ar' ? 'طلبات الانضمام والتسجيل' : 'Join Applications'}</span>
-          </button>
-        </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={(tab) => setActiveTab(tab as 'roster' | 'applications')}
+        >
+          <TabList>
+            <TabTrigger value="roster" icon={<Users className="h-4 w-4" />} badge={total}>
+              {locale === 'ar' ? 'سجل اللاعبين' : 'Player Roster'}
+            </TabTrigger>
+            <TabTrigger value="applications" icon={<Inbox className="h-4 w-4" />}>
+              {locale === 'ar' ? 'طلبات الانضمام' : 'Join Applications'}
+            </TabTrigger>
+          </TabList>
+        </Tabs>
 
         {activeTab === 'applications' && (
           <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-6 shadow-sm">
@@ -148,12 +134,9 @@ function PlayersPageContent() {
           <>
             {/* Filter and Search Bar */}
             <div className="rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-4 shadow-sm">
-              <form
-                onSubmit={handleSearchSubmit}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
-              >
+              <form onSubmit={handleSearchSubmit} className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 {/* Search Input */}
-                <div className="relative">
+                <div className="relative col-span-2 lg:col-span-1">
                   <Search className="absolute inset-s-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-(--text-muted) pointer-events-none" />
                   <input
                     type="text"
@@ -212,18 +195,14 @@ function PlayersPageContent() {
                     className="w-full rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) px-3.5 py-2.5 text-xs text-(--text-main) focus:border-(--accent-primary) focus:bg-[var(--bg-surface)] transition-all outline-none"
                   >
                     <option value="">{locale === 'ar' ? 'كل الحالات' : 'All Statuses'}</option>
-                    <option value="ACTIVE">{locale === 'ar' ? 'نشط (Active)' : 'Active'}</option>
-                    <option value="INACTIVE">
-                      {locale === 'ar' ? 'غير نشط (Inactive)' : 'Inactive'}
-                    </option>
-                    <option value="SUSPENDED">
-                      {locale === 'ar' ? 'موقوف (Suspended)' : 'Suspended'}
-                    </option>
+                    <option value="ACTIVE">{locale === 'ar' ? 'نشط' : 'Active'}</option>
+                    <option value="INACTIVE">{locale === 'ar' ? 'غير نشط' : 'Inactive'}</option>
+                    <option value="SUSPENDED">{locale === 'ar' ? 'موقوف' : 'Suspended'}</option>
                   </select>
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex gap-2">
+                <div className="col-span-2 flex gap-2 lg:col-span-1">
                   <button
                     type="submit"
                     id="btn-apply-filters"
@@ -289,117 +268,122 @@ function PlayersPageContent() {
                   )}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="bg-(--bg-surface-subtle) border-b border-(--border-subtle) text-(--text-muted)">
-                      <tr>
-                        <th className="py-3.5 px-4 font-bold text-start">{t('common.player')}</th>
-                        <th className="py-3.5 px-4 font-bold text-start">
-                          {locale === 'ar' ? 'الميلاد / الجنس' : 'DOB / Gender'}
-                        </th>
-                        <th className="py-3.5 px-4 font-bold text-start">{t('common.branch')}</th>
-                        <th className="py-3.5 px-4 font-bold text-start">{t('common.guardian')}</th>
-                        <th className="py-3.5 px-4 font-bold text-start">{t('common.status')}</th>
-                        <th className="py-3.5 px-4 font-bold text-end">{t('common.actions')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)]">
-                      {players.map((p) => {
-                        const currentBranch = p.currentBranch;
-                        const primaryGuardian = p.primaryGuardian;
+                <>
+                  <PlayerCardList players={players} locale={locale === 'ar' ? 'ar' : 'en'} />
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-start text-xs">
+                      <thead className="bg-(--bg-surface-subtle) border-b border-(--border-subtle) text-(--text-muted)">
+                        <tr>
+                          <th className="py-3.5 px-4 font-bold text-start">{t('common.player')}</th>
+                          <th className="py-3.5 px-4 font-bold text-start">
+                            {locale === 'ar' ? 'الميلاد / الجنس' : 'DOB / Gender'}
+                          </th>
+                          <th className="py-3.5 px-4 font-bold text-start">{t('common.branch')}</th>
+                          <th className="py-3.5 px-4 font-bold text-start">
+                            {t('common.guardian')}
+                          </th>
+                          <th className="py-3.5 px-4 font-bold text-start">{t('common.status')}</th>
+                          <th className="py-3.5 px-4 font-bold text-end">{t('common.actions')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                        {players.map((p) => {
+                          const currentBranch = p.currentBranch;
+                          const primaryGuardian = p.primaryGuardian;
 
-                        return (
-                          <tr
-                            key={p.id}
-                            className="hover:bg-(--bg-surface-subtle)/50 transition-colors"
-                          >
-                            <td className="py-3.5 px-4">
-                              <div className="flex items-center gap-3">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--badge-bg) text-[var(--accent-primary)] font-bold text-xs border border-(--badge-border) shadow-inner">
-                                  {p.firstName.charAt(0)}
+                          return (
+                            <tr
+                              key={p.id}
+                              className="hover:bg-(--bg-surface-subtle)/50 transition-colors"
+                            >
+                              <td className="py-3.5 px-4">
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--badge-bg) text-[var(--accent-primary)] font-bold text-xs border border-(--badge-border) shadow-inner">
+                                    {p.firstName.charAt(0)}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <Link
+                                      href={`/players/${p.id}`}
+                                      className="font-bold text-(--text-main) hover:text-(--accent-primary) transition-colors truncate block"
+                                    >
+                                      {p.firstName} {p.lastName}
+                                    </Link>
+                                    {canViewSensitive && p.nationalId && (
+                                      <div className="text-[10px] text-(--text-muted) font-mono mt-0.5">
+                                        {locale === 'ar' ? 'هوية:' : 'ID:'} {p.nationalId}
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
-                                <div className="min-w-0">
-                                  <Link
-                                    href={`/players/${p.id}`}
-                                    className="font-bold text-(--text-main) hover:text-(--accent-primary) transition-colors truncate block"
-                                  >
-                                    {p.firstName} {p.lastName}
-                                  </Link>
-                                  {canViewSensitive && p.nationalId && (
-                                    <div className="text-[10px] text-(--text-muted) font-mono mt-0.5">
-                                      {locale === 'ar' ? 'هوية:' : 'ID:'} {p.nationalId}
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                <span className="text-(--text-main) block font-medium">
+                                  {p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-'}
+                                </span>
+                                <span className="text-[11px] text-(--text-muted)">
+                                  {p.gender === 'MALE'
+                                    ? locale === 'ar'
+                                      ? 'ذكر'
+                                      : 'Male'
+                                    : locale === 'ar'
+                                      ? 'أنثى'
+                                      : 'Female'}
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                {currentBranch ? (
+                                  <span className="inline-flex items-center rounded-lg bg-(--bg-surface-subtle) px-2.5 py-1 text-xs text-(--text-main) font-semibold border border-(--border-subtle)">
+                                    {currentBranch.name}
+                                  </span>
+                                ) : (
+                                  <span className="text-(--text-muted) text-[11px]">
+                                    {locale === 'ar' ? 'غير مقيد' : 'Unassigned'}
+                                  </span>
+                                )}
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                {primaryGuardian ? (
+                                  <div>
+                                    <div className="font-medium text-(--text-main)">
+                                      {primaryGuardian.firstName} {primaryGuardian.lastName}
                                     </div>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-
-                            <td className="py-3.5 px-4">
-                              <span className="text-(--text-main) block font-medium">
-                                {p.dateOfBirth ? p.dateOfBirth.slice(0, 10) : '-'}
-                              </span>
-                              <span className="text-[11px] text-(--text-muted)">
-                                {p.gender === 'MALE'
-                                  ? locale === 'ar'
-                                    ? 'ذكر'
-                                    : 'Male'
-                                  : locale === 'ar'
-                                    ? 'أنثى'
-                                    : 'Female'}
-                              </span>
-                            </td>
-
-                            <td className="py-3.5 px-4">
-                              {currentBranch ? (
-                                <span className="inline-flex items-center rounded-lg bg-(--bg-surface-subtle) px-2.5 py-1 text-xs text-(--text-main) font-semibold border border-(--border-subtle)">
-                                  {currentBranch.name}
-                                </span>
-                              ) : (
-                                <span className="text-(--text-muted) text-[11px]">
-                                  {locale === 'ar' ? 'غير مقيد' : 'Unassigned'}
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-3.5 px-4">
-                              {primaryGuardian ? (
-                                <div>
-                                  <div className="font-medium text-(--text-main)">
-                                    {primaryGuardian.firstName} {primaryGuardian.lastName}
+                                    <div className="text-[10px] text-(--text-muted) font-mono flex items-center gap-1 mt-0.5">
+                                      <Phone className="h-3 w-3 text-[var(--accent-primary)]" />
+                                      <bdi dir="ltr">{primaryGuardian.phone}</bdi>
+                                    </div>
                                   </div>
-                                  <div className="text-[10px] text-(--text-muted) font-mono flex items-center gap-1 mt-0.5">
-                                    <Phone className="h-3 w-3 text-[var(--accent-primary)]" />
-                                    {primaryGuardian.phone}
-                                  </div>
-                                </div>
-                              ) : (
-                                <span className="text-(--text-muted)">-</span>
-                              )}
-                            </td>
+                                ) : (
+                                  <span className="text-(--text-muted)">-</span>
+                                )}
+                              </td>
 
-                            <td className="py-3.5 px-4">
-                              <StatusBadge
-                                status={p.status}
-                                label={t(`common.${p.status.toLowerCase()}`, p.status)}
-                              />
-                            </td>
+                              <td className="py-3.5 px-4">
+                                <StatusBadge
+                                  status={p.status}
+                                  label={t(`common.${p.status.toLowerCase()}`, p.status)}
+                                />
+                              </td>
 
-                            <td className="py-3.5 px-4 text-end">
-                              <Link
-                                href={`/players/${p.id}`}
-                                id={`link-player-profile-${p.id}`}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-1.5 text-xs font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all shadow-sm"
-                              >
-                                <User className="h-3.5 w-3.5" />
-                                <span>{locale === 'ar' ? 'عرض الملف' : 'View Profile'}</span>
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              <td className="py-3.5 px-4 text-end">
+                                <Link
+                                  href={`/players/${p.id}`}
+                                  id={`link-player-profile-${p.id}`}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--bg-surface-subtle) px-3 py-1.5 text-xs font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all shadow-sm"
+                                >
+                                  <User className="h-3.5 w-3.5" />
+                                  <span>{locale === 'ar' ? 'عرض الملف' : 'View Profile'}</span>
+                                </Link>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
 
               {/* Pagination Controls */}

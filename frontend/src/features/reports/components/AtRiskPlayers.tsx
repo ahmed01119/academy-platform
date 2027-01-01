@@ -57,7 +57,7 @@ export function AtRiskPlayers({ isAr, branchId, initialRows = 5 }: AtRiskPlayers
   if (!error && (!players || players.length === 0)) return null;
 
   const fmt = (d: string) =>
-    new Intl.DateTimeFormat(isAr ? 'ar-EG' : 'en-GB', {
+    new Intl.DateTimeFormat(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
       day: 'numeric',
       month: 'long',
       timeZone: 'UTC',

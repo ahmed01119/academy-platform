@@ -209,7 +209,7 @@ export default function RegisterPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-300">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
                     <Clock className="h-3.5 w-3.5" />
                     <span>
                       {locale === 'ar'
@@ -340,7 +340,7 @@ export default function RegisterPage() {
                 {error && (
                   <div
                     role="alert"
-                    className="mb-6 flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300"
+                    className="mb-6 flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-700 dark:text-rose-300"
                   >
                     <AlertCircle className="h-5 w-5 shrink-0 text-rose-400 mt-0.5" />
                     <div className="leading-relaxed">{error}</div>

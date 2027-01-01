@@ -183,6 +183,9 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
       sessions: t('nav.sessions', 'الحصص'),
       attendance: locale === 'ar' ? 'الحضور' : 'Attendance',
       quick: locale === 'ar' ? 'تسجيل سريع' : 'Quick Attendance',
+      branch: locale === 'ar' ? 'الحضور السريع' : 'Quick Attendance',
+      requests: locale === 'ar' ? 'طلبات التعديل' : 'Change requests',
+      sheets: locale === 'ar' ? 'كشف الحضور' : 'Attendance sheet',
       scanner: t('nav.scanner', 'ماسح QR'),
       reports: t('nav.reports', 'التقارير'),
       finance: locale === 'ar' ? 'المالية' : 'Finance',
@@ -431,7 +434,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
                           </span>
                           <span className="block text-[9px] text-(--text-muted)/70 pt-0.5">
                             {new Date(item.createdAt).toLocaleDateString(
-                              locale === 'ar' ? 'ar-EG' : 'en-US',
+                              locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US',
                               {
                                 month: 'short',
                                 day: 'numeric',
@@ -531,7 +534,7 @@ export function Topbar({ onOpenMobile, breadcrumbs: customBreadcrumbs }: TopbarP
               </Link>
               <Link
                 href="/register"
-                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-3 py-1.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
+                className="flex items-center gap-1.5 rounded-xl bg-(--accent-primary) px-3 py-1.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>{t('common.register', 'تسجيل جديد')}</span>

@@ -68,7 +68,7 @@ export function GuardianLinkCodeButton({
         </div>
         <p className="text-[11px] text-(--text-muted) leading-relaxed">
           {ar
-            ? `أعطِ الرمز لولي الأمر ليدخله في بوابة ولي الأمر. صالح حتى ${new Date(code.expiresAt).toLocaleDateString('ar-EG')}، ويُستخدم مرة واحدة.`
+            ? `أعطِ الرمز لولي الأمر ليدخله في بوابة ولي الأمر. صالح حتى ${new Date(code.expiresAt).toLocaleDateString('ar-EG-u-nu-latn')}، ويُستخدم مرة واحدة.`
             : `Give this code to the guardian to enter in the guardian portal. Valid until ${new Date(code.expiresAt).toLocaleDateString('en-US')}, single use.`}
         </p>
       </div>

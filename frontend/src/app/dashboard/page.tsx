@@ -8,6 +8,7 @@ import { useApiUpdates } from '@/hooks/useApiUpdates';
 import { useLocale } from '@/contexts/locale-context';
 import { PlatformDashboardView } from '@/features/platform/components/PlatformDashboardView';
 import { AtRiskPlayers } from '@/features/reports/components/AtRiskPlayers';
+import { PlayerCardList } from '@/features/players/components/PlayerCardList';
 import { AppShell } from '../../components/layout/AppShell';
 import { StatCard, StatusBadge } from '../../components/ui';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -218,7 +219,7 @@ export default function DashboardPage() {
                 </h1>
                 <p className="text-sm text-(--text-sub)">
                   {locale === 'ar' ? 'أهلاً بك،' : 'Welcome back,'}{' '}
-                  <bdi className="font-bold text-(--text-main)">{user.name}</bdi> 👋
+                  <bdi className="font-bold text-(--text-main)">{user.name}</bdi>
                 </p>
                 {!activeTenant?.tenantLogoUrl && canEditAcademy && (
                   <Link
@@ -239,7 +240,7 @@ export default function DashboardPage() {
                 <Link
                   href="/platform"
                   id="btn-platform-hub"
-                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-purple-500/20 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
+                  className="flex items-center gap-2 rounded-xl border border-(--border-app) bg-(--bg-surface) px-4 py-2.5 text-xs font-bold text-(--text-main) shadow-sm hover:border-(--accent-primary) active:scale-[0.98] transition-all cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>{locale === 'ar' ? 'إدارة المنصة المركزية' : 'Platform Operations'}</span>
@@ -261,7 +262,7 @@ export default function DashboardPage() {
                 <Link
                   href="/players/new"
                   id="btn-new-player"
-                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-(--accent-primary) to-(--accent-gradient-to) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md shadow-(color:--accent-primary)/20 hover:brightness-110 transition-all"
+                  className="flex items-center gap-2 rounded-xl bg-(--accent-primary) px-4 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-sm hover:brightness-110 transition-all"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>{locale === 'ar' ? 'تسجيل لاعب جديد' : 'New Player'}</span>
@@ -273,7 +274,7 @@ export default function DashboardPage() {
 
         {/* 6-Grid Operational KPI Cards */}
         {
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             <Link
               href="/players"
               id="kpi-players"
@@ -412,98 +413,102 @@ export default function DashboardPage() {
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-xs">
-                  <thead className="bg-(--bg-surface-subtle) text-(--text-muted) border-b border-(--border-subtle)">
-                    <tr>
-                      <th className="py-2.5 px-3 font-semibold text-start">
-                        {locale === 'ar' ? 'اللاعب' : 'Player'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold text-start">
-                        {locale === 'ar' ? 'الفرع' : 'Branch'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold text-start">
-                        {locale === 'ar' ? 'ولي الأمر' : 'Parent / Guardian'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold text-start">
-                        {locale === 'ar' ? 'الحالة' : 'Status'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold text-end">
-                        {locale === 'ar' ? 'الإجراءات' : 'Actions'}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)]">
-                    {players.map((p) => {
-                      const currentBranch = p.currentBranch;
-                      const primaryGuardian = p.primaryGuardian;
+              <>
+                <PlayerCardList players={players} locale={locale === 'ar' ? 'ar' : 'en'} />
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-start text-xs">
+                    <thead className="bg-(--bg-surface-subtle) text-(--text-muted) border-b border-(--border-subtle)">
+                      <tr>
+                        <th className="py-2.5 px-3 font-semibold text-start">
+                          {locale === 'ar' ? 'اللاعب' : 'Player'}
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-start">
+                          {locale === 'ar' ? 'الفرع' : 'Branch'}
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-start">
+                          {locale === 'ar' ? 'ولي الأمر' : 'Parent / Guardian'}
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-start">
+                          {locale === 'ar' ? 'الحالة' : 'Status'}
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-end">
+                          {locale === 'ar' ? 'الإجراءات' : 'Actions'}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {players.map((p) => {
+                        const currentBranch = p.currentBranch;
+                        const primaryGuardian = p.primaryGuardian;
 
-                      return (
-                        <tr
-                          key={p.id}
-                          className="hover:bg-(--bg-surface-subtle)/60 transition-colors"
-                        >
-                          <td className="py-3 px-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-(--badge-bg) text-[var(--accent-primary)] font-bold text-xs shadow-inner">
-                                {p.firstName.charAt(0)}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="font-bold text-(--text-main) truncate">
-                                  {p.firstName} {p.lastName}
+                        return (
+                          <tr
+                            key={p.id}
+                            className="hover:bg-(--bg-surface-subtle)/60 transition-colors"
+                          >
+                            <td className="py-3 px-3">
+                              <div className="flex items-center gap-2.5">
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-(--badge-bg) text-[var(--accent-primary)] font-bold text-xs shadow-inner">
+                                  {p.firstName.charAt(0)}
                                 </div>
-                                <div className="text-[10px] text-(--text-muted)">
-                                  {p.gender === 'MALE'
-                                    ? locale === 'ar'
-                                      ? 'ذكر'
-                                      : 'Male'
-                                    : locale === 'ar'
-                                      ? 'أنثى'
-                                      : 'Female'}{' '}
-                                  • {p.dateOfBirth.slice(0, 10)}
+                                <div className="min-w-0">
+                                  <div className="font-bold text-(--text-main) truncate">
+                                    {p.firstName} {p.lastName}
+                                  </div>
+                                  <div className="text-[10px] text-(--text-muted)">
+                                    {p.gender === 'MALE'
+                                      ? locale === 'ar'
+                                        ? 'ذكر'
+                                        : 'Male'
+                                      : locale === 'ar'
+                                        ? 'أنثى'
+                                        : 'Female'}{' '}
+                                    • {p.dateOfBirth.slice(0, 10)}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3">
-                            <span className="text-(--text-main) font-medium">
-                              {translateDataString(currentBranch?.name, locale) || '-'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3">
-                            {primaryGuardian ? (
-                              <div>
-                                <span className="text-(--text-main) font-medium block">
-                                  {primaryGuardian.firstName} {primaryGuardian.lastName}
-                                </span>
-                                <span className="text-[10px] text-(--text-muted) font-mono flex items-center gap-1">
-                                  <Phone className="h-2.5 w-2.5" /> {primaryGuardian.phone}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-(--text-muted)">-</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            <StatusBadge
-                              status={p.status}
-                              label={t(`common.${p.status.toLowerCase()}`, p.status)}
-                            />
-                          </td>
-                          <td className="py-3 px-3 text-end">
-                            <Link
-                              href={`/players/${p.id}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-(--border-subtle) bg-(--bg-surface-subtle) px-2.5 py-1 text-[11px] font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all"
-                            >
-                              <span>{locale === 'ar' ? 'الملف' : 'Profile'}</span>
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="text-(--text-main) font-medium">
+                                {translateDataString(currentBranch?.name, locale) || '-'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3">
+                              {primaryGuardian ? (
+                                <div>
+                                  <span className="text-(--text-main) font-medium block">
+                                    {primaryGuardian.firstName} {primaryGuardian.lastName}
+                                  </span>
+                                  <span className="text-[10px] text-(--text-muted) font-mono flex items-center gap-1">
+                                    <Phone className="h-2.5 w-2.5" />{' '}
+                                    <bdi dir="ltr">{primaryGuardian.phone}</bdi>
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-(--text-muted)">-</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              <StatusBadge
+                                status={p.status}
+                                label={t(`common.${p.status.toLowerCase()}`, p.status)}
+                              />
+                            </td>
+                            <td className="py-3 px-3 text-end">
+                              <Link
+                                href={`/players/${p.id}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-(--border-subtle) bg-(--bg-surface-subtle) px-2.5 py-1 text-[11px] font-semibold text-(--text-main) hover:border-[var(--accent-primary)] hover:text-(--accent-primary) transition-all"
+                              >
+                                <span>{locale === 'ar' ? 'الملف' : 'Profile'}</span>
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 

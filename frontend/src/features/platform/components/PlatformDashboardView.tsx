@@ -84,7 +84,7 @@ export function PlatformDashboardView({ locale }: PlatformDashboardViewProps) {
   const { totals, today } = data;
   const marked = today.present + today.late + today.absent + today.excused;
   const todayRate = marked > 0 ? Math.round(((today.present + today.late) / marked) * 100) : null;
-  const n = (v: number) => v.toLocaleString(isAr ? 'ar-EG' : 'en-US');
+  const n = (v: number) => v.toLocaleString(isAr ? 'ar-EG-u-nu-latn' : 'en-US');
 
   return (
     <div className="space-y-6">

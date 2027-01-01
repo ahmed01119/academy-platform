@@ -859,7 +859,7 @@ export default function QuickBranchAttendancePage() {
               {copyFrom && (
                 <span className="block font-normal text-(--text-muted)">
                   {isAr ? 'القايمة من ' : 'List from '}
-                  {new Date(copyFrom).toLocaleString(isAr ? 'ar-EG' : 'en-GB', {
+                  {new Date(copyFrom).toLocaleString(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', {
                     dateStyle: 'medium',
                     timeStyle: 'short',
                   })}

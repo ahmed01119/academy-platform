@@ -102,6 +102,7 @@ export default function AttendanceReportsPage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
+          icon={BarChart3}
           breadcrumbs={[
             { label: ar ? 'لوحة التحكم' : 'Dashboard', href: '/dashboard' },
             { label: ar ? 'الحصص التدريبية' : 'Sessions', href: '/sessions' },
@@ -128,7 +129,7 @@ export default function AttendanceReportsPage() {
 
         {/* Filter Controls */}
         <div className="rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-4 shadow-sm">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Branch */}
             <select
               id="report-select-branch"
@@ -204,7 +205,7 @@ export default function AttendanceReportsPage() {
         </div>
 
         {/* PRIMARY OVERVIEW METRICS */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {/* 1. Overall Attendance Rate */}
           <div className="rounded-2xl border border-(--border-subtle) bg-[var(--bg-surface)] p-6 shadow-sm relative overflow-hidden">
             <div className="flex items-center justify-between mb-3">
@@ -306,7 +307,7 @@ export default function AttendanceReportsPage() {
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 space-y-1 text-center">
               <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center justify-center gap-1">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {ar ? 'حاضر (Present)' : 'Present'}
+                {ar ? 'حاضر' : 'Present'}
               </span>
               <div className="text-2xl font-black text-(--text-main)">
                 {report?.presentCount || 0}
@@ -320,7 +321,7 @@ export default function AttendanceReportsPage() {
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-1 text-center">
               <span className="text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center justify-center gap-1">
                 <Clock4 className="h-3.5 w-3.5" />
-                {ar ? 'متأخر (Late)' : 'Late'}
+                {ar ? 'متأخر' : 'Late'}
               </span>
               <div className="text-2xl font-black text-(--text-main)">{report?.lateCount || 0}</div>
               <span className="text-xs text-amber-600 dark:text-amber-400 font-semibold">
@@ -332,7 +333,7 @@ export default function AttendanceReportsPage() {
             <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-4 space-y-1 text-center">
               <span className="text-xs text-rose-600 dark:text-rose-400 font-semibold flex items-center justify-center gap-1">
                 <XCircle className="h-3.5 w-3.5" />
-                {ar ? 'غائب (Absent)' : 'Absent'}
+                {ar ? 'غائب' : 'Absent'}
               </span>
               <div className="text-2xl font-black text-(--text-main)">
                 {report?.absentCount || 0}
@@ -346,7 +347,7 @@ export default function AttendanceReportsPage() {
             <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 space-y-1 text-center">
               <span className="text-xs text-sky-600 dark:text-sky-400 font-semibold flex items-center justify-center gap-1">
                 <HelpCircle className="h-3.5 w-3.5" />
-                {ar ? 'غياب بعذر (Excused)' : 'Excused'}
+                {ar ? 'غياب بعذر' : 'Excused'}
               </span>
               <div className="text-2xl font-black text-(--text-main)">
                 {report?.excusedCount || 0}
@@ -379,7 +380,7 @@ export default function AttendanceReportsPage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-start text-xs">
+              <table className="w-full min-w-[34rem] text-start text-xs">
                 <thead>
                   <tr className="border-b border-(--border-subtle) text-(--text-muted)">
                     <th className="py-3 px-4 font-semibold text-start">
@@ -472,7 +473,7 @@ export default function AttendanceReportsPage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-start text-xs">
+              <table className="w-full min-w-[34rem] text-start text-xs">
                 <thead>
                   <tr className="border-b border-(--border-subtle) text-(--text-muted)">
                     <th className="py-3 px-4 font-semibold text-start">

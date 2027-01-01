@@ -59,15 +59,15 @@ export function StatCard({
   }
 
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] p-5 shadow-xs card-hover-interactive">
+    <div className="group relative overflow-hidden rounded-2xl border border-(--border-app) bg-[var(--bg-surface)] h-full p-4 sm:p-5 shadow-xs card-hover-interactive">
       {/* Top subtle highlight border glow */}
       <div
         className={`absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent ${accentGradients} to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300`}
       />
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-start justify-between gap-2">
         <span
-          className="text-xs font-semibold text-(--text-muted) tracking-wide uppercase line-clamp-1"
+          className="text-xs font-semibold text-(--text-muted) line-clamp-2"
           title={displayTitle}
         >
           {displayTitle}
@@ -79,8 +79,8 @@ export function StatCard({
         )}
       </div>
 
-      <div className="mt-3.5 flex items-baseline gap-2.5 flex-wrap">
-        <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-(--text-main) break-words font-mono">
+      <div className="mt-2 sm:mt-3 flex items-baseline gap-2.5 flex-wrap">
+        <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-(--text-main) break-words tabular-nums">
           {value}
         </span>
 
@@ -103,7 +103,7 @@ export function StatCard({
       </div>
 
       {subtitle && (
-        <p className="mt-1.5 text-xs text-(--text-muted) font-medium truncate">{subtitle}</p>
+        <p className="mt-1.5 text-xs text-(--text-muted) font-medium line-clamp-2">{subtitle}</p>
       )}
     </div>
   );

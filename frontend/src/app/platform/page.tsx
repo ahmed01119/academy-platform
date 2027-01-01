@@ -448,6 +448,7 @@ function PlatformSuperAdminContent() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
+          icon={Building2}
           breadcrumbs={[
             { label: t('nav.dashboard', 'لوحة التحكم'), href: '/dashboard' },
             { label: t('platform.title', 'إدارة المنصة المركزية') },
@@ -493,7 +494,7 @@ function PlatformSuperAdminContent() {
         {/* Global KPI Stat Cards - Displayed on overview (Academies) tab only */}
         {activeTab === 'academies' && !isReady('metrics') && <StatCardsGridSkeleton count={4} />}
         {activeTab === 'academies' && isReady('metrics') && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard
               label={locale === 'ar' ? 'إجمالي الأكاديميات' : 'Total Academies'}
               value={metrics?.totalAcademies ?? academies.length}
@@ -513,7 +514,7 @@ function PlatformSuperAdminContent() {
               }}
             />
             <StatCard
-              label={locale === 'ar' ? 'إجمالي الإيرادات السحابية (MRR)' : 'Platform SaaS MRR'}
+              label={locale === 'ar' ? 'إجمالي الإيرادات السحابية' : 'Platform SaaS MRR'}
               value={formatCurrency(metrics?.mrr ?? 0, PLATFORM_CURRENCY)}
               icon={DollarSign}
               trend={{

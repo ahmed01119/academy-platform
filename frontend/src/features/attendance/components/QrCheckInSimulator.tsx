@@ -67,9 +67,7 @@ export function QrCheckInSimulator({
       <div className="flex items-center gap-1.5 text-xs font-bold text-(--text-main)">
         <UserCheck className="h-4 w-4 text-(--accent-primary)" />
         <span>
-          {locale === 'en'
-            ? 'Player Check-in Simulator (Quick QR)'
-            : 'محاكي المسح للاعب (Quick QR Scanner)'}
+          {locale === 'en' ? 'Player Check-in Simulator (Quick QR)' : 'محاكي المسح للاعب'}
         </span>
       </div>
       <p className="text-[11px] text-(--text-muted)">

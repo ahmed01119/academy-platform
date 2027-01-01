@@ -185,7 +185,7 @@ export default function GuardianPortalPage() {
             <form onSubmit={handleClaimChild} className="space-y-4 text-start">
               <div>
                 <label className="block text-xs font-semibold text-(--text-muted) mb-1.5">
-                  {ar ? 'رمز المطالبة (Claim Code):' : 'Claim Token / Code:'}
+                  {ar ? 'رمز المطالبة:' : 'Claim Token / Code:'}
                 </label>
                 <input
                   type="text"
@@ -238,11 +238,12 @@ export default function GuardianPortalPage() {
     <AppShell>
       <div className="space-y-8">
         <PageHeader
+          icon={HeartHandshake}
           breadcrumbs={[
             { label: ar ? 'لوحة التحكم' : 'Dashboard', href: '/dashboard' },
             { label: ar ? 'بوابة ولي الأمر' : 'Guardian Portal' },
           ]}
-          title={ar ? `أهلاً بك، ${guardianData.name} 👨‍👩‍👧‍👦` : `Welcome, ${guardianData.name} 👨‍👩‍👧‍👦`}
+          title={ar ? `أهلاً بك، ${guardianData.name}` : `Welcome, ${guardianData.name}`}
           description={
             ar
               ? 'متابعة حضور وتطور وملاحظات المدربين لأبنائك المسجلين في الأكاديميات الرياضية.'
@@ -357,7 +358,9 @@ export default function GuardianPortalPage() {
                 <span>{ar ? 'تاريخ الميلاد:' : 'Date of Birth:'}</span>
                 <span className="text-(--text-main) font-semibold">
                   {selectedChild.dateOfBirth
-                    ? new Date(selectedChild.dateOfBirth).toLocaleDateString(ar ? 'ar-EG' : 'en-US')
+                    ? new Date(selectedChild.dateOfBirth).toLocaleDateString(
+                        ar ? 'ar-EG-u-nu-latn' : 'en-US',
+                      )
                     : '—'}
                 </span>
               </div>
@@ -536,7 +539,7 @@ export default function GuardianPortalPage() {
             <form onSubmit={handleClaimChild} className="space-y-4 text-start">
               <div>
                 <label className="block text-xs font-semibold text-(--text-muted) mb-1">
-                  {ar ? 'رمز المطالبة (Claim Code):' : 'Claim Token / Code:'}
+                  {ar ? 'رمز المطالبة:' : 'Claim Token / Code:'}
                 </label>
                 <input
                   type="text"

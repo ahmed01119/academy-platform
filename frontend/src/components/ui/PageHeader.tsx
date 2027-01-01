@@ -35,30 +35,32 @@ export function PageHeader({
     if (React.isValidElement(Icon)) return Icon;
     const IconComponent = Icon as React.ComponentType<{ className?: string }>;
     return (
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-(--accent-primary)/10 text-[var(--accent-primary)]">
-        <IconComponent className="h-5 w-5" />
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-(--accent-primary)/10 text-(--accent-primary) sm:h-12 sm:w-12">
+        <IconComponent className="h-5 w-5 sm:h-6 sm:w-6" />
       </div>
     );
   };
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-2 border-b border-(--border-subtle)">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {renderIcon()}
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-(--text-main)">
-            {title}
-          </h1>
-          {badge}
+    <div className="flex flex-col gap-4 border-b border-(--border-subtle) pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
+        {renderIcon()}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="text-xl font-extrabold tracking-tight text-(--text-main) sm:text-2xl">
+              {title}
+            </h1>
+            {badge}
+          </div>
+          {description && (
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-(--text-muted) sm:text-sm">
+              {description}
+            </p>
+          )}
         </div>
-        {description && (
-          <p className="text-xs sm:text-sm text-(--text-muted) max-w-2xl leading-relaxed">
-            {description}
-          </p>
-        )}
       </div>
 
       {(actions || children) && (
-        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-sm:*:grow max-sm:*:justify-center">
           {actions}
           {children}
         </div>

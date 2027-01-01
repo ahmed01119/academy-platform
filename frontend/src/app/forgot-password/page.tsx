@@ -265,11 +265,11 @@ export default function ForgotPasswordPage() {
                   </button>
                 </div>
                 <div className="text-center py-2">
-                  <span className="font-mono text-2xl font-bold tracking-[0.5em] text-amber-300">
+                  <span className="font-mono text-2xl font-bold tracking-[0.5em] text-amber-700 dark:text-amber-300">
                     {debugOtp}
                   </span>
                 </div>
-                <p className="text-amber-300/70 text-[10px]">
+                <p className="text-amber-700/70 dark:text-amber-300/70 text-[10px]">
                   {locale === 'ar'
                     ? 'هذا الرمز لا يظهر في بيئة الإنتاج، يُرسَل عبر البريد الإلكتروني فقط.'
                     : 'This code is never shown in production. Delivered via email only.'}

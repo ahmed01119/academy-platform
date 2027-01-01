@@ -101,6 +101,7 @@ export default function PlayerDevelopmentProfilePage() {
     <AppShell>
       <div className="space-y-6">
         <PageHeader
+          icon={Award}
           breadcrumbs={[
             { label: locale === 'ar' ? 'لوحة التحكم' : 'Dashboard', href: '/dashboard' },
             {
