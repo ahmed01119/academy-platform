@@ -1981,6 +1981,21 @@ page measures table sizes on every visit; the numbers come from one computer, no
   guardian's request linked to registered players, still 34 players.
 - **Not included:** joining two records that are already duplicated.
 
+## 9zzm. Signing up with a membership code (owner request 2027-01-01)
+
+- **Added:** an optional membership code in the public join form. When code, name and phone match a registered player, the
+  new account opens that record at once (rules in BUSINESS_LOGIC §2.5).
+- **API:** optional `membershipCode` in `POST /portal/player-join-requests`; the answer then has `linkedByCode: true` and
+  status `APPROVED`. Errors `MEMBERSHIP_CODE_INVALID` (400) and `MEMBERSHIP_ALREADY_LINKED` (409). `membershipNumber` in
+  the player details, and in the list with `withGroups`, for `players.update` holders.
+- **Database:** migration `20270101090000_membership_code_sign_up`: a default code, codes for the players who have none,
+  and the functions `membership_code_player` and `redeem_membership_code`. Nothing is removed; the rollback is in the file.
+- **Files:** `portal/membership-code.ts` (+ test), `portal.service.ts`, `players.service.ts`; `PlayerJoinRequestModal`,
+  `player-join-request.ts`, `player-sheet.ts`, the player profile page; `membership-code-boundaries.sql`.
+- **Verified** in a browser on a local database: a wrong code shows its message and makes no account; the right code links
+  the player, who signs in and lands on `/player`; a guardian links through the API; another phone gives an ordinary
+  request; still 34 players.
+
 ## 10. Backend requirements (recorded by owner decisions)
 
 **Workflow (owner direction 2026-11-15):** frontend issues whose root cause is in the backend are now fixed across both

@@ -1,4 +1,5 @@
-import type { CreatePlayerJoinRequest, JoinRequesterType } from '@academy/shared';
+import { ErrorCode, type CreatePlayerJoinRequest, type JoinRequesterType } from '@academy/shared';
+import { ApiError } from '@/lib/http/api-error';
 import {
   birthYearToDate,
   validatePlayerProfileFields,
@@ -26,6 +27,8 @@ export interface PlayerJoinFormValues extends PlayerProfileFieldValues {
   email: string;
   /** PLAYER request: the player's own e-mail (sign-in). Unused for GUARDIAN requests. */
   playerEmail?: string;
+  /** The code on the card of a player the academy already registered. Optional. */
+  membershipCode?: string;
   // New account (only when not signed in)
   password: string;
   confirmPassword: string;
@@ -74,6 +77,23 @@ export function validatePlayerJoinForm(
   return null;
 }
 
+/** What went wrong with the membership code, or null for any other error. */
+export function membershipCodeErrorMessage(err: unknown, locale: Locale): string | null {
+  const ar = locale === 'ar';
+  switch (err instanceof ApiError ? err.code : undefined) {
+    case ErrorCode.MEMBERSHIP_CODE_INVALID:
+      return ar
+        ? 'كود العضوية أو اسم اللاعب مش مطابق للمسجل في الأكاديمية دي. راجعهم، أو سيب الكود فاضي وابعت طلب عادي.'
+        : 'The membership code or the player name does not match this academy. Check them, or leave the code empty and send an ordinary request.';
+    case ErrorCode.MEMBERSHIP_ALREADY_LINKED:
+      return ar
+        ? 'اللاعب ده عنده حساب قبل كده. سجّل الدخول بيه، أو كلّم الأكاديمية لو مش حسابك.'
+        : 'This player already has an account. Sign in with it, or contact the academy if it is not yours.';
+    default:
+      return null;
+  }
+}
+
 /** The applicant's sign-in e-mail: the player's own for a PLAYER request, the guardian's for a GUARDIAN request. */
 function accountEmailOf(values: PlayerJoinFormValues): string {
   return (values.requesterType === 'PLAYER' ? (values.playerEmail ?? '') : values.email).trim();
@@ -104,6 +124,7 @@ export function buildPlayerJoinRequest(
         : undefined,
       nationalId: values.nationalId.trim() || undefined,
       medicalNotes: values.medicalNotes.trim() || undefined,
+      membershipCode: values.membershipCode?.trim() || undefined,
     },
   };
 }

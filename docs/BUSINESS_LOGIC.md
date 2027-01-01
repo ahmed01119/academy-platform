@@ -295,8 +295,18 @@ Whoever creates an account for someone else types (or generates) its first passw
      "new player"; an approval waits for the answer and nothing is linked by itself (K9). Linking adds no player, takes no
      place in the plan and changes no branch or group; a guardian's account goes to the guardian record with the same
      phone. The API refuses a player who does not match the request, or who already has an account (PLAYER request).
+- **Signing up with a membership code (owner request 2027-01-01)**: the join form has an optional membership code. Every
+  player has one (`MEM-` and 8 characters, made by the database; codes already on cards stay). Staff who may edit players
+  see it on the player profile and in the Excel download; it is also on the QR card.
+  - Code, player name and phone all match the record (the phone is the emergency contact's or a guardian's): the account
+    is linked at once, with no request and no review. A GUARDIAN is linked to the guardian record that has that phone.
+    Owners, managers and branch managers are notified, and the link is audited.
+  - Code and name match but the phone differs: an ordinary request, which the academy reviews. The code and the name are
+    printed on the card, so they alone must not open a child's record.
+  - Wrong code or wrong name: refused with one message, and no account is made. The player already has an account: refused
+    (a guardian may still link). At most 10 tries an hour per IP address and per account.
 - **Excel download of players (2027-01-01)**: owners and admins download every player the list shows (its filters, all
-  pages) in the columns the import reads, plus branch and status. The import page's sheet is an empty form.
+  pages) in the columns the import reads, plus branch, status and membership code. The import page's sheet is an empty form.
 - **Confirmed e-mail for new accounts (2026-11-22)**: an academy application or a join request that creates an
   account is accepted only after the applicant confirms the sign-in e-mail with a 6-digit code (10 minutes, 5
   attempts). The account is stored as e-mail-verified. The optional guardian e-mail of a player request is not

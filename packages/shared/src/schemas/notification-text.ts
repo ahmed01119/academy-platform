@@ -30,6 +30,7 @@ const TITLES: Record<string, string> = {
   'Join Request Approved': 'تم قبول طلب الانضمام',
   'Join Request Update': 'تحديث على طلب الانضمام',
   'Guardian account linked': 'تم ربط حساب ولي أمر',
+  'Account linked by membership code': 'حساب جديد بكود العضوية',
   'Guardian link approved': 'تمت الموافقة على الربط',
   'Guardian link declined': 'تم رفض طلب الربط',
   'Training cancelled': 'إلغاء حصة تدريبية',
@@ -136,6 +137,13 @@ const BODIES: Array<[RegExp, (m: string[]) => string]> = [
   [
     /^Your join request for "(.+)" was rejected: (.*)$/s,
     (m) => `تم رفض طلب انضمام "${m[1]}": ${m[2]}`,
+  ],
+  [
+    /^"(.+)" signed up with the membership code of "(.+)" \((player|guardian)\)\.$/,
+    (m) =>
+      m[3] === 'player'
+        ? `"${m[1]}" عمل حساب بكود العضوية، واتربط بملف اللاعب "${m[2]}".`
+        : `"${m[1]}" عمل حساب بكود العضوية، واتربط كولي أمر "${m[2]}".`,
   ],
   [
     /^"(.+)" is now linked as guardian of "(.+)" \(phone matched, approved by the player\)\.$/,

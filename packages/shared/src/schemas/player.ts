@@ -168,6 +168,8 @@ export interface PlayerSummary {
     code: string;
   } | null;
   primaryGuardian?: GuardianSummary | null;
+  /** The code on the membership card; only for staff who may edit players, in the details and the Excel download. */
+  membershipNumber?: string | null;
   /** Names of the active training groups, when asked for. */
   groupNames?: string[];
   createdAt: string;

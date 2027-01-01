@@ -48,10 +48,12 @@ describe('playersToSheet', () => {
       primaryGuardian: { firstName: 'أحمد', lastName: 'سعيد', phone: '01012345678' },
       currentBranch: { name: 'الرئيسي' },
       groupNames: ['براعم'],
+      membershipNumber: 'MEM-1A2B3C4D',
     } as unknown as PlayerSummary;
     for (const ar of [true, false]) {
       const { titles, rows } = playersToSheet([player], ar);
       expect(rows[0]).toHaveLength(titles.length);
+      expect(rows[0]!.at(-1)).toBe('MEM-1A2B3C4D');
       const [read] = readPlayers([titles, ...rows], [{ id: 'g1', name: 'براعم' }]).players;
       expect(read!.player).toMatchObject({
         firstName: 'ليلى',

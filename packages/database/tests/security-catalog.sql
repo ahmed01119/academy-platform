@@ -41,7 +41,9 @@ DECLARE
     'find_guardian_link_candidates(text,text)', 'guardian_link_request_view(uuid,uuid)',
     'approve_guardian_link(uuid,uuid)',
     -- the phones of a new notification's recipient (20261231150000)
-    'notification_devices(uuid[])'
+    'notification_devices(uuid[])',
+    -- signing up with a membership code (20270101090000)
+    'membership_code_player(uuid,text)', 'redeem_membership_code(uuid,text,text,text)'
   ];
   f text;
 BEGIN

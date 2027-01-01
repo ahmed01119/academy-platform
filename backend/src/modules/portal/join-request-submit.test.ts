@@ -243,4 +243,51 @@ describe('PortalService.submitPlayerJoinRequest (K6)', () => {
     });
     expect(dto.requesterType).toBe('PLAYER');
   });
+
+  describe('with a membership code (owner request 2027-01-01)', () => {
+    const coded = () =>
+      guardianDto({ password: 'Str0ng-Passw0rd!', membershipCode: ' MEM-1A2B3C4D ' });
+    const answer = (rows: Record<string, unknown[]>) =>
+      tx.$queryRaw.mockImplementation((strings: string[]) => {
+        const sql = strings.join('?');
+        const key = Object.keys(rows).find((name) => sql.includes(name));
+        return Promise.resolve(
+          key
+            ? rows[key]
+            : sql.includes('INSERT INTO public.users')
+              ? [{ id: USER }]
+              : [functionRow],
+        );
+      });
+    const player = { first_name: 'Youssef', last_name: 'Sharif', has_account: false };
+
+    it('links the new account in the same transaction; no request is made', async () => {
+      answer({
+        membership_code_player: [player],
+        redeem_membership_code: [{ player_id: 'p1', tenant_name: 'Academy' }],
+      });
+      const result = await service.submitPlayerJoinRequest(coded(), undefined, '203.0.113.7');
+      expect(result).toMatchObject({
+        status: 'APPROVED',
+        linkedByCode: true,
+        applicantUserId: USER,
+      });
+      expect(tx.$queryRaw.mock.calls.map(sqlOf).join()).not.toContain('submit_player_join_request');
+    });
+
+    it('sends an ordinary request when the phone differs', async () => {
+      answer({ membership_code_player: [player], redeem_membership_code: [] });
+      const result = await service.submitPlayerJoinRequest(coded(), undefined, '203.0.113.7');
+      expect(result.status).toBe('PENDING_REVIEW');
+      expect(result.linkedByCode).toBeUndefined();
+    });
+
+    it('limits how many codes are tried', async () => {
+      redis.incrementRateLimit.mockResolvedValue({ count: 11, remainingTime: 60 });
+      await expect(
+        service.submitPlayerJoinRequest(coded(), USER, '203.0.113.7'),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(tx.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
 });

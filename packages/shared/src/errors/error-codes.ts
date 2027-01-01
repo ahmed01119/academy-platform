@@ -15,6 +15,10 @@ export const ErrorCode = {
   EMAIL_ALREADY_EXISTS: 'EMAIL_ALREADY_EXISTS',
   TOKEN_EXPIRED: 'TOKEN_EXPIRED',
   TOKEN_INVALID: 'TOKEN_INVALID',
+  /** Sign-up with a membership code: no player of the academy has this code and name. */
+  MEMBERSHIP_CODE_INVALID: 'MEMBERSHIP_CODE_INVALID',
+  /** Sign-up with a membership code: the player already has an account. */
+  MEMBERSHIP_ALREADY_LINKED: 'MEMBERSHIP_ALREADY_LINKED',
   /** A new account's e-mail was not confirmed with a code, or the confirmation expired. */
   EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
   /** The e-mail's domain does not exist or does not accept mail. */

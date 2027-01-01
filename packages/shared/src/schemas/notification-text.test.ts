@@ -139,4 +139,13 @@ describe('an account added by the platform', () => {
       ),
     ).toEqual({ title: 'اتضفت في Stars', body: 'اتضفت في Stars بصفة مدرب.' });
   });
+
+  it('translates an account linked by a membership code', () => {
+    const title = 'Account linked by membership code';
+    const body = '"Ali Hassan" signed up with the membership code of "Omar Ali" (guardian).';
+    expect(localizeNotification({ title, body }, 'ar')).toEqual({
+      title: 'حساب جديد بكود العضوية',
+      body: '"Ali Hassan" عمل حساب بكود العضوية، واتربط كولي أمر "Omar Ali".',
+    });
+  });
 });

@@ -25,6 +25,14 @@ export function canViewSensitivePlayerData(
   );
 }
 
+/** True when the actor may edit players (`players.update`): they also see the membership codes used to sign up. */
+export function canEditPlayers(ctx: Pick<TenantContext, 'role' | 'permissions'>): boolean {
+  return Boolean(
+    ctx.permissions?.includes(Permission.PLAYERS_UPDATE) ||
+    (ctx.role && hasPermission(ctx.role, Permission.PLAYERS_UPDATE)),
+  );
+}
+
 /**
  * Roster search conditions. National ID is a search key only for actors who may see it;
  * otherwise a search would reveal whether a given ID exists (enumeration oracle).

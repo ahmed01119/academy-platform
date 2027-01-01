@@ -395,6 +395,23 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                     />
                   </>
                 )}
+                {player.membershipNumber && (
+                  <div className="rounded-xl border border-(--border-subtle) bg-(--bg-surface-subtle) p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-(--text-muted)">
+                        {isAr ? 'كود العضوية' : 'Membership code'}
+                      </span>
+                      <bdi id="player-membership-code" className="select-all font-mono font-bold">
+                        {player.membershipNumber}
+                      </bdi>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-(--text-muted)">
+                      {isAr
+                        ? 'اللاعب أو ولي أمره يكتبه وهو بيسجل من بره، بنفس الاسم والموبايل اللي هنا، وحسابه يتربط بالملف ده على طول.'
+                        : 'The player or guardian types it when signing up, with the name and phone on this page, and their account opens this record at once.'}
+                    </p>
+                  </div>
+                )}
               </section>
             )}
 

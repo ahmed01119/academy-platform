@@ -197,7 +197,7 @@ export function importTitles(ar: boolean): string[] {
 
 /**
  * The registered players as a sheet: the same columns the import reads, so it can be corrected and used again, then
- * the branch and the status.
+ * the branch, the status and the membership code.
  */
 export function playersToSheet(
   players: readonly PlayerSummary[],
@@ -205,7 +205,10 @@ export function playersToSheet(
 ): { titles: string[]; rows: string[][] } {
   const name = (first: string, last: string) => `${first} ${last}`.replace(/\s+-$/, '').trim();
   return {
-    titles: [...importTitles(ar), ...(ar ? ['الفرع', 'الحالة'] : ['Branch', 'Status'])],
+    titles: [
+      ...importTitles(ar),
+      ...(ar ? ['الفرع', 'الحالة', 'كود العضوية'] : ['Branch', 'Status', 'Membership code']),
+    ],
     rows: players.map((p) => [
       name(p.firstName, p.lastName),
       // Only a birth year is asked for; a full date is kept when there is one.
@@ -219,6 +222,7 @@ export function playersToSheet(
       p.jerseyNumber ? String(p.jerseyNumber) : '',
       p.currentBranch?.name ?? '',
       playerStatusLabel(p.status, ar ? 'ar' : 'en'),
+      p.membershipNumber ?? '',
     ]),
   };
 }

@@ -11,6 +11,7 @@ import { portalApi } from '@/features/portal/api';
 import {
   JOIN_PASSWORD_MIN_LENGTH,
   buildPlayerJoinRequest,
+  membershipCodeErrorMessage,
   validatePlayerJoinForm,
   type PlayerJoinFormValues,
 } from '@/features/landing/player-join-request';
@@ -76,9 +77,12 @@ export function PlayerJoinRequestModal({
   const [joinConfirmPassword, setJoinConfirmPassword] = useState('');
   // Proof that the new account's e-mail was confirmed with a code (only when not signed in).
   const [joinEmailProof, setJoinEmailProof] = useState<string | null>(null);
+  const [membershipCode, setMembershipCode] = useState('');
   // Submission Status
   const [isSubmittingJoin, setIsSubmittingJoin] = useState(false);
   const [joinSubmitted, setJoinSubmitted] = useState(false);
+  // The membership code opened the registered player's record; nothing waits for a review.
+  const [isLinked, setIsLinked] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
 
   // On each open: clear previous result/error and load academies if not loaded yet.
@@ -129,6 +133,7 @@ export function PlayerJoinRequestModal({
       playerEmail: joinPlayerEmail,
       password: joinPassword,
       confirmPassword: joinConfirmPassword,
+      membershipCode,
     };
 
     const validationError = validatePlayerJoinForm(values, locale, isSignedIn);
@@ -146,9 +151,10 @@ export function PlayerJoinRequestModal({
     setIsSubmittingJoin(true);
     setJoinError(null);
     try {
-      await portalApi.submitPlayerJoinRequest(
+      const answer = await portalApi.submitPlayerJoinRequest(
         isSignedIn ? payload : { ...payload, emailProof: joinEmailProof ?? undefined },
       );
+      setIsLinked(Boolean(answer.linkedByCode));
       setJoinSubmitted(true);
       // The password is not kept once the account exists.
       setJoinPassword('');
@@ -156,7 +162,8 @@ export function PlayerJoinRequestModal({
       onSubmitted?.();
     } catch (err: unknown) {
       setJoinError(
-        signupEmailErrorMessage(err, locale) ??
+        membershipCodeErrorMessage(err, locale) ??
+          signupEmailErrorMessage(err, locale) ??
           getErrorMessage(err, 'Failed to submit player join request'),
       );
     } finally {
@@ -210,7 +217,36 @@ export function PlayerJoinRequestModal({
               </button>
             </div>
 
-            {joinSubmitted ? (
+            {joinSubmitted && isLinked ? (
+              <div data-testid="join-linked" className="space-y-4 py-8 text-center">
+                <CheckCircle2 className="mx-auto h-16 w-16 text-emerald-500" />
+                <h4 className="text-xl font-extrabold text-(--text-main)">
+                  {isAr
+                    ? 'حسابك اتربط بملف اللاعب'
+                    : "Your account is linked to the player's record"}
+                </h4>
+                <p className="mx-auto max-w-md text-sm leading-relaxed text-(--text-muted)">
+                  {isAr
+                    ? 'كود العضوية مظبوط، ومش محتاج تستنى موافقة. تقدر تشوف المواعيد والحضور والتقييمات دلوقتي.'
+                    : 'The membership code is right, so there is no approval to wait for. The timetable, attendance and evaluations are ready.'}
+                </p>
+                {/* A full load: the session of a signed-in account does not know the new record yet. */}
+                <a
+                  href={
+                    isSignedIn ? (requesterType === 'PLAYER' ? '/player' : '/guardian') : '/login'
+                  }
+                  className="inline-block rounded-xl bg-(--accent-primary) px-8 py-2.5 text-xs font-bold text-(--accent-primary-fg) shadow-md"
+                >
+                  {isSignedIn
+                    ? isAr
+                      ? 'افتح البوابة'
+                      : 'Open the portal'
+                    : isAr
+                      ? 'تسجيل الدخول'
+                      : 'Sign in'}
+                </a>
+              </div>
+            ) : joinSubmitted ? (
               <div className="text-center py-8 space-y-4">
                 <CheckCircle2 className="h-16 w-16 text-emerald-500 mx-auto" />
                 <h4 className="text-xl font-extrabold text-(--text-main)">
@@ -223,6 +259,13 @@ export function PlayerJoinRequestModal({
                     ? 'سيقوم الجهاز الإداري للأكاديمية بمراجعة طلبك وتسكين اللاعب في المجموعة والفرع المناسب وتوليد بطاقة العضوية الذكية.'
                     : 'The academy administration will review your request, assign the appropriate team and branch, and issue the digital membership pass.'}
                 </p>
+                {membershipCode.trim() && (
+                  <p className="mx-auto max-w-md text-sm leading-relaxed text-amber-600 dark:text-amber-400">
+                    {isAr
+                      ? 'الكود مظبوط، بس الموبايل مختلف عن المسجل في الأكاديمية، فلازم الأكاديمية توافق الأول وتربط حسابك بالملف.'
+                      : 'The code is right, but the phone differs from the one the academy has, so the academy confirms first and links your account.'}
+                  </p>
+                )}
                 <p className="text-sm font-semibold text-(--text-main) max-w-md mx-auto leading-relaxed">
                   {isSignedIn
                     ? isAr
@@ -290,6 +333,37 @@ export function PlayerJoinRequestModal({
                         ))}
                       </select>
                     )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="join-membership-code"
+                      className="mb-1.5 block text-xs font-semibold text-(--text-muted)"
+                    >
+                      {isAr ? 'كود العضوية (اختياري)' : 'Membership code (optional)'}
+                    </label>
+                    <input
+                      id="join-membership-code"
+                      type="text"
+                      dir="ltr"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      maxLength={50}
+                      value={membershipCode}
+                      onChange={(e) => setMembershipCode(e.target.value)}
+                      placeholder="MEM-1A2B3C4D"
+                      aria-describedby="join-membership-code-help"
+                      className="w-full rounded-xl border border-(--border-subtle) bg-[var(--bg-surface)] px-3.5 py-2.5 font-mono text-xs text-(--text-main) transition-colors focus:border-(--accent-primary) focus:outline-none"
+                    />
+                    <p
+                      id="join-membership-code-help"
+                      className="mt-1.5 text-[11px] leading-5 text-(--text-muted)"
+                    >
+                      {isAr
+                        ? 'لو اللاعب مسجل في الأكاديمية قبل كده، اكتب الكود اللي على كارت العضوية، ونفس الاسم والموبايل المسجلين، وحسابك هيتربط بملفه على طول. لو لاعب جديد سيبه فاضي.'
+                        : 'If the academy already registered the player, type the code on the membership card with the same name and phone, and your account opens their record at once. Leave it empty for a new player.'}
+                    </p>
                   </div>
                 </div>
 

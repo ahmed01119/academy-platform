@@ -43,6 +43,7 @@ import { EmailCodeService } from '../auth/email-code.service';
 import { ACADEMY_BRAND_SELECT, loadAcademyBrand } from '../../common/academy-brand';
 import { rateLimitIpKey } from '../../common/client-ip';
 import { databaseFunctionErrorCode, singleRow } from '../../common/db-function-error';
+import { linkByMembershipCode } from './membership-code';
 
 const PORTAL_ACADEMY_SELECT = { id: true, slug: true, ...ACADEMY_BRAND_SELECT } as const;
 
@@ -52,6 +53,8 @@ const CLAIM_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // Crockford bas
 /** Public join form: new applicant accounts per IP and hour. */
 const JOIN_ACCOUNT_LIMIT = 10;
 const JOIN_ACCOUNT_WINDOW_SECONDS = 60 * 60;
+/** Sign-ups with a membership code, right or wrong, per IP and per account in an hour: codes cannot be guessed. */
+const MEMBERSHIP_CODE_LIMIT = 10;
 const JOIN_REQUEST_ERRORS = [
   'REQUESTER_TYPE_INVALID',
   'GUARDIAN_NAME_REQUIRED',
@@ -622,11 +625,15 @@ export class PortalService {
     if (dto.requesterType !== 'GUARDIAN' && dto.guardianEmail) {
       await this.emailCodeService.assertDomainAcceptsMail(dto.guardianEmail, 'guardianEmail');
     }
+    if (dto.membershipCode) {
+      await this.limitMembershipCodes(rateLimitIpKey(ipAddress));
+      if (applicantUserId) await this.limitMembershipCodes(applicantUserId);
+    }
     try {
       const created = applicantUserId
         ? await this.submitJoinRequestForSignedInUser(dto, applicantUserId)
         : await this.submitJoinRequestWithNewAccount(dto, ipAddress);
-      void this.sendJoinRequestReceivedEmail(dto, created.tenant_name);
+      if (!created.linked) void this.sendJoinRequestReceivedEmail(dto, created.tenant_name);
       return {
         id: created.request_id,
         tenantId: dto.tenantId,
@@ -639,7 +646,8 @@ export class PortalService {
         dateOfBirth: dto.dateOfBirth ?? null,
         guardianName: dto.guardianName?.trim() || null,
         guardianEmail: dto.guardianEmail ?? null,
-        status: 'PENDING_REVIEW' as ApplicationStatus,
+        status: (created.linked ? 'APPROVED' : 'PENDING_REVIEW') as ApplicationStatus,
+        ...(created.linked ? { linkedByCode: true } : {}),
         reviewNotes: null,
         reviewedByUserId: null,
         reviewedAt: null,
@@ -650,10 +658,48 @@ export class PortalService {
     }
   }
 
+  private async limitMembershipCodes(who: string): Promise<void> {
+    const { count, remainingTime } = await this.redisService.incrementRateLimit(
+      `ratelimit:membership-code:${who}`,
+      60 * 60,
+    );
+    if (count > MEMBERSHIP_CODE_LIMIT) {
+      throw new HttpException(
+        {
+          code: ErrorCode.RATE_LIMIT_EXCEEDED,
+          message: 'Too many membership codes tried. Please try again later.',
+          details: { retryAfterSeconds: remainingTime },
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  /** The record of a registered player when a membership code matches; otherwise a request for the academy to review. */
+  private async linkOrSubmit(
+    tx: TenantTransactionClient,
+    dto: CreatePlayerJoinRequest,
+    applicantUserId: string,
+  ) {
+    const { membershipCode } = dto;
+    const linked = membershipCode
+      ? await linkByMembershipCode(tx, { ...dto, membershipCode })
+      : null;
+    if (!linked) return { ...(await this.callSubmitJoinRequest(tx, dto)), linked: false };
+    return {
+      request_id: linked.playerId,
+      tenant_name: linked.tenantName,
+      applicant_user_id: applicantUserId,
+      requester_type: dto.requesterType,
+      created_at: new Date(),
+      linked: true,
+    };
+  }
+
   /** Signed-in applicant: the request is linked to the current account (the transaction's actor). */
   private submitJoinRequestForSignedInUser(dto: CreatePlayerJoinRequest, applicantUserId: string) {
     return this.prisma.withAuthLookupTransaction({ actorUserId: applicantUserId }, (tx) =>
-      this.callSubmitJoinRequest(tx, dto),
+      this.linkOrSubmit(tx, dto, applicantUserId),
     );
   }
 
@@ -700,14 +746,14 @@ export class PortalService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        await insertApplicantAccount(tx, {
+        const userId = await insertApplicantAccount(tx, {
           email,
           passwordHash,
           name: accountName,
           phone: dto.contactPhone,
         });
         await this.emailCodeService.markVerifiedInTx(tx, email);
-        return this.callSubmitJoinRequest(tx, dto);
+        return this.linkOrSubmit(tx, dto, userId);
       });
     } catch (err) {
       if (isDuplicateEmailError(err)) {

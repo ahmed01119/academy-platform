@@ -673,7 +673,8 @@ model Player {
   userId                String?      @unique(map: "players_user_id_key") @map("user_id") @db.Uuid
   claimToken            String?      @map("claim_token")
   claimExpiresAt        DateTime?    @map("claim_expires_at") @db.Timestamptz(3)
-  membershipNumber      String?      @map("membership_number")
+  /// On the card; every player has one. A registered player signs up with it (2027-01-01).
+  membershipNumber      String?      @default(dbgenerated("('MEM-'::text || upper(\"left\"((gen_random_uuid())::text, 8)))")) @map("membership_number")
   qrCardCode            String?      @unique @map("qr_card_code")
   qrCardIssuedAt        DateTime?    @map("qr_card_issued_at") @db.Timestamptz(3)
   qrCardRevokedAt       DateTime?    @map("qr_card_revoked_at") @db.Timestamptz(3)

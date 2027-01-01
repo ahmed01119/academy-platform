@@ -460,6 +460,16 @@ export const CreatePlayerJoinRequestSchema = z
     jerseyNumber: z.number().int().min(1).max(99).optional(),
     nationalId: z.string().trim().max(30).optional(),
     medicalNotes: z.string().trim().max(500).optional(),
+    /**
+     * The code on the player's membership card, for a player the academy already registered (owner request
+     * 2027-01-01): the account is linked to that record at once when the name and the phone match too.
+     */
+    membershipCode: z
+      .string()
+      .trim()
+      .max(50)
+      .optional()
+      .transform((code) => code || undefined),
   })
   .superRefine((value, ctx) => {
     if (value.requesterType === 'GUARDIAN' && (value.guardianName?.length ?? 0) < 2) {
@@ -503,6 +513,8 @@ export const PlayerJoinRequestItemSchema = z.object({
   tenantName: z.string().optional(),
   applicantUserId: z.string().uuid().nullable().optional(),
   requesterType: JoinRequesterTypeSchema.optional(),
+  /** Answer to a sign-up with a membership code: the account is linked, nothing waits for a review. */
+  linkedByCode: z.boolean().optional(),
   playerName: z.string(),
   contactEmail: z.string(),
   contactPhone: z.string().nullable().optional(),

@@ -24,6 +24,7 @@ import { withProvisionErrors } from '../auth/provisioned-account';
 import {
   assertMaySetSensitiveFieldsOnUpdate,
   buildPlayerSearchConditions,
+  canEditPlayers,
   canViewSensitivePlayerData,
   duplicateNationalIdError,
   isNationalIdUniqueViolation,
@@ -100,6 +101,7 @@ export class PlayersService {
     const effectiveBranchId = tenantContext.branchId || options?.branchId;
     // F22: national ID is neither returned nor searchable without players.sensitive.read
     const canViewSensitive = canViewSensitivePlayerData(tenantContext);
+    const canSeeCodes = Boolean(options?.withGroups) && canEditPlayers(tenantContext);
 
     return this.prisma.withTenantTransaction(
       { tenantId: tenantContext.tenantId, actorUserId: tenantContext.actorUserId },
@@ -143,6 +145,7 @@ export class PlayersService {
               emergencyContactName: true,
               emergencyContactPhone: true,
               jerseyNumber: true,
+              membershipNumber: canSeeCodes,
               status: true,
               createdAt: true,
               updatedAt: true,
@@ -231,6 +234,7 @@ export class PlayersService {
                   isPrimary: primaryGuardian.isPrimary,
                 }
               : null,
+            ...(canSeeCodes ? { membershipNumber: p.membershipNumber } : {}),
             ...(options?.withGroups ? { groupNames: groupNames.get(p.id) ?? [] } : {}),
             createdAt: p.createdAt.toISOString(),
             updatedAt: p.updatedAt.toISOString(),
@@ -329,6 +333,7 @@ export class PlayersService {
           jerseyNumber: p.jerseyNumber,
           medicalNotes: canViewSensitive ? p.medicalNotes : null,
           hasAccount: p.userId !== null,
+          ...(canEditPlayers(tenantContext) ? { membershipNumber: p.membershipNumber } : {}),
           status: p.status as PlayerStatus,
           currentBranch: activeEnrollment
             ? {
@@ -484,7 +489,7 @@ export class PlayersService {
             : '2015-01-01';
 
         // The jersey number has its own column (2026-11-25); it used to be stored as the membership number.
-        const membershipNumber = dto.membershipNumber?.trim() || null;
+        const membershipNumber = dto.membershipNumber?.trim() || undefined; // the database gives one
 
         // 1. Create player
         const player = await tx.player
@@ -1456,7 +1461,6 @@ export class PlayersService {
         player ??= existingPlayer;
 
         if (!player) {
-          const membershipNumber = `MEM-${new Date().getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
           const qrCardCode = `QR-${tenantContext.tenantId.slice(0, 8)}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
 
           player = await tx.player.create({
@@ -1473,7 +1477,6 @@ export class PlayersService {
               medicalNotes: request.medicalNotes,
               status: 'ACTIVE',
               jerseyNumber: request.jerseyNumber,
-              membershipNumber,
               qrCardCode,
               qrCardIssuedAt: new Date(),
             },

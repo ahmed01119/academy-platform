@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CreatePlayerJoinRequestSchema } from '@academy/shared';
+import { CreatePlayerJoinRequestSchema, ErrorCode } from '@academy/shared';
+import { ApiError } from '@/lib/http/api-error';
 import {
   buildPlayerJoinRequest,
+  membershipCodeErrorMessage,
   validatePlayerJoinForm,
   type PlayerJoinFormValues,
 } from './player-join-request';
@@ -41,6 +43,25 @@ describe('buildPlayerJoinRequest', () => {
       medicalNotes: 'Asthma',
     });
     expect(CreatePlayerJoinRequestSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it('sends the membership code only when one is typed', () => {
+    const code = (membershipCode: string) =>
+      buildPlayerJoinRequest({ ...form, membershipCode }).payload.membershipCode;
+    expect(code(' MEM-1A2B3C4D ')).toBe('MEM-1A2B3C4D');
+    expect(code('   ')).toBeUndefined();
+    expect(validatePlayerJoinForm(form, 'ar')).toBeNull();
+  });
+
+  it('explains a refused membership code, and only that', () => {
+    const error = (code: string) => Object.assign(Object.create(ApiError.prototype), { code });
+    expect(membershipCodeErrorMessage(error(ErrorCode.MEMBERSHIP_CODE_INVALID), 'ar')).toContain(
+      'سيب الكود فاضي',
+    );
+    expect(membershipCodeErrorMessage(error(ErrorCode.MEMBERSHIP_ALREADY_LINKED), 'en')).toContain(
+      'already has an account',
+    );
+    expect(membershipCodeErrorMessage(error('OTHER'), 'ar')).toBeNull();
   });
 
   it('never sends a password for a signed-in applicant (the API links their account)', () => {
